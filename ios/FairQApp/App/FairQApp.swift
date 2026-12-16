@@ -3,6 +3,12 @@ import SwiftUI
 @main
 struct FairQApp: App {
     @StateObject private var localization = LocalizationManager()
+    private let keychainStore = KeychainStore()
+    private let databaseManager: DatabaseManager?
+
+    init() {
+        self.databaseManager = try? PersistenceBootstrap.launch(keychainStore: KeychainStore()).databaseManager
+    }
 
     var body: some Scene {
         WindowGroup {
