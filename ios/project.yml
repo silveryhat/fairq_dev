@@ -24,15 +24,18 @@ targets:
     platform: iOS
     sources:
       - path: FairQApp
-    resources:
       - path: ../shared/Assets
         type: folder
+        buildPhase: resources
       - path: ../shared/Fonts
         type: folder
+        buildPhase: resources
       - path: ../shared/Sounds
         type: folder
+        buildPhase: resources
       - path: ../shared/Localization
         type: folder
+        buildPhase: resources
     dependencies:
       - package: GRDB
         product: GRDB
@@ -75,9 +78,9 @@ targets:
     platform: iOS
     sources:
       - path: FairQTests
-    resources:
       - path: ../shared/Localization
         type: folder
+        buildPhase: resources
     dependencies:
       - target: FairQApp
     settings:

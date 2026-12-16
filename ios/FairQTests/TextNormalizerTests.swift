@@ -3,8 +3,8 @@ import XCTest
 
 final class TextNormalizerTests: XCTestCase {
     func testSingleLineNormalizesNewlinesTrimsAndNFC() {
-        // Decomposed NFD Vietnamese "Tiệm Nail" -> must normalize to NFC
-        let nfd = "  Tie\u{0323}m\nNail\r\nSpa  "
+        // Decomposed NFD Vietnamese "Tiệm Nail Spa" (e + circumflex + dot below) -> must normalize to NFC
+        let nfd = "  Tie\u{0302}\u{0323}m\nNail\r\nSpa  "
         let normalized = TextNormalizer.normalizeSingleLine(nfd)
         XCTAssertEqual(normalized, "Ti\u{1EC7}m Nail Spa")
     }
