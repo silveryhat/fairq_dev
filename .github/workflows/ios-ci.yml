@@ -56,8 +56,7 @@ jobs:
           xcodebuild test \
             -project FairQApp.xcodeproj \
             -scheme FairQApp \
-            -destination "${{ steps.sim.outputs.destination }}" \
-            CODE_SIGNING_ALLOWED=NO
+            -destination "${{ steps.sim.outputs.destination }}"
 
   build-unsigned-ipa:
     name: Build Unsigned .ipa (Sideloadly)

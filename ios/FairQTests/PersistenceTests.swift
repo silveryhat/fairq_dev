@@ -186,7 +186,12 @@ final class PersistenceTests: XCTestCase {
             try? store.purge(category: .entitlementC)
         }
 
-        try store.set("hash_a", for: .ownerCredentialHash)
+        do {
+            try store.set("hash_a", for: .ownerCredentialHash)
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            throw XCTSkip("Keychain entitlements unavailable in unsigned simulator build (-34018)")
+        }
+
         try store.set("locked_b", for: .lastUnlockedDate)
         try store.set("standard", for: .storeVerifiedTier)
 
