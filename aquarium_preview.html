@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Nail Salon FairQ — Natural Aquarium Swim Preview</title>
+<style>
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #FAF3E8;
+    color: #4A3528;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  header {
+    width: 100%;
+    background: #EFE6D5;
+    border-bottom: 2px solid #D8B48A;
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+  label {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  select, button, input[type="range"] {
+    font-size: 14px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1.5px solid #4A3528;
+    background: #FFFDF8;
+    color: #4A3528;
+    cursor: pointer;
+  }
+  button:hover { background: #E9DEC9; }
+  button.primary {
+    background: #6F998E;
+    color: #FFFDF8;
+    border-color: #4A3528;
+  }
+  button.primary:hover { background: #5D857B; }
+  canvas {
+    margin-top: 16px;
+    max-width: 96vw;
+    height: auto;
+    border: 2px solid #D8B48A;
+    border-radius: 14px;
+    background: #FAF3E8;
+    box-shadow: 0 6px 24px rgba(74, 53, 40, 0.08);
+    cursor: crosshair;
+  }
+  .hint {
+    margin: 10px 0 20px;
+    font-size: 13px;
+    opacity: 0.85;
+    text-align: center;
+    max-width: 780px;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="toggleBtn">Pause</button>
+  <button id="feedBtn" class="primary">Drop Fish Food</button>
+  <span id="fishCountBadge" style="font-size:14px;font-weight:700;padding:5px 10px;border-radius:8px;background:#FFFDF8;border:1.5px solid #4A3528;">Fish: 5 / 20</span>
+  <label><input id="testCooldownChk" type="checkbox" /> Test Mode (No 1h Cooldown)</label>
+  <label>Swim Speed: <span id="speedVal">0.6x</span>
+    <input id="speedSlider" type="range" min="0.4" max="2.0" step="0.1" value="0.6" />
+  </label>
+  <label>Glass Tint: <span id="glassVal">15%</span>
+    <input id="glassSlider" type="range" min="0" max="75" step="5" value="15" />
+  </label>
+  <label><input id="bubblesChk" type="checkbox" checked /> Bubbles</label>
+  <label><input id="debugChk" type="checkbox" /> Show Swim Bounds</label>
+</header>
+
+<canvas id="stage" width="900" height="760"></canvas>
+
+<div class="hint">
+  4-layer isometric aquarium simulation using live assets from <code>shared/Assets/</code>.<br />
+  Starts with 5 small koi; eating food grows them up to 1/4 tank length (<code>1.40x</code>), spawning a tiny baby koi (up to <code>20</code> total).<br />
+  Feeding is capped at <strong>3 feedings per hour</strong> (toggle <em>Test Mode</em> above to test growth &amp; spawning immediately).
+</div>
+
+<script>
+const ASSETS = "shared/Assets/";
+const cache = new Map();
+
+function getImg(rel) {
+  if (!cache.has(rel)) {
+    const img = new Image();
+    img.src = ASSETS + rel;
+    cache.set(rel, img);
+  }
+  return cache.get(rel);
+}
+
+// Preload all aquarium sprites
+const TANK_BASE_FILE = "furniture/fish_tank_cabinet_base/fish_tank_cabinet_base_ang_000_SE@2x.png";
+const PLANT_FILE = "furniture/aquarium_plant_cluster/aquarium_plant_cluster_ang_000_SE@2x.png";
+const SPECIES = ["fish_gold", "fish_yellow", "fish_blue"];
+
+getImg(TANK_BASE_FILE);
+getImg(PLANT_FILE);
+for (const sp of SPECIES) {
+  getImg(`characters/aquarium/${sp}/swim_SE@2x.png`);
+  getImg(`characters/aquarium/${sp}/swim_NW@2x.png`);
+}
+
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+
+// Tank placement on canvas (centered)
+const TANK_X = 185;
+const TANK_Y = 56;
+
+// Exact 4 corners of the sand floor inside fish_tank_cabinet_base@2x (530x656),
+// in tank-local coordinates.
+// u in [0, 1]: long axis (Left -> Right, i.e. SW -> NE)
+// v in [0, 1]: depth axis (Back -> Front, i.e. NW -> SE)
+const FLOOR = {
+  p00: { x: 24,  y: 375 }, // Left-Back
+  p01: { x: 132, y: 434 }, // Left-Front
+  p10: { x: 396, y: 188 }, // Right-Back
+  p11: { x: 505, y: 248 }, // Right-Front
+};
+const WATER_HEIGHT_PX = 148; // usable water column above sand floor
+
+// Physical aspect ratio of tank interior (length : depth : height)
+const TANK_LEN = 3.6;
+const TANK_DEPTH = 1.05;
+
+function tankToScreen(u, v, z) {
+  const bx =
+    (1 - u) * (1 - v) * FLOOR.p00.x +
+    (1 - u) * v * FLOOR.p01.x +
+    u * (1 - v) * FLOOR.p10.x +
+    u * v * FLOOR.p11.x;
+  const by =
+    (1 - u) * (1 - v) * FLOOR.p00.y +
+    (1 - u) * v * FLOOR.p01.y +
+    u * (1 - v) * FLOOR.p10.y +
+    u * v * FLOOR.p11.y;
+  return {
+    x: TANK_X + bx,
+    y: TANK_Y + by - z * WATER_HEIGHT_PX,
+  };
+}
+
+// Approximate inverse: screen (sx, sy) -> (u, v) at mid-water z=0.45 for click-to-feed
+function screenToTankUV(sx, sy, z = 0.45) {
+  const lx = sx - TANK_X;
+  const ly = sy - TANK_Y + z * WATER_HEIGHT_PX;
+  // Linear basis from p00:
+  const ax = FLOOR.p10.x - FLOOR.p00.x;
+  const ay = FLOOR.p10.y - FLOOR.p00.y;
+  const bx = FLOOR.p01.x - FLOOR.p00.x;
+  const by = FLOOR.p01.y - FLOOR.p00.y;
+  const rx = lx - FLOOR.p00.x;
+  const ry = ly - FLOOR.p00.y;
+  const det = ax * by - ay * bx;
+  if (Math.abs(det) < 1e-5) return null;
+  const u = (rx * by - ry * bx) / det;
+  const v = (ax * ry - ay * rx) / det;
+  return { u, v };
+}
+
+// Aquarium plant clusters placed on the sandy floor (well inside glass walls)
+const plants = [
+  { u: 0.24, v: 0.46, scale: 0.96, phase: 0.0 },
+  { u: 0.54, v: 0.42, scale: 0.86, phase: 1.7 },
+  { u: 0.76, v: 0.48, scale: 0.92, phase: 3.1 },
+];
+
+// Rising micro-bubbles
+const bubbles = Array.from({ length: 22 }, (_, i) => ({
+  u: 0.1 + Math.random() * 0.8,
+  v: 0.12 + Math.random() * 0.76,
+  z: Math.random(),
+  r: 2.0 + Math.random() * 2.8,
+  speed: 0.12 + Math.random() * 0.14,
+  wobblePhase: i * 0.9,
+}));
+
+// Sinking food pellets
+const pellets = [];
+
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+// Growth, feeding cooldown, and population rules (at 256x192 high-res fish sprites)
+const MAX_FISH = 20;
+const START_SCALE = 0.26;
+const BABY_SCALE = 0.18;
+const MAX_SCALE = 0.70; // ~104px body length = 1/4th of 417px tank length
+const GROWTH_PER_PELLET = 0.07;
+const FEED_COOLDOWN_MS = 60 * 60 * 1000; // 1-hour rolling window
+const MAX_FEEDS_PER_HOUR = 3;
+
+const feedTimestamps = [];
+const pendingSpawns = [];
+const eatEffects = [];
+
+class KoiFish {
+  constructor(species, idx, initialScale = START_SCALE, spawnPos = null) {
+    this.species = species;
+    this.idx = idx;
+    // Position in normalized tank space u, v, z in [0..1]
+    this.u = spawnPos ? spawnPos.u : 0.2 + Math.random() * 0.6;
+    this.v = spawnPos ? spawnPos.v : 0.22 + Math.random() * 0.56;
+    this.z = spawnPos ? spawnPos.z : 0.22 + Math.random() * 0.48;
+
+    // Heading in physical tank plane (x = u*TANK_LEN, y = v*TANK_DEPTH)
+    this.theta = Math.random() * Math.PI * 2;
+    this.targetZ = this.z;
+    this.vz = 0;
+
+    // Glide / burst swimming rhythm
+    this.baseSpeed = 0.28 + Math.random() * 0.08;
+    this.speed = this.baseSpeed;
+    this.burstPhase = Math.random() * Math.PI * 2;
+    this.wanderAngle = this.theta;
+    this.wanderTimer = 0.5 + Math.random() * 2.0;
+
+    // Animation & growth state (4-frame tail swish)
+    this.animTime = Math.random() * 4;
+    this.targetScale = initialScale;
+    this.scaleMod = initialScale;
+    this.hasSpawnedBaby = false;
+    this.facing = "SE";
+  }
+
+  update(dt, allFish) {
+    this.burstPhase += dt * (1.2 + (this.idx % 3) * 0.22);
+    this.wanderTimer -= dt;
+
+    // 1. Check for nearby sinking food pellets
+    let nearestFood = null;
+    let nearestDist = 1e9;
+    for (const p of pellets) {
+      const dx = (p.u - this.u) * TANK_LEN;
+      const dy = (p.v - this.v) * TANK_DEPTH;
+      const dz = p.z - this.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestFood = p;
+      }
+    }
+
+    let desiredSpeed = this.baseSpeed * (0.78 + 0.34 * Math.sin(this.burstPhase));
+
+    if (nearestFood && nearestDist < 1.8) {
+      // Swim gracefully toward food
+      const dx = (nearestFood.u - this.u) * TANK_LEN;
+      const dy = (nearestFood.v - this.v) * TANK_DEPTH;
+      this.wanderAngle = Math.atan2(dy, dx);
+      this.targetZ = nearestFood.z;
+      desiredSpeed = this.baseSpeed * 1.45;
+      if (nearestDist < 0.16 && !nearestFood.eaten) {
+        nearestFood.eaten = true;
+        this.onEatPellet();
+      }
+    } else {
+      // Organic wandering: pick gentle new headings and depths periodically
+      if (this.wanderTimer <= 0) {
+        this.wanderTimer = 1.4 + Math.random() * 2.6;
+        // Gentle turn rather than abrupt 180 flip
+        this.wanderAngle += (Math.random() - 0.5) * 1.65;
+        this.targetZ = 0.18 + Math.random() * 0.50;
+      }
+      // Subtle continuous sinusoidal wander
+      this.wanderAngle += Math.sin(this.burstPhase * 0.45 + this.idx) * 0.35 * dt;
+    }
+
+    // 2. Soft boundary steering (curves fish away before touching glass)
+    const marginU = 0.14;
+    const marginV = 0.20;
+    let steerX = Math.cos(this.wanderAngle);
+    let steerY = Math.sin(this.wanderAngle);
+
+    if (this.u < marginU) steerX += (marginU - this.u) / marginU * 2.4;
+    if (this.u > 1 - marginU) steerX -= (this.u - (1 - marginU)) / marginU * 2.4;
+    if (this.v < marginV) steerY += (marginV - this.v) / marginV * 2.4;
+    if (this.v > 1 - marginV) steerY -= (this.v - (1 - marginV)) / marginV * 2.4;
+
+    // 3. Soft separation from other koi so they don't stack
+    for (const other of allFish) {
+      if (other === this) continue;
+      const dx = (this.u - other.u) * TANK_LEN;
+      const dy = (this.v - other.v) * TANK_DEPTH;
+      const dz = (this.z - other.z) * 0.8;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > 0.001 && d < 0.42) {
+        const push = (0.42 - d) / 0.42 * 1.1;
+        steerX += (dx / d) * push;
+        steerY += (dy / d) * push;
+      }
+    }
+
+    const targetTheta = Math.atan2(steerY, steerX);
+    const diff = normalizeAngle(targetTheta - this.theta);
+    const maxTurn = 1.95 * dt; // radians/sec — smooth curved turning
+    this.theta = normalizeAngle(this.theta + Math.max(-maxTurn, Math.min(maxTurn, diff)));
+
+    // Smoothly approach desired speed (slow down slightly during sharp turns)
+    const turnSlowdown = 1.0 - Math.min(0.35, Math.abs(diff) * 0.25);
+    this.speed += (desiredSpeed * turnSlowdown - this.speed) * Math.min(1, dt * 3.5);
+
+    // Advance position in tank coordinates
+    const vx = Math.cos(this.theta) * this.speed;
+    const vy = Math.sin(this.theta) * this.speed;
+    this.u += (vx / TANK_LEN) * dt;
+    this.v += (vy / TANK_DEPTH) * dt;
+
+    // Gentle vertical glide
+    const zDiff = this.targetZ - this.z;
+    this.vz += (zDiff * 1.4 - this.vz) * Math.min(1, dt * 2.5);
+    this.z += this.vz * dt;
+
+    // Safety clamp inside water volume (well clear of glass bezels & surface)
+    this.u = Math.max(0.10, Math.min(0.90, this.u));
+    this.v = Math.max(0.15, Math.min(0.85, this.v));
+    this.z = Math.max(0.16, Math.min(0.72, this.z));
+
+    // Determine screen-space velocity vector for 4-way isometric sprite selection
+    const pNow = tankToScreen(this.u, this.v, this.z);
+    const pNext = tankToScreen(
+      this.u + (vx / TANK_LEN) * 0.05,
+      this.v + (vy / TANK_DEPTH) * 0.05,
+      this.z
+    );
+    const sdx = pNext.x - pNow.x;
+    const sdy = pNext.y - pNow.y;
+
+    if (sdx >= 0 && sdy >= 0) this.facing = "SE";
+    else if (sdx < 0 && sdy >= 0) this.facing = "SW";
+    else if (sdx < 0 && sdy < 0) this.facing = "NW";
+    else this.facing = "NE";
+
+    // Tail-swish fps scales naturally with swim speed
+    const tailFps = 4.5 + (this.speed / this.baseSpeed) * 4.0;
+    this.animTime += dt * tailFps;
+
+    // Smooth visual growth toward targetScale
+    this.scaleMod += (this.targetScale - this.scaleMod) * Math.min(1, dt * 4.0);
+  }
+
+  onEatPellet() {
+    this.targetScale = Math.min(MAX_SCALE, this.targetScale + GROWTH_PER_PELLET);
+    eatEffects.push({ u: this.u, v: this.v, z: this.z, life: 1.0, isBirth: false });
+
+    if (
+      this.targetScale >= MAX_SCALE - 1e-4 &&
+      !this.hasSpawnedBaby &&
+      fishes.length + pendingSpawns.length < MAX_FISH
+    ) {
+      this.hasSpawnedBaby = true;
+      pendingSpawns.push({
+        species: this.species,
+        pos: {
+          u: Math.max(0.12, Math.min(0.88, this.u + (Math.random() - 0.5) * 0.08)),
+          v: Math.max(0.18, Math.min(0.82, this.v + (Math.random() - 0.5) * 0.08)),
+          z: Math.max(0.18, Math.min(0.68, this.z)),
+        },
+      });
+      eatEffects.push({ u: this.u, v: this.v, z: this.z, life: 1.4, isBirth: true });
+    }
+  }
+
+  draw(ctx) {
+    const pos = tankToScreen(this.u, this.v, this.z);
+    const srcAng = (this.facing === "SE" || this.facing === "SW") ? "SE" : "NW";
+    const mirror = (this.facing === "SW" || this.facing === "NE");
+
+    const img = getImg(`characters/aquarium/${this.species}/swim_${srcAng}@2x.png`);
+    if (!img.complete || img.naturalWidth === 0) return;
+
+    const fw = 256, fh = 192;
+    const pivX = 128, pivY = 96;
+    const frameCount = Math.max(1, Math.floor(img.naturalWidth / fw));
+    const frameIdx = Math.floor(this.animTime) % frameCount;
+
+    // Subtle perspective scale from back wall (v=0) to front glass (v=1)
+    const depthScale = (0.88 + this.v * 0.14) * this.scaleMod;
+    // Slight pitch tilt when swimming up/down
+    const tilt = Math.max(-0.14, Math.min(0.14, -this.vz * 0.25)) * (mirror ? -1 : 1);
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.rotate(tilt);
+    ctx.scale(mirror ? -depthScale : depthScale, depthScale);
+    ctx.drawImage(img, frameIdx * fw, 0, fw, fh, -pivX, -pivY, fw, fh);
+    ctx.restore();
+  }
+}
+
+const fishes = [
+  new KoiFish("fish_gold", 0, START_SCALE),
+  new KoiFish("fish_yellow", 1, START_SCALE),
+  new KoiFish("fish_blue", 2, START_SCALE),
+  new KoiFish("fish_gold", 3, START_SCALE),
+  new KoiFish("fish_blue", 4, START_SCALE),
+];
+
+let playing = true;
+let speedMul = 0.6;
+let glassAlpha = 0.15;
+let showBubbles = true;
+let showDebug = false;
+let testNoCooldown = false;
+let lastTime = performance.now();
+let elapsed = 0;
+
+function pruneFeedHistory(now) {
+  while (feedTimestamps.length > 0 && now - feedTimestamps[0] >= FEED_COOLDOWN_MS) {
+    feedTimestamps.shift();
+  }
+}
+
+function updateFeedUI(now) {
+  const feedBtn = document.getElementById("feedBtn");
+  const badge = document.getElementById("fishCountBadge");
+  badge.textContent = `Fish: ${fishes.length} / ${MAX_FISH}`;
+
+  if (testNoCooldown) {
+    feedBtn.disabled = false;
+    feedBtn.textContent = "Drop Fish Food";
+    feedBtn.style.opacity = "1";
+    return;
+  }
+  pruneFeedHistory(now);
+  const left = MAX_FEEDS_PER_HOUR - feedTimestamps.length;
+  if (left > 0) {
+    feedBtn.disabled = false;
+    feedBtn.textContent = `Drop Fish Food (${left}/${MAX_FEEDS_PER_HOUR})`;
+    feedBtn.style.opacity = "1";
+  } else {
+    feedBtn.disabled = true;
+    const remaining = FEED_COOLDOWN_MS - (now - feedTimestamps[0]);
+    const totalSec = Math.max(1, Math.ceil(remaining / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    feedBtn.textContent = `Cooldown (${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")})`;
+    feedBtn.style.opacity = "0.6";
+  }
+}
+
+function canFeed(now) {
+  if (testNoCooldown) return true;
+  pruneFeedHistory(now);
+  return feedTimestamps.length < MAX_FEEDS_PER_HOUR;
+}
+
+function drawBubble(b) {
+  const wobbleU = b.u + Math.sin(elapsed * 2.5 + b.wobblePhase) * 0.008;
+  const pos = tankToScreen(wobbleU, b.v, b.z);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(pos.x, pos.y, b.r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = "rgba(210, 245, 255, 0.85)";
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlant(p) {
+  const img = getImg(PLANT_FILE);
+  if (!img.complete || img.naturalWidth === 0) return;
+  const pos = tankToScreen(p.u, p.v, 0.0);
+  // Subtle underwater sway
+  const sway = Math.sin(elapsed * 1.4 + p.phase) * 0.035;
+  const pivX = 52, pivY = 106; // @2x pivot for 116x128 plant
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.transform(1, 0, sway, 1, 0, 0);
+  ctx.scale(p.scale, p.scale);
+  ctx.drawImage(img, -pivX, -pivY);
+  ctx.restore();
+}
+
+function drawDebugBounds() {
+  ctx.save();
+  ctx.strokeStyle = "rgba(200, 60, 40, 0.75)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  for (const z of [0.12, 0.88]) {
+    const c00 = tankToScreen(0.06, 0.10, z);
+    const c01 = tankToScreen(0.06, 0.90, z);
+    const c11 = tankToScreen(0.94, 0.90, z);
+    const c10 = tankToScreen(0.94, 0.10, z);
+    ctx.beginPath();
+    ctx.moveTo(c00.x, c00.y);
+    ctx.lineTo(c01.x, c01.y);
+    ctx.lineTo(c11.x, c11.y);
+    ctx.lineTo(c10.x, c10.y);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function render(now) {
+  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (playing) {
+    const dt = rawDt * speedMul;
+    elapsed += dt;
+
+    for (const f of fishes) f.update(dt, fishes);
+
+    for (const b of bubbles) {
+      b.z += b.speed * dt;
+      if (b.z > 0.93) {
+        b.z = 0.04;
+        b.u = 0.1 + Math.random() * 0.8;
+        b.v = 0.12 + Math.random() * 0.76;
+      }
+    }
+
+    for (const p of pellets) {
+      p.z -= 0.14 * dt;
+      if (p.z < 0.05) p.eaten = true;
+    }
+    for (let i = pellets.length - 1; i >= 0; i--) {
+      if (pellets[i].eaten) pellets.splice(i, 1);
+    }
+
+    while (pendingSpawns.length > 0 && fishes.length < MAX_FISH) {
+      const sp = pendingSpawns.shift();
+      fishes.push(new KoiFish(sp.species, fishes.length, BABY_SCALE, sp.pos));
+    }
+
+    for (let i = eatEffects.length - 1; i >= 0; i--) {
+      eatEffects[i].life -= dt * 1.4;
+      if (eatEffects[i].life <= 0) eatEffects.splice(i, 1);
+    }
+  }
+
+  updateFeedUI(now);
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Soft floor shadow under cabinet
+  ctx.save();
+  ctx.fillStyle = "rgba(74, 53, 40, 0.10)";
+  ctx.beginPath();
+  ctx.ellipse(TANK_X + 265, TANK_Y + 560, 235, 92, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Layer 1: Aquarium cabinet + back glass + sand floor
+  const baseImg = getImg(TANK_BASE_FILE);
+  if (baseImg.complete && baseImg.naturalWidth > 0) {
+    ctx.drawImage(baseImg, TANK_X, TANK_Y);
+  }
+
+  // Partition fish & bubbles into back-lane (v < 0.48) and front-lane (v >= 0.48)
+  const backFish = fishes.filter(f => f.v < 0.48).sort((a, b) => a.v - b.v);
+  const frontFish = fishes.filter(f => f.v >= 0.48).sort((a, b) => a.v - b.v);
+
+  // Clip all interior layers (fish, plants, bubbles, pellets) to the inner glass box
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(TANK_X + 29,  TANK_Y + 174); // Top-Left corner
+  ctx.lineTo(TANK_X + 396, TANK_Y + 12);  // Top-Back peak
+  ctx.lineTo(TANK_X + 499, TANK_Y + 61);  // Top-Right corner
+  ctx.lineTo(TANK_X + 499, TANK_Y + 245); // Bottom-Right corner
+  ctx.lineTo(TANK_X + 133, TANK_Y + 430); // Bottom-Front corner
+  ctx.lineTo(TANK_X + 29,  TANK_Y + 372); // Bottom-Left corner
+  ctx.closePath();
+  ctx.clip();
+
+  // Layer 2: Back-lane koi & bubbles
+  if (showBubbles) {
+    for (const b of bubbles) if (b.v < 0.48) drawBubble(b);
+  }
+  for (const f of backFish) f.draw(ctx);
+
+  // Layer 3: Aquarium plants on sand floor (sorted by v)
+  for (const p of [...plants].sort((a, b) => a.v - b.v)) {
+    drawPlant(p);
+  }
+
+  // Layer 4: Front-lane koi, pellets & bubbles
+  for (const p of pellets) {
+    const pos = tankToScreen(p.u, p.v, p.z);
+    ctx.save();
+    ctx.fillStyle = "#C67D3B";
+    ctx.strokeStyle = "#4A3528";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (showBubbles) {
+    for (const b of bubbles) if (b.v >= 0.48) drawBubble(b);
+  }
+  for (const f of frontFish) f.draw(ctx);
+
+  // Subtle eat / baby-spawn ripple rings
+  for (const ef of eatEffects) {
+    const pos = tankToScreen(ef.u, ef.v, ef.z);
+    const radius = (1.5 - ef.life) * (ef.isBirth ? 26 : 14);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, Math.max(2, radius), 0, Math.PI * 2);
+    ctx.strokeStyle = ef.isBirth
+      ? `rgba(255, 215, 110, ${Math.min(1, ef.life)})`
+      : `rgba(255, 255, 255, ${Math.min(1, ef.life) * 0.7})`;
+    ctx.lineWidth = ef.isBirth ? 2.5 : 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore(); // End inner glass clip
+
+  // Layer 5: Front glass water tint & diagonal sheen clipped to exact front panes
+  if (glassAlpha > 0) {
+    const lb = tankToScreen(0, 0, 0);
+    const lf = tankToScreen(0, 1, 0);
+    const rf = tankToScreen(1, 1, 0);
+    const lbTop = tankToScreen(0, 0, 1.05);
+    const lfTop = tankToScreen(0, 1, 1.05);
+    const rfTop = tankToScreen(1, 1, 1.05);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(lb.x, lb.y);
+    ctx.lineTo(lf.x, lf.y);
+    ctx.lineTo(rf.x, rf.y);
+    ctx.lineTo(rfTop.x, rfTop.y);
+    ctx.lineTo(lfTop.x, lfTop.y);
+    ctx.lineTo(lbTop.x, lbTop.y);
+    ctx.closePath();
+    ctx.clip();
+
+    // Subtle cool water tint
+    ctx.fillStyle = `rgba(175, 226, 238, ${glassAlpha * 0.65})`;
+    ctx.fillRect(TANK_X, TANK_Y, 530, 500);
+
+    // Soft diagonal glass reflections
+    ctx.fillStyle = `rgba(255, 255, 255, ${glassAlpha * 0.45})`;
+    ctx.beginPath();
+    ctx.moveTo(TANK_X + 280, TANK_Y + 120);
+    ctx.lineTo(TANK_X + 335, TANK_Y + 120);
+    ctx.lineTo(TANK_X + 205, TANK_Y + 460);
+    ctx.lineTo(TANK_X + 150, TANK_Y + 460);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(TANK_X + 360, TANK_Y + 120);
+    ctx.lineTo(TANK_X + 382, TANK_Y + 120);
+    ctx.lineTo(TANK_X + 252, TANK_Y + 460);
+    ctx.lineTo(TANK_X + 230, TANK_Y + 460);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Layer 6: Redraw front tank bezels (top rim, vertical corner posts, bottom rim)
+  // on top so fish & plants are strictly contained behind the frame
+  if (baseImg.complete && baseImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.beginPath();
+    // Front-left vertical corner post
+    ctx.rect(TANK_X + 20, TANK_Y + 162, 12, 220);
+    // Front-center vertical corner post
+    ctx.rect(TANK_X + 126, TANK_Y + 210, 14, 232);
+    // Front-right vertical corner post
+    ctx.rect(TANK_X + 496, TANK_Y + 50, 13, 204);
+    // Front-top left bezel (Left -> Front, covering both outer & inner rim lines)
+    ctx.moveTo(TANK_X + 20, TANK_Y + 162);
+    ctx.lineTo(TANK_X + 135, TANK_Y + 210);
+    ctx.lineTo(TANK_X + 135, TANK_Y + 228);
+    ctx.lineTo(TANK_X + 20, TANK_Y + 180);
+    ctx.closePath();
+    // Front-top right bezel (Front -> Right, covering both outer & inner rim lines)
+    ctx.moveTo(TANK_X + 130, TANK_Y + 210);
+    ctx.lineTo(TANK_X + 508, TANK_Y + 50);
+    ctx.lineTo(TANK_X + 508, TANK_Y + 69);
+    ctx.lineTo(TANK_X + 130, TANK_Y + 228);
+    ctx.closePath();
+    // Bottom-front bezel (Left -> Front -> Right)
+    ctx.moveTo(TANK_X + 20, TANK_Y + 370);
+    ctx.lineTo(TANK_X + 133, TANK_Y + 429);
+    ctx.lineTo(TANK_X + 508, TANK_Y + 243);
+    ctx.lineTo(TANK_X + 508, TANK_Y + 258);
+    ctx.lineTo(TANK_X + 133, TANK_Y + 444);
+    ctx.lineTo(TANK_X + 20, TANK_Y + 385);
+    ctx.closePath();
+
+    ctx.clip();
+    ctx.drawImage(baseImg, TANK_X, TANK_Y);
+    ctx.restore();
+  }
+
+  if (showDebug) drawDebugBounds();
+
+  requestAnimationFrame(render);
+}
+
+// UI wiring
+document.getElementById("toggleBtn").onclick = (e) => {
+  playing = !playing;
+  e.target.textContent = playing ? "Pause" : "Play";
+};
+document.getElementById("feedBtn").onclick = () => {
+  const now = performance.now();
+  if (!canFeed(now)) return;
+  if (!testNoCooldown) feedTimestamps.push(now);
+  for (let i = 0; i < 4; i++) {
+    pellets.push({
+      u: 0.18 + Math.random() * 0.64,
+      v: 0.20 + Math.random() * 0.60,
+      z: 0.84 + Math.random() * 0.04,
+      eaten: false,
+    });
+  }
+};
+document.getElementById("testCooldownChk").onchange = (e) => {
+  testNoCooldown = e.target.checked;
+};
+document.getElementById("speedSlider").oninput = (e) => {
+  speedMul = parseFloat(e.target.value);
+  document.getElementById("speedVal").textContent = speedMul.toFixed(1) + "x";
+};
+document.getElementById("glassSlider").oninput = (e) => {
+  glassAlpha = parseInt(e.target.value, 10) / 100;
+  document.getElementById("glassVal").textContent = e.target.value + "%";
+};
+document.getElementById("bubblesChk").onchange = (e) => {
+  showBubbles = e.target.checked;
+};
+document.getElementById("debugChk").onchange = (e) => {
+  showDebug = e.target.checked;
+};
+
+// Click inside tank to drop a food pellet (respects 1h cooldown unless Test Mode is on)
+canvas.addEventListener("click", (e) => {
+  const now = performance.now();
+  if (!canFeed(now)) return;
+  const rect = canvas.getBoundingClientRect();
+  const sx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const sy = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const uv = screenToTankUV(sx, sy, 0.55);
+  if (uv && uv.u >= 0.04 && uv.u <= 0.96 && uv.v >= 0.04 && uv.v <= 0.96) {
+    if (!testNoCooldown) feedTimestamps.push(now);
+    pellets.push({
+      u: Math.max(0.10, Math.min(0.90, uv.u)),
+      v: Math.max(0.15, Math.min(0.85, uv.v)),
+      z: 0.84,
+      eaten: false,
+    });
+  }
+});
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

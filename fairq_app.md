@@ -1,0 +1,236 @@
+# Nail Salon FairQ — Engineering Architecture & Step-by-Step Build Blueprint (iOS First / Android-Proof)
+
+Role & Engineering Standards:
+Act as a senior software engineer with many years of production mobile experience. Write production-quality, maintainable, and readable Swift code throughout every milestone:
+- Production-quality: Use descriptive, unambiguous variable and function names; add concise comments explaining WHY (not just what) for non-obvious invariants (integer tenths rounding, Late Rule blocker reversion, StoreKit anchor clamping, VRAM LRU cache eviction, atomic DB transactions).
+- Maintainable: Design clean SOLID protocol boundaries and dependency injection so domain engines, repositories, and state machines are trivial to extend and unit test without UI coupling.
+- Readable & Idiomatic: Use idiomatic Swift 5.9+ (value types, enums with associated values, async/await, @MainActor isolation, established patterns such as Repository, Adapter/Strategy, Coordinator, and explicit State Machines). Avoid monolithic views, silent error swallowing, or magic numbers.
+
+Target Agents: Google Antigravity / OpenAI Codex (architecture/state/crypto/queue/StoreKit, SwiftUI views, localization strings, and CRUD tabs)
+Source of Truth: shared/nail_salon_fairq_spec.txt (all business rules, edge cases, and UI behaviors in that spec are mandatory, EXCEPT where superseded below for the Pre-Rendered 2D Isometric Sprite Sheet & Curated Character Preset asset pipeline)
+Visual Reference Benchmark: shared/concept_salon.png (Agents MUST visually inspect this image before implementing the 2.5D salon floor layout and SwiftUI Live Queue UI in T5 and T6)
+Phase 1 Platform: Native iOS (iOS 15.0+, Swift 5.9+, SwiftUI + Metal/CoreGraphics) supporting iPad (>= 768pt shortest side) and iPhone (< 768pt shortest side).
+Phase 2 Portability Requirement: All SQLite schemas, .fairqbackup binary/crypto formats, integer-tenth queue formulas, localization keys (en/vi), sprite manifests, and golden test vectors live in shared/ and MUST remain 100% platform-neutral for future Android parity (Kotlin + Jetpack Compose + Room + Skia + Google Play Billing + Google Drive AppData).
+
+
+1. MONOREPO & BUILD ARCHITECTURE (ANDROID-PROOF, WINDOWS-AUTHORED, XCODEGEN-COMPILED)
+--------------------------------------------------------------------------------
+Because initial iOS development and asset generation occur on Windows before compiling on macOS/Cloud Xcode—and Phase 2 will add native Android alongside iOS—DO NOT bury assets inside an iOS-only root and DO NOT hand-edit .xcodeproj/project.pbxproj files. Define the iOS project declaratively in ios/project.yml (XcodeGen) referencing ../shared/ resources.
+
+    FairQ/
+    ├── fairq_app.md                        # This blueprint (or fairq_app.txt)
+    ├── build_assets.py                     # Unified hybrid asset builder & validator (Nano Banana 3 + Sprite Sheets)
+    ├── process_sprites.py                  # Furniture @1x/@2x/@3x scaler (calibrated TARGET_1X_WIDTH) & manifest writer
+    ├── generate_char_concepts.py           # Generates A-pose techs/clients & side-profile koi concepts (Nano Banana 3)
+    ├── blender_render_sprites.py           # Headless Blender 4.2-5.x cel-shader (#4A3528 outline) + 2:1 iso renderer
+    ├── pack_character_sheets.py            # Packs Blender PNG frames into @2x sprite sheets + characters_manifest.json
+    ├── shared/
+    │   ├── concept_salon.png               # Visual concept benchmark (used for asset generation & T5/T6 inspection)
+    │   ├── nail_salon_fairq_spec.txt       # Full product specification (single source of truth for app logic)
+    │   ├── Assets/
+    │   │   ├── furniture/                  # Canonical high-DPI RGBA PNGs (@1x/@2x/@3x) + furniture_manifest.json
+    │   │   ├── characters/                 # Pre-rendered cel-shaded @2x PNG sprite sheets (techs, clients, koi fish, fx) + characters_manifest.json
+    │   │   └── avatars_2d/                 # Front-facing 2D bust PNG portraits (240x240 @2x) rendered from Blender models
+    │   ├── Fonts/                          # Bundled UTF-8 NotoSans / DejaVuSans (.ttf) for VN diacritics + PDF
+    │   ├── Sounds/                         # Bundled chime.caf / chime.wav
+    │   ├── Localization/                   # en.json, vi.json (complete key parity, zero missing keys)
+    │   └── test_vectors/                   # Cross-platform golden fixtures emitted by iOS T2/T3 for Android QA
+    │       ├── crypto/                     # Golden .fairqbackup files (password + recovery_key) + JSON metadata
+    │       └── queue/                      # Golden JSON test vectors (tenths, Late Rule, Midnight Auto-Reset)
+    ├── ios/
+    │   ├── project.yml                     # XcodeGen spec (iOS 15+, UTType .fairqbackup, ../shared/ resources)
+    │   ├── FairQApp/
+    │   │   ├── App/                        # Entry point, Lifecycle, Orphan Purge, Midnight Timer
+    │   │   ├── Core/
+    │   │   │   ├── Normalization/          # NFC text, Backup password, Recovery Key canonicalization
+    │   │   │   ├── Crypto/                 # PBKDF2-HMAC-SHA256, AES-256-GCM, .fairqbackup codec
+    │   │   │   ├── Storage/                # GRDB SQLite DB, Migrations, NSURLIsExcludedFromBackupKey
+    │   │   │   └── Keychain/               # Category A/B/C Keychain partitioning (ThisDeviceOnly)
+    │   │   ├── Domain/
+    │   │   │   ├── QueueEngine/            # Integer tenths, Deterministic Sort, Split Ledger, Late Rule
+    │   │   │   ├── MidnightReset/          # Auto-reset + Backward Clock Tampering Guard
+    │   │   │   ├── Security/               # PIN/Passcode, Biometrics, 15s Timeout, Monotonic Lockout
+    │   │   │   ├── Monetization/           # Platform-neutral EntitlementStateMachine + StoreKit2Adapter
+    │   │   │   └── Backup/                 # Platform-neutral CloudSyncOrchestrator + CloudKitProvider + Share Sheet
+    │   │   ├── Rendering/
+    │   │   │   ├── Assets/                 # FurniturePNGLoader + SpriteSheetLoader + CharactersManifest
+    │   │   │   ├── Cache/                  # CharacterSpriteSheetCache (SE/NW Atlas Textures + GPU Mirror + LRU)
+    │   │   │   └── FloorEngine/            # 2:1 Dimetric Isometric Canvas, 5-layer/3-layer Draw, Aquarium, Roaming
+    │   │   └── Presentation/
+    │   │       ├── Onboarding/             # Quick Start Modal, Interactive Sandbox, Quick Setup Wizard
+    │   │       ├── LiveQueue/              # Responsive Split, Top/Stats/Tip Bars, Roster, Action Modals
+    │   │       ├── LockAndGates/           # Daily Interactive Lock, Post-Restore Gate, Auth Prompts
+    │   │       ├── OwnerHub/               # Dashboard, Tabs 1-6, Embedded Static Preview, UTF-8 PDF Export
+    │   │       └── TechnicianPortal/       # Avatar Picker, My Profile, Curated Preset Picker, My Records
+    │   └── FairQTests/                     # XCTest suite (runnable via xcodebuild test on macOS/CI)
+    └── android/                            # Phase 2 target (Gradle, Kotlin, Compose, Room, Skia, Play Billing)
+
+
+2. ASSET PIPELINE & RENDERING INTEGRATION ARCHITECTURE
+--------------------------------------------------------------------------------
+### 2.1 Hybrid Asset Formats & Locked Canonical Orientations
+1. Static World & Furniture (shared/Assets/furniture/): Prerendered High-DPI RGBA PNGs
+   - Produced via a hybrid pipeline (35 canonical furniture entries total in `furniture_manifest.json`):
+     - 29 non-seating world/wall/aquarium/foliage/seasonal items: `build_assets.py` (Nano Banana 3 native RGBA transparency) + `process_sprites.py` (calibrated `TARGET_1X_WIDTH` scaling to 256x128 tile proportions and `@1x/@2x/@3x` PNG output).
+     - 6 interlocking seating items (`nail_desk_unit`, `nail_client_chair`, `nail_tech_stool`, `pedicure_chair_basin`, `pedicure_tech_stool`, `waiting_massage_chair`, marked `source_3d: true`): static Meshy 7 `.glb` models in `raw_3d/furniture/` rendered in Blender (`blender_render_sprites.py --furniture`) at exact character pixel density (`@1x/@2x/@3x`, matching 2-step cel shader & `#4A3528` outline, plus a 3D turquoise spa water plane inside `pedicure_chair_basin`). Seated character sprite sheets are rendered with `ShaderNodeHoldout` against these exact 3D seating models (with depth-aware outline masking), eliminating all 2D chair-backrest/basin/stool overlay splits.
+   - Canonical Locked Orientations & Calibrated @1x Widths (No 360-degree Room Rotation):
+     - Nail Station: nail_desk_unit (SW diagonal \, 185px @1x), nail_client_chair (NE facing desk, 88px @1x), nail_tech_stool (SW, 78px @1x).
+     - Pedicure & Waiting: pedicure_chair_basin (194px @1x), pedicure_tech_stool (76px @1x), pedicure_side_caddy (66px @1x), pedicure_platform_module (256px @1x), waiting_massage_chair (197px @1x), reception_desk (225px @1x), reception_pos_tablet (52px @1x) (all SW); waiting_rug_circular (360px @1x), reception_flower_vase (60px @1x) (SE).
+     - Aquarium Enclosure: fish_tank_cabinet_base, fish_tank_glass_front (265px @1x), aquarium_plant_cluster (58px @1x) (SE).
+     - Back-Walls & Foliage: Left wall fixtures (SE), Right wall fixtures & seasonal art (SW), shared sconces/lanterns/slab trims (SE mirrored to SW), Corner plants (SE, 100–105px @1x).
+   - Driven by furniture_manifest.json (tile_size_px: {256, 128}, footprint_tiles, pivot_px, sockets, layer_role).
+
+2. Dynamic Characters, Koi Fish & 2D Avatars (shared/Assets/characters/ & avatars_2d/):
+   Pre-Rendered Cel-Shaded 2D Isometric PNG Sprite Sheets (Curated Presets)
+   - Produced via the Windows-compatible AI + Blender pipeline:
+     Nano Banana 3 (generate_char_concepts.py) -> Meshy (Image-to-3D + Auto-Rig + multi-animation .glb; static .glb for koi) -> Blender Headless (blender_render_sprites.py: 2-step Toon Shader + post-render View-Z depth-step inner lines & thin 1.5px anti-aliased #4A3528 outer silhouette + 60-deg pitch / -45/+135-deg yaw 2:1 dimetric ortho camera + z_target=0.64 for reclined seated_pedi/seated_waiting so stretched feet never clip at y=480 + procedural fish tail bend) -> pack_character_sheets.py -> @2x PNG sprite sheets + characters_manifest.json.
+   - Curated Preset Catalog (Supersedes Modular SVG Builder):
+     - Technicians (12 Presets: tech_f_01..06, tech_m_01..06): Each preset wears cozy spa scrubs matching concept_salon.png and exports 9 animations (idle, walk, seated_work, seated_happy, wave, air_kiss, balloon, tickled, dodge) in canonical SE & NW (400x480 @2x per frame, up to 12 frames at 12 fps, pivot_px: {200, 434}, normalized standing height ~381px @2x / ~191px @1x).
+     - Neutral Clients (4 Presets: client_f_01..02, client_m_01..02): Each exports stand_idle, walk, seated_nail, seated_pedi, seated_waiting in canonical SE & NW (reclined seated_pedi & seated_waiting rendered at z_target=0.64 to keep extended shoes unclipped).
+     - Aquarium Koi Fish (3 Presets: fish_gold, fish_yellow, fish_blue): 4-frame procedural swim cycle in SE & NW (256x192 @2x per frame, `fish_pivot_px: {128, 96}`).
+     - FX & Bubbles: Lightweight native CoreGraphics/Skia vector draws or static PNGs (fx_heart, fx_balloon, client emote bubbles, rising tank micro-bubbles) — ZERO runtime SVG XML parsing required.
+     - 2D Roster Bust Portraits (shared/Assets/avatars_2d/<tech_id>@2x.png): 240x240 @2x front-facing bust PNGs rendered directly from the same Blender character models for 100% visual parity between Roster rows and the 2.5D Salon Floor.
+   - Locked Station Character Facings:
+     - Nail Station: Seated Client always faces NE (GPU-mirrored NW); Seated Technician always faces SW (GPU-mirrored SE).
+     - Pedicure Station: Seated Client always faces SW (GPU-mirrored SE); Technician on front stool always faces NE (GPU-mirrored NW).
+     - Waiting Area Massage Chairs: Seated Clients always face SW (GPU-mirrored SE).
+
+### 2.2 Mandatory Runtime Caching & Memory Rules (CharacterSpriteSheetCache)
+- ZERO SVG XML Parsing at Runtime: All characters, clients, and koi fish are decoded directly from @2x PNG sprite sheets via native platform decoders (CoreGraphics/Metal on iOS; Skia/Bitmap on Android).
+- Texture Atlas & Frame-Slicing Cache (CharacterSpriteSheetCache):
+  1. Pre-Sliced Sheet Textures: When loading an animation sheet (e.g., tech_f_01/walk_SE@2x.png), slice or bind UV frame rects (frame_w, frame_h, frame_count, fps) into GPU MTLTexture / CGImage (or Android ImageBitmap) once—never decode PNG files inside the <= 24 fps render loop.
+  2. 2-Angle Caching + GPU Mirroring (Pro 25-Tech Safe): Store ONLY canonical SE and NW sprite sheets on disk and in VRAM. Render SW and NE by applying a scale(x: -1, y: 1) GPU transform on SE and NW—cutting disk size and VRAM by 50%.
+  3. State-Scoped + Lazy LRU Eviction: Preload idle/walk sheets on Clock-In and seated_* sheets when Busy; load tap-reaction sheets (wave, air_kiss, balloon, tickled, dodge) lazily on first tap and evict via LRU; evict floor character textures on Break/Done/Midnight Auto-Reset to keep peak memory well under ~90 MB at 25 active technicians.
+  4. Pooled Neutral Clients & Aquarium Koi Fish: Share the 4 preloaded client preset texture pools across all seated/waiting clients and preload the 3 koi species (SE/NW, GPU-mirrored SW/NE) once at startup.
+  5. Cached 2D Roster Bust Portraits: Load each technician's avatars_2d/<tech_id>@2x.png once into an offscreen @2x thumbnail cache (updating on Tab 2 add or Technician Portal preset switch). Apply GPU desaturation (saturation = 0) + reduced opacity dynamically for "On Break" rows.
+  6. Optional Tab 1 Uniform Mode Tint: When Tab 1 Uniform Mode is enabled with a custom Salon Uniform Color, optionally apply a subtle GPU tint/badge indicator or retain preset-native spa scrubs (since all 12 curated presets already wear cohesive spa scrubs).
+- Ground Shadow & Visual Cohesion:
+  - Draw a soft dynamic shadow ellipse (#3D2B1F at 15% opacity) at every floor character's pivot_px so crisp cel-shaded sprites feel grounded on raster oak floor tiles.
+  - Ensure Blender's 1.5px anti-aliased #4A3528 outer silhouette & subtle depth-step inner lines match furniture PNG outline weight at @1x logical scale.
+
+### 2.3 Exact Draw Order, Station Interleaving & Aquarium Simulation (2:1 Dimetric Projection)
+- Projection: screen_x = (world_x - world_y) * (tile_w / 2), screen_y = (world_x + world_y) * (tile_h / 2) - world_z, with tile_w = 256, tile_h = 128.
+- Nail Desk Station (5-Layer Blender 3D Holdout Interleave — zero 2D overlay splits or hand masks; verified @2x offsets relative to `desk_pos`, halve for @1x logical points):
+  1. `nail_tech_stool` (SW) at `tech_pos + (+26, -2)` (where `tech_pos = desk_pos + (+75, -49)`)
+  2. `nail_desk_unit` (SW) at `desk_pos`
+  3. `technician` (SW, `seated_work`/`seated_happy`, pre-cut with 3D Holdout against `nail_desk_unit + nail_tech_stool`) at `desk_pos + (+75, -49)` — LED lamp arches cleanly in front of head while both hands overlap tabletop with crisp outlines
+  4. `nail_client_chair` (NE) at `client_pos + (-15, +28)` (where `client_pos = desk_pos + (-87, +23)`)
+  5. `client` (NE, `seated_nail`, pre-cut with 3D Holdout against `nail_client_chair + nail_desk_unit`) at `desk_pos + (-87, +23)` — back/shoes tuck cleanly behind chair backrest and caster pole
+- Pedicure Station (5-Layer Blender 3D Holdout Interleave; verified @2x offsets relative to `pedi_pos`, halve for @1x logical points):
+  1. `pedicure_platform_module` (SW) at `pedi_pos + (0, +25)`
+  2. `pedicure_chair_basin` (SW, includes 3D turquoise spa water surface inside bowl) at `pedi_pos`
+  3. `client` (SW, `seated_pedi`, pre-cut with 3D Holdout against `pedicure_chair_basin` + submerged water volume) at `pedi_pos + (-6, -4)` — thighs sit cleanly on cushion, shoes fully submerged underwater with pants cuffs dipping directly into turquoise water
+  4. `pedicure_tech_stool` (SW) at `pedi_tech_pos + (-23, +11)` (where `pedi_tech_pos = pedi_pos + (-189, +94)`)
+  5. `technician` (NE, `seated_work`/`seated_happy`, pre-cut with 3D Holdout against `pedicure_tech_stool + pedicure_chair_basin`) at `pedi_pos + (-189, +94)`
+- Waiting Area Massage Chairs (2-Layer Blender 3D Holdout; verified @2x offset relative to `wchair_pos`):
+  1. `waiting_massage_chair` (SW) at `wchair_pos`
+  2. `client` (SW, `seated_waiting`, `-18°` recline pitch + 3D Holdout against `waiting_massage_chair`) at `wchair_pos + (-11, +1)`
+- Freshwater Aquarium (6-Layer Interleave + Swim Simulation):
+  - Draw order: `fish_tank_cabinet_base` (SE) -> inner-glass clip (`back-lane koi & rising micro-bubbles` -> `aquarium_plant_cluster` (SE) -> `front-lane koi, sinking food pellets & rising micro-bubbles`) -> translucent front-glass water tint (`15%` opacity) & diagonal glass sheen -> front tank bezels (front-top rim, vertical corner posts, bottom-front rim) redrawn on top so fish and plants remain strictly contained behind the frame.
+  - Swim Simulation: Each koi maintains local 3D tank coordinates (`u` along SW<->NE axis, `v` back-to-front depth, `z` water height) clamped well inside the inner-glass water volume (`u: 0.10..0.90`, `v: 0.15..0.85`, `z: 0.16..0.72`); swims continuously at `<= 24 fps` with a calm `0.6x` default swim pace, smooth 4-frame tail-swish cycles scaled to speed, curved soft-wall avoidance (no side-to-side ping-pong), soft fish-to-fish separation, and smooth turning between `SE / SW / NW / NE` headings; freezes on current frame in Static, Full Roster, Lock/Gate, and 30m Auto-Idle states.
+  - Interactive Tap-to-Feed, Growth, Cooldown & Spawning: Moving micro-bubbles rise continuously from the sand floor; tapping anywhere on the fish tank in Live mode drops sinking fish-food pellets that nearby koi curve toward and eat. Feeding is capped at **3 feedings per hour** (rolling `3600s` window, persisted) to prevent spam. The tank starts with **5 small koi** (`0.26x` of `256x192`); each pellet eaten grows the koi smoothly (`+0.07x`) up to a maximum of **1/4th of the tank length** (`0.70x` of `256x192`, `~104px @2x`). When a koi reaches max length, it spawns **1 tiny baby koi** (`0.18x` of `256x192`, same species) up to a maximum tank capacity of **20 fishes**.
+- Idle Floor Behavior: Roaming technicians avoid furniture/other-tech collision bounds inside the Work Area, pause at 0 fps in Static mode, Full Roster mode, Lock/Gate overlays, and after 30m inactivity (Auto-Idle Power Saver).
+
+
+3. STEP-BY-STEP BUILD MILESTONES (EXECUTE SEQUENTIALLY IN ANTIGRAVITY / CODEX)
+--------------------------------------------------------------------------------
+Execution Rule for Agent: Complete one milestone at a time. Write clean, modular, senior-level Swift with concise why-comments and comprehensive XCTest coverage before advancing. Never invent shortcuts around security, lockout timing, integer tenths, or downgrade state rules in shared/nail_salon_fairq_spec.txt. Keep all domain state machines decoupled from iOS-specific SDKs via clean Swift protocols so Phase 2 Android maps 1-to-1.
+
+### Milestone T0 — Project Scaffold, Build Config & Core Utilities
+- Tasks:
+  1. Create ios/project.yml (XcodeGen) targeting iOS 15.0+, Universal (iPhone + iPad), referencing ../shared/Assets, ../shared/Fonts, ../shared/Sounds, ../shared/Localization, declaring custom UTType com.fairq.backup (.fairqbackup conforming to public.data), Face ID usage string, and UISupportedInterfaceOrientations.
+  2. Configure SPM dependencies (GRDB.swift; wrap AdMob behind a BannerAdProvider protocol so builds succeed cleanly before/after adding Google Mobile Ads SDK).
+  3. Implement TextNormalizer (single-line NFC + trim + newline-to-space, backup password NFC-only preserve spaces, Recovery Key canonicalizer stripping - and spaces + ASCII uppercase).
+  4. Implement LocalizationManager (en.json, vi.json, real-time @Published switching, structured event rendering engine).
+  5. Verify asset pipeline validation via `python build_assets.py --target validate` (verifying canonical furniture PNGs, @2x character/client/koi sprite sheets, 2D bust portraits, and manifest completeness in shared/Assets/).
+- Exit Gate: xcodegen generate succeeds inside ios/; XCTest verifies all normalization rules and en/vi key parity.
+
+### Milestone T1 — Persistence, OS Backup Exclusion & State Partitioning
+- Tasks:
+  1. Implement DatabaseManager using GRDB inside a dedicated Application Support directory with NSURLIsExcludedFromBackupKey = true on directory + SQLite/WAL/SHM files.
+  2. Design normalized SQLite schema (Salon config, Hours Mon-Sun, Technicians with deterministic starter `preset_id` [tech_f_01..06 / tech_m_01..06] & active_status, Categories & Services with protected "Add-ons / Custom", Shift Sessions, Services/Split Ledger, Structured Events, Early Blocker tracking) with identical table/column semantics for Phase 2 Android Room parity.
+  3. Implement KeychainStore strictly partitioned into Category (A) (portable hashes/Recovery Key), (B) (device-local lockouts, last_unlocked_date, biometrics flag, cloud link state, factory_reset_execute_at), and (C) (device-local StoreKit entitlement cache & anchors) using kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly.
+  4. Implement Clean Install Orphan Purge on launch when SQLite DB is absent (wipes (B) + orphaned (A), retains (C)).
+- Exit Gate: Unit tests verify DB migrations, protected category auto-repair, and orphan purge preserving Category (C).
+
+### Milestone T2 — Cryptography, Authentication, Lockout & Golden Crypto Vectors
+- Tasks:
+  1. Implement CryptoEngine: PBKDF2-HMAC-SHA256 (CommonCrypto, locked fixed cross-platform iteration count 600,000, 256-bit key, UTF-8 NFC encoding) + AES-256-GCM (CryptoKit, 12-byte CSPRNG nonce, 16-byte tag) with explicit versioned header in GCM AAD for .fairqbackup and CloudKit payloads.
+  2. Implement AuthService: Owner 6-digit PIN / 6-64 alphanumeric Passcode toggle, LAContext (biometryCurrentSet) fallback, Tech 4-digit PIN, CSPRNG Local Recovery Key flows (Standard Recovery vs. Restore Overwrite Bypass), 15s inactivity timer (pausing during OS biometric sheets), monotonic + wall-clock clamped lockout escalation (Tech: 5 fails -> 30s; Owner: 5 fails -> 1m -> 5m -> 15m -> 30m).
+  3. Implement Daily Interactive Lock (today_local_date != last_unlocked_date).
+  4. Export Golden Crypto Vectors into shared/test_vectors/crypto/ (sample .fairqbackup archives for password and recovery_key modes + expected decrypted JSON + PIN hash test vectors) so Phase 2 Android JUnit tests prove byte-for-byte cross-platform decryption.
+- Exit Gate: Unit tests verify encryption round-trip, AAD tamper rejection, lockout escalation/clamping, Recovery Key canonicalization, and golden vector generation.
+
+### Milestone T3 — Fair Turn Queue Engine, Late Rule, Midnight Reset & Golden Queue Vectors
+- Tasks:
+  1. Implement exact integer-tenth math: base_tenths = (price_cents + 50) // 100, final_tenths = (base_tenths * (100 - reduction_pct) + 50) // 100.
+  2. Implement deterministic roster sorting (Idle, Busy, On Break), queue_order, client_group_id / root_client_group_id, Split Ledger (merging by tech_id), and 0-pt service preservation.
+  3. Implement Late Rule state machine (open day + cutoff open + grace, Early Blocker snapshotting/satisfaction, Break preservation, Void/Replace/0-pt Transfer reversion, Finish permanence, mid-day toggle).
+  4. Implement Midnight Auto-Reset Engine + Backward Clock Tampering Guard + Timezone Change Guard.
+  5. Export Golden Queue Vectors into shared/test_vectors/queue/ (inputs + expected integer tenths, roster sorting, Late Rule transitions, and Midnight Auto-Reset outputs) for Phase 2 Android parity verification.
+- Exit Gate: Exhaustive XCTest suite passes and golden queue test vectors validate cleanly.
+
+### Milestone T4 — Monetization (StoreKit 2 Adapter + Neutral State Machine)
+- Tasks:
+  1. Create FairQ.storekit local configuration file (Standard $12, Pro $18, Subscription Group, Intro Offers).
+  2. Strictly separate StoreAdapter protocol (implemented by StoreKit2Adapter on iOS; PlayBillingAdapter in Phase 2 Android) from the platform-neutral EntitlementStateMachine (Clear All Anchors, Exhaust Grace, Record Store Expiration, Clock Rollback Guard, 72h retry, 7-day offline grace).
+  3. Implement Shared Downgrade Execution Rule (pending_downgrade immediate vs. deferred, paused_downgrade oldest-N retention + auto-unlock only on strict cap increase) and Ad Banner visibility policy.
+- Exit Gate: Unit tests simulate every anchor state transition, clock rollback clamping, and deferred downgrade completion at Midnight Auto-Reset using mock StoreAdapters.
+
+### Milestone T5 — Hybrid Sprite Loader, Sheet Cache & 2.5D Isometric Salon Floor Engine
+- Visual Inspection Requirement: Before writing rendering/layout code, inspect shared/concept_salon.png to match the exact spatial zoning (Left Work Area with Nail Desks [Client NE, Tech SW] + raised Pedicure platform [Chair/Client SW, Tech NE], Center Aquarium divider, Right Waiting Area with circular white rug + curved Reception Desk + flower vase + POS tablet + 4 Zero-Gravity Massage Chairs [SW], Left Back-Wall windows/oval mirror/2 sconces, Right Back-Wall vertical wood slats/3 sconces/Zen art/20-color polish rack, 3 Corner Plants), warm spa lighting, and character proportions/line weights.
+- Tasks:
+  1. Implement FurnitureSpriteStore (loading @1x/@2x/@3x canonical PNGs + furniture_manifest.json) and CharacterSpriteSheetCache (loading @2x sprite sheets + characters_manifest.json, frame-rect UV slicing, SE/NW caching, GPU SW/NE mirror, state-scoped + LRU tap-reaction eviction, client preset pooling, koi swim sheet cache, 2D bust PNG cache).
+  2. Build SalonFloorView (hardware-accelerated CALayer/Metal/CoreGraphics canvas: 60 fps pan/pinch zoom, Smart Default Camera, Live <= 24 fps / Static / 30m Auto-Idle Power Saver, 0 fps pause when obscured).
+  3. Implement procedural room expansion (1-25 Nail Desks, ceil(2/3 * N) capped at 10 Pedicure Chairs, Station Compaction & Pedicure Overflow), 4-chair Waiting Area Invariant, Aquarium 4-layer koi/bubble swim simulation, Idle roaming + tap reactions, Busy client bubbles (2-5 min), and Seasonal swaps.
+- Exit Gate: Floor renders cleanly in Simulator with 25 active technicians without exceeding memory budget; 5-layer Nail Desk, 5-layer Pedicure, 2-layer Waiting Chair (Blender 3D Holdout), and 6-layer Aquarium interleaving visually match shared/concept_salon.png and the verified station composite offsets in Section 2.3.
+
+### Milestone T6 — Live Queue Screen, Responsive Layouts & Queue Action Modals
+- Visual Inspection Requirement: Before building the SwiftUI screens, inspect shared/concept_salon.png to match the exact UI theme, color palette (warm ivory #FAF3E8 background, muted sage/teal #6F998E primary buttons/active toggles, soft beige cards, espresso #4A3528 typography, UP NEXT warm coral pill, Late badge, 2D circular bust avatars), Top Quick Control Bar (Live/Static + Compact/Normal/Full), Stats Bar, Pinned Assign/Clock-In action bar, Idle/Busy/On-Break roster cards, and Bottom Tip Bar (Salon Portal, Technician Portal, Event Log, latest event summary).
+- Tasks:
+  1. Build responsive Live Queue Screen (iPad: Left Canvas + Compact/Normal/Full Roster; iPhone Portrait: Top Roster + Bottom Canvas >= 240dp; iPhone Landscape: Left Roster + Right Canvas).
+  2. Build Top Quick Control Bar, Stats Bar (UP NEXT status messages, Bell Chime), Bottom Tip Bar, Roster (Idle/Busy/On Break, 3s highlight glow + auto-scroll), and Event Log.
+  3. Build Queue Action Modals (Clock-In, Assign, Finish, Modify, Transfer with Split Sliders, Break/Return, Custom Service + Owner Override) + Adaptive PIN/Biometric/Recovery Key modals with 15s timeout.
+- Exit Gate: UI tests / manual simulator run through complete client lifecycle (Assign -> Waiting -> Pedi -> Transfer -> Finish -> Station Promotion) visually matching shared/concept_salon.png.
+
+### Milestone T7 — Welcome Quick Start, Interactive Sandbox & Quick Setup Wizard
+- Tasks:
+  1. Build blurred Interactive Sandbox + Quick Start modal (EN | VI, Create my salon, Have a salon backup?, Try the demo!).
+  2. Build 100% ephemeral in-memory Demo Salon (Demo Auto-Fill, Get Started + Demo Settings banner accessible in Tablet Full Roster & Smartphone layouts).
+  3. Build standalone First-Launch Quick Setup Wizard (defaults, Store-Only Tier Resolution, mandatory PIN + Recovery Key save confirmation).
+- Exit Gate: Verify Sandbox state never leaks to SQLite and Quick Setup initializes both last_reset_date and last_unlocked_date.
+
+### Milestone T8 — Owner Management Hub (Dashboard & Tabs 1-5 + Bundled-Font PDF Export)
+- Tasks:
+  1. Build persistent header ("View / Open Queue"), Owner Dashboard (live shift_session_id stats, banners), and Tab 1 (with embedded 0-fps static floor preview, Mon-Sun hours, Uniform Mode/Color setting, Timezone Change Guard).
+  2. Build Tab 2 (My Technicians: deterministic starter `preset_id` assignment across the 12 curated presets on add, PIN gen/reset, soft-delete + compaction/downgrade hooks), Tab 3 (Salon Services: US starter catalog, protected "Add-ons / Custom", Appointment Reduction %), and Tab 5 (Membership + StoreKit 2 paywall).
+  3. Build Tab 4 (Shift History + offline UTF-8 PDF export): MUST render exclusively using the bundled NotoSans / DejaVuSans .ttf font from shared/Fonts/ (NEVER iOS SF Pro / systemFont) so Vietnamese diacritics, layout, and pagination match Phase 2 Android PdfDocument output, supporting "Omit Dollar Values" + native Share Sheet.
+- Exit Gate: Exported Vietnamese & English PDFs render all diacritics cleanly with bundled .ttf font; Tab 1 static preview updates immediately on edits.
+
+### Milestone T9 — Tab 6 Backup/Restore, CloudSyncOrchestrator, .fairqbackup & Factory Reset
+- Tasks:
+  1. Implement .fairqbackup local export (temp excluded cache dir, UIActivityViewController Share Sheet with custom UTType + password reminder) and import (UIDocumentPickerViewController + "Open In" routing).
+  2. Strictly separate CloudBackupProvider protocol (CloudKitProvider on iOS; GoogleDriveAppDataProvider on Phase 2 Android) from the platform-neutral CloudSyncOrchestrator (State Matrix 1 -> 2 -> 3 -> 4, Post-Restore Unlinked State).
+  3. Implement Safe Restore Sequence (Pre-Restore Gate -> Sealing -> Phase 1 Date Check -> Phase 2 Target Entitlement -> Phase 3 Quota/Reconciliation -> Post-Restore Auth Gate).
+  4. Implement 1-Hour Factory Reset (Salon Name + PIN confirmation, monotonic + clamped wall-clock countdown, cross-screen banner + Cancel, full wipe retaining Category (C)).
+- Exit Gate: Test same-platform online/offline restore, simulated cross-platform .fairqbackup restore, and Factory Reset expiration across app relaunch.
+
+### Milestone T10 — Technician Portal & Final Spec Audit
+- Tasks:
+  1. Build Technician Portal (2D Avatar Picker excluding deleted, My Profile, 2.5D Curated Character Preset Picker letting technicians switch among the 12 Female/Male presets with animated 2.5D + 2D bust preview and live floor/roster cache refresh, My Records 30/60/90 days).
+  2. Run full regression pass against every requirement in shared/nail_salon_fairq_spec.txt (and asset preset spec overrides documented above).
+- Exit Gate: Full XCTest suite green + Simulator verification on iPad & iPhone in both en and vi.
+
+
+4. PHASE 2 ANDROID PORT ROADMAP (WHEN READY AFTER iOS)
+--------------------------------------------------------------------------------
+- Reuse directly from shared/: PNG furniture + manifests, @2x PNG character/client/koi sprite sheets + characters_manifest.json, 2D bust PNGs, bundled NotoSans/DejaVuSans .ttf fonts, sounds, en.json/vi.json, SQLite schema, and golden test vectors in shared/test_vectors/.
+- Platform Swap Mapping (1-to-1 with iOS Protocols):
+  - GRDB -> Room/SQLite + android:allowBackup="false" + fullBackupContent + dataExtractionRules
+  - Keychain (ThisDeviceOnly) -> AndroidKeyStore + EncryptedSharedPreferences
+  - StoreKit2Adapter -> PlayBillingAdapter (RSA Purchase verification, estimated period end, InAppMessageCategoryId.TRANSACTIONAL)
+  - CloudKitProvider -> GoogleDriveAppDataProvider (OAuth + Drive appDataFolder)
+  - CoreGraphics/Metal Sprite Sheet Cache -> Skia / Compose ImageBitmap `CharacterSpriteSheetCache` (frame slicing + GPU `scale(-1f, 1f)` mirroring + LRU eviction)
+  - UIGraphicsPDFRenderer -> android.graphics.pdf.PdfDocument + StaticLayout using bundled .ttf font
+  - UIActivityViewController / UIDocumentPickerViewController -> FileProvider content:// (application/octet-stream) + Intent.ACTION_SEND / SAF ACTION_CREATE_DOCUMENT / ACTION_OPEN_DOCUMENT
+- Verification Gate: Android JUnit suite MUST decrypt all iOS-generated golden .fairqbackup files in shared/test_vectors/crypto/ and pass all shared/test_vectors/queue/ assertions before UI QA.

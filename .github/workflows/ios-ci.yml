@@ -1,0 +1,101 @@
+name: iOS Build & XCTest
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_unsigned_ipa:
+        description: "Also build an unsigned .ipa artifact for Sideloadly (iPad/iPhone)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [ main ]
+    paths:
+      - "ios/**"
+      - "shared/Localization/**"
+      - ".github/workflows/ios-ci.yml"
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "ios/**"
+      - "shared/Localization/**"
+      - ".github/workflows/ios-ci.yml"
+
+jobs:
+  test:
+    name: XcodeGen & XCTest (iOS Simulator)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Select available iOS Simulator
+        id: sim
+        run: |
+          DEST=$(xcrun simctl list devices available | grep -E "iPad|iPhone" | head -n 1 | sed -E 's/.*\(([A-F0-9-]+)\).*/id=\1/')
+          if [ -z "$DEST" ]; then
+            echo "No available iOS Simulator found"
+            exit 1
+          fi
+          echo "destination=platform=iOS Simulator,$DEST" >> "$GITHUB_OUTPUT"
+          echo "Using destination: platform=iOS Simulator,$DEST"
+
+      - name: Build and run XCTest suite
+        working-directory: ios
+        run: |
+          xcodebuild test \
+            -project FairQApp.xcodeproj \
+            -scheme FairQApp \
+            -destination "${{ steps.sim.outputs.destination }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+  build-unsigned-ipa:
+    name: Build Unsigned .ipa (Sideloadly)
+    needs: test
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Archive unsigned device build
+        working-directory: ios
+        run: |
+          xcodebuild archive \
+            -project FairQApp.xcodeproj \
+            -scheme FairQApp \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/FairQApp.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned .ipa
+        working-directory: ios
+        run: |
+          mkdir -p build/Payload
+          cp -R build/FairQApp.xcarchive/Products/Applications/FairQApp.app build/Payload/
+          cd build
+          zip -r FairQApp-unsigned.ipa Payload
+
+      - name: Upload unsigned .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FairQApp-unsigned-ipa
+          path: ios/build/FairQApp-unsigned.ipa
+          retention-days: 14

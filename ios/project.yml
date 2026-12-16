@@ -1,0 +1,97 @@
+name: FairQApp
+options:
+  bundleIdPrefix: com.fairq
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: "6.24.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  FairQApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: FairQApp
+    resources:
+      - path: ../shared/Assets
+        type: folder
+      - path: ../shared/Fonts
+        type: folder
+      - path: ../shared/Sounds
+        type: folder
+      - path: ../shared/Localization
+        type: folder
+    dependencies:
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fairq.nailsalon
+        INFOPLIST_KEY_CFBundleDisplayName: FairQ
+        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: FairQApp/Info.plist
+      properties:
+        CFBundleDisplayName: FairQ
+        NSFaceIDUsageDescription: "Use Face ID to quickly unlock FairQ for the salon owner or technicians."
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: FairQ Salon Backup
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.fairq.backup
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.fairq.backup
+            UTTypeDescription: FairQ Encrypted Salon Backup
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - fairqbackup
+
+  FairQTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FairQTests
+    resources:
+      - path: ../shared/Localization
+        type: folder
+    dependencies:
+      - target: FairQApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FairQApp.app/$(BUNDLE_EXECUTABLE_NAME)"
+
+schemes:
+  FairQApp:
+    build:
+      targets:
+        FairQApp: all
+        FairQTests: [test]
+    test:
+      targets:
+        - FairQTests

@@ -1,0 +1,839 @@
+{
+  "schema_version": "4.0.0",
+  "projection": "dimetric_2_1",
+  "tile_size_px": {
+    "width": 256,
+    "height": 128
+  },
+  "outline_hex": "#4A3528",
+  "assets": {
+    "aquarium_plant_cluster": {
+      "category": "aquarium",
+      "layer_role": "aquarium_interior",
+      "footprint_tiles": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/aquarium_plant_cluster/aquarium_plant_cluster_ang_000_SE.png",
+          "w": 58,
+          "h": 64,
+          "pivot_px": {
+            "x": 26,
+            "y": 53
+          }
+        }
+      }
+    },
+    "decor_flower_pot_summer": {
+      "category": "seasonal",
+      "layer_role": "floor_decor",
+      "footprint_tiles": {
+        "x": 0.7,
+        "y": 0.7
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/decor_flower_pot_summer/decor_flower_pot_summer_ang_000_SE.png",
+          "w": 94,
+          "h": 81,
+          "pivot_px": {
+            "x": 32,
+            "y": 66
+          }
+        }
+      }
+    },
+    "fish_tank_cabinet_base": {
+      "category": "aquarium",
+      "layer_role": "aquarium_back",
+      "footprint_tiles": {
+        "x": 2.5,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/fish_tank_cabinet_base/fish_tank_cabinet_base_ang_000_SE.png",
+          "w": 265,
+          "h": 328,
+          "pivot_px": {
+            "x": 88,
+            "y": 274
+          }
+        }
+      }
+    },
+    "fish_tank_glass_front": {
+      "category": "aquarium",
+      "layer_role": "aquarium_front_overlay",
+      "footprint_tiles": {
+        "x": 2.5,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/fish_tank_glass_front/fish_tank_glass_front_ang_000_SE.png",
+          "w": 265,
+          "h": 246,
+          "pivot_px": {
+            "x": 72,
+            "y": 202
+          }
+        }
+      }
+    },
+    "floor_slab_edge": {
+      "category": "architecture",
+      "layer_role": "floor_trim",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/floor_slab_edge/floor_slab_edge_ang_000_SE.png",
+          "w": 150,
+          "h": 127,
+          "pivot_px": {
+            "x": 22,
+            "y": 111
+          }
+        },
+        "SW": {
+          "file": "furniture/floor_slab_edge/floor_slab_edge_ang_090_SW.png",
+          "w": 150,
+          "h": 127,
+          "pivot_px": {
+            "x": 127,
+            "y": 111
+          }
+        }
+      }
+    },
+    "floor_tile_oak_plank": {
+      "category": "architecture",
+      "layer_role": "floor_tile",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/floor_tile_oak_plank/floor_tile_oak_plank_ang_000_SE.png",
+          "w": 256,
+          "h": 146,
+          "pivot_px": {
+            "x": 128,
+            "y": 73
+          }
+        }
+      }
+    },
+    "nail_client_chair": {
+      "category": "work_area",
+      "layer_role": "nail_station_client_chair",
+      "footprint_tiles": {
+        "x": 0.8,
+        "y": 0.8
+      },
+      "canonical_angles": [
+        "NE"
+      ],
+      "angles": {
+        "NE": {
+          "file": "furniture/nail_client_chair/nail_client_chair_ang_270_NE.png",
+          "w": 88,
+          "h": 120,
+          "pivot_px": {
+            "x": 44,
+            "y": 101
+          }
+        }
+      },
+      "source_3d": true
+    },
+    "nail_desk_unit": {
+      "category": "work_area",
+      "layer_role": "nail_station_desk",
+      "footprint_tiles": {
+        "x": 1.5,
+        "y": 0.8
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/nail_desk_unit/nail_desk_unit_ang_090_SW.png",
+          "w": 185,
+          "h": 196,
+          "pivot_px": {
+            "x": 92,
+            "y": 148
+          }
+        }
+      },
+      "source_3d": true
+    },
+    "nail_tech_stool": {
+      "category": "work_area",
+      "layer_role": "nail_station_tech_stool",
+      "footprint_tiles": {
+        "x": 0.6,
+        "y": 0.6
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/nail_tech_stool/nail_tech_stool_ang_090_SW.png",
+          "w": 78,
+          "h": 95,
+          "pivot_px": {
+            "x": 41,
+            "y": 75
+          }
+        }
+      },
+      "source_3d": true
+    },
+    "pedicure_chair_basin": {
+      "category": "work_area",
+      "layer_role": "pedicure_station_chair",
+      "footprint_tiles": {
+        "x": 1.2,
+        "y": 1.6
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/pedicure_chair_basin/pedicure_chair_basin_ang_090_SW.png",
+          "w": 194,
+          "h": 234,
+          "pivot_px": {
+            "x": 97,
+            "y": 184
+          }
+        }
+      },
+      "source_3d": true
+    },
+    "pedicure_platform_module": {
+      "category": "work_area",
+      "layer_role": "floor_riser",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/pedicure_platform_module/pedicure_platform_module_ang_090_SW.png",
+          "w": 256,
+          "h": 146,
+          "pivot_px": {
+            "x": 127,
+            "y": 114
+          }
+        }
+      }
+    },
+    "pedicure_side_caddy": {
+      "category": "work_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.6,
+        "y": 0.6
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/pedicure_side_caddy/pedicure_side_caddy_ang_090_SW.png",
+          "w": 66,
+          "h": 88,
+          "pivot_px": {
+            "x": 32,
+            "y": 73
+          }
+        }
+      }
+    },
+    "pedicure_tech_stool": {
+      "category": "work_area",
+      "layer_role": "pedicure_station_stool",
+      "footprint_tiles": {
+        "x": 0.6,
+        "y": 0.6
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/pedicure_tech_stool/pedicure_tech_stool_ang_090_SW.png",
+          "w": 76,
+          "h": 76,
+          "pivot_px": {
+            "x": 38,
+            "y": 60
+          }
+        }
+      },
+      "source_3d": true
+    },
+    "plant_potted_broadleaf": {
+      "category": "foliage",
+      "layer_role": "corner_plant",
+      "footprint_tiles": {
+        "x": 0.8,
+        "y": 0.8
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/plant_potted_broadleaf/plant_potted_broadleaf_ang_000_SE.png",
+          "w": 100,
+          "h": 168,
+          "pivot_px": {
+            "x": 51,
+            "y": 157
+          }
+        }
+      }
+    },
+    "plant_potted_monstera": {
+      "category": "foliage",
+      "layer_role": "corner_plant",
+      "footprint_tiles": {
+        "x": 0.8,
+        "y": 0.8
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/plant_potted_monstera/plant_potted_monstera_ang_000_SE.png",
+          "w": 100,
+          "h": 147,
+          "pivot_px": {
+            "x": 51,
+            "y": 137
+          }
+        }
+      }
+    },
+    "plant_potted_tall_leafy": {
+      "category": "foliage",
+      "layer_role": "corner_plant",
+      "footprint_tiles": {
+        "x": 0.8,
+        "y": 0.8
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/plant_potted_tall_leafy/plant_potted_tall_leafy_ang_000_SE.png",
+          "w": 105,
+          "h": 177,
+          "pivot_px": {
+            "x": 54,
+            "y": 165
+          }
+        }
+      }
+    },
+    "reception_desk": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 2.2,
+        "y": 1.3
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/reception_desk/reception_desk_ang_090_SW.png",
+          "w": 225,
+          "h": 201,
+          "pivot_px": {
+            "x": 143,
+            "y": 157
+          }
+        }
+      },
+      "sockets": {
+        "flower_vase": {
+          "local_offset_tiles": [
+            -0.6,
+            0.2,
+            0.78
+          ]
+        },
+        "pos_tablet": {
+          "local_offset_tiles": [
+            0.35,
+            -0.1,
+            0.78
+          ]
+        }
+      }
+    },
+    "reception_flower_vase": {
+      "category": "waiting_area",
+      "layer_role": "counter_prop",
+      "footprint_tiles": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/reception_flower_vase/reception_flower_vase_ang_000_SE.png",
+          "w": 60,
+          "h": 71,
+          "pivot_px": {
+            "x": 29,
+            "y": 64
+          }
+        }
+      }
+    },
+    "reception_pos_tablet": {
+      "category": "waiting_area",
+      "layer_role": "counter_prop",
+      "footprint_tiles": {
+        "x": 0.5,
+        "y": 0.4
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/reception_pos_tablet/reception_pos_tablet_ang_090_SW.png",
+          "w": 52,
+          "h": 53,
+          "pivot_px": {
+            "x": 36,
+            "y": 44
+          }
+        }
+      }
+    },
+    "waiting_massage_chair": {
+      "category": "waiting_area",
+      "layer_role": "waiting_chair",
+      "footprint_tiles": {
+        "x": 1.1,
+        "y": 1.5
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/waiting_massage_chair/waiting_massage_chair_ang_090_SW.png",
+          "w": 197,
+          "h": 212,
+          "pivot_px": {
+            "x": 99,
+            "y": 168
+          }
+        }
+      },
+      "source_3d": true
+    },
+    "waiting_rug_circular": {
+      "category": "waiting_area",
+      "layer_role": "floor_rug",
+      "footprint_tiles": {
+        "x": 3.0,
+        "y": 3.0
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/waiting_rug_circular/waiting_rug_circular_ang_000_SE.png",
+          "w": 360,
+          "h": 222,
+          "pivot_px": {
+            "x": 180,
+            "y": 111
+          }
+        }
+      }
+    },
+    "wall_art_seasonal_autumn": {
+      "category": "seasonal",
+      "layer_role": "wall_art",
+      "footprint_tiles": {
+        "x": 1.4,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_art_seasonal_autumn/wall_art_seasonal_autumn_ang_090_SW.png",
+          "w": 160,
+          "h": 203,
+          "pivot_px": {
+            "x": 80,
+            "y": 201
+          }
+        }
+      }
+    },
+    "wall_art_seasonal_spring": {
+      "category": "seasonal",
+      "layer_role": "wall_art",
+      "footprint_tiles": {
+        "x": 1.4,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_art_seasonal_spring/wall_art_seasonal_spring_ang_090_SW.png",
+          "w": 160,
+          "h": 203,
+          "pivot_px": {
+            "x": 80,
+            "y": 201
+          }
+        }
+      }
+    },
+    "wall_art_seasonal_summer": {
+      "category": "seasonal",
+      "layer_role": "wall_art",
+      "footprint_tiles": {
+        "x": 1.4,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_art_seasonal_summer/wall_art_seasonal_summer_ang_090_SW.png",
+          "w": 160,
+          "h": 173,
+          "pivot_px": {
+            "x": 80,
+            "y": 172
+          }
+        }
+      }
+    },
+    "wall_art_seasonal_winter": {
+      "category": "seasonal",
+      "layer_role": "wall_art",
+      "footprint_tiles": {
+        "x": 1.4,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_art_seasonal_winter/wall_art_seasonal_winter_ang_090_SW.png",
+          "w": 160,
+          "h": 202,
+          "pivot_px": {
+            "x": 80,
+            "y": 200
+          }
+        }
+      }
+    },
+    "wall_art_zen": {
+      "category": "wall_fixture",
+      "layer_role": "wall_art",
+      "footprint_tiles": {
+        "x": 1.4,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_art_zen/wall_art_zen_ang_090_SW.png",
+          "w": 160,
+          "h": 188,
+          "pivot_px": {
+            "x": 80,
+            "y": 186
+          }
+        }
+      }
+    },
+    "wall_frame_botanical_small": {
+      "category": "wall_fixture",
+      "layer_role": "wall_decor",
+      "footprint_tiles": {
+        "x": 0.5,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_frame_botanical_small/wall_frame_botanical_small_ang_000_SE.png",
+          "w": 60,
+          "h": 113,
+          "pivot_px": {
+            "x": 30,
+            "y": 112
+          }
+        }
+      }
+    },
+    "wall_lantern_lunar": {
+      "category": "seasonal",
+      "layer_role": "wall_light",
+      "footprint_tiles": {
+        "x": 0.4,
+        "y": 0.4
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_lantern_lunar/wall_lantern_lunar_ang_000_SE.png",
+          "w": 54,
+          "h": 93,
+          "pivot_px": {
+            "x": 27,
+            "y": 92
+          }
+        },
+        "SW": {
+          "file": "furniture/wall_lantern_lunar/wall_lantern_lunar_ang_090_SW.png",
+          "w": 54,
+          "h": 93,
+          "pivot_px": {
+            "x": 27,
+            "y": 92
+          }
+        }
+      }
+    },
+    "wall_mirror_oval": {
+      "category": "wall_fixture",
+      "layer_role": "wall_decor",
+      "footprint_tiles": {
+        "x": 0.8,
+        "y": 0.3
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_mirror_oval/wall_mirror_oval_ang_000_SE.png",
+          "w": 86,
+          "h": 171,
+          "pivot_px": {
+            "x": 43,
+            "y": 169
+          }
+        }
+      }
+    },
+    "wall_polish_rack": {
+      "category": "wall_fixture",
+      "layer_role": "wall_decor",
+      "footprint_tiles": {
+        "x": 1.3,
+        "y": 0.3
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_polish_rack/wall_polish_rack_ang_090_SW.png",
+          "w": 150,
+          "h": 201,
+          "pivot_px": {
+            "x": 75,
+            "y": 199
+          }
+        }
+      }
+    },
+    "wall_sconce_classic": {
+      "category": "wall_fixture",
+      "layer_role": "wall_light",
+      "footprint_tiles": {
+        "x": 0.4,
+        "y": 0.4
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_sconce_classic/wall_sconce_classic_ang_000_SE.png",
+          "w": 54,
+          "h": 72,
+          "pivot_px": {
+            "x": 27,
+            "y": 69
+          }
+        },
+        "SW": {
+          "file": "furniture/wall_sconce_classic/wall_sconce_classic_ang_090_SW.png",
+          "w": 54,
+          "h": 72,
+          "pivot_px": {
+            "x": 27,
+            "y": 69
+          }
+        }
+      }
+    },
+    "wall_sconce_firework": {
+      "category": "seasonal",
+      "layer_role": "wall_light",
+      "footprint_tiles": {
+        "x": 0.4,
+        "y": 0.4
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_sconce_firework/wall_sconce_firework_ang_000_SE.png",
+          "w": 54,
+          "h": 62,
+          "pivot_px": {
+            "x": 27,
+            "y": 61
+          }
+        },
+        "SW": {
+          "file": "furniture/wall_sconce_firework/wall_sconce_firework_ang_090_SW.png",
+          "w": 54,
+          "h": 62,
+          "pivot_px": {
+            "x": 27,
+            "y": 61
+          }
+        }
+      }
+    },
+    "wall_segment_cream": {
+      "category": "architecture",
+      "layer_role": "wall_tile",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_segment_cream/wall_segment_cream_ang_000_SE.png",
+          "w": 150,
+          "h": 188,
+          "pivot_px": {
+            "x": 75,
+            "y": 187
+          }
+        }
+      }
+    },
+    "wall_segment_wood_slat": {
+      "category": "architecture",
+      "layer_role": "wall_tile",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 0.2
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/wall_segment_wood_slat/wall_segment_wood_slat_ang_090_SW.png",
+          "w": 150,
+          "h": 247,
+          "pivot_px": {
+            "x": 75,
+            "y": 245
+          }
+        }
+      }
+    },
+    "wall_window_sunlit": {
+      "category": "wall_fixture",
+      "layer_role": "wall_window",
+      "footprint_tiles": {
+        "x": 1.2,
+        "y": 0.3
+      },
+      "canonical_angles": [
+        "SE"
+      ],
+      "angles": {
+        "SE": {
+          "file": "furniture/wall_window_sunlit/wall_window_sunlit_ang_000_SE.png",
+          "w": 136,
+          "h": 277,
+          "pivot_px": {
+            "x": 68,
+            "y": 275
+          }
+        }
+      }
+    }
+  }
+}

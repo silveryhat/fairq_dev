@@ -1,0 +1,32 @@
+# Heavy raw AI / 3D / Blender intermediate assets (kept in Google Drive Mirror / local, not Git)
+raw_3d/
+raw_renders/
+raw_concepts/
+raw_sprites/
+client_stations_test.png
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# macOS & Xcode
+.DS_Store
+*.xcodeproj/
+*.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+xcuserdata/
+DerivedData/
+build/
+.build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+Payload/
+
+# Temp / OS
+*.tmp
+*.log
+Thumbs.db

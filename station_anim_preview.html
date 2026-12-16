@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Nail Salon FairQ — Animated Sprite Sheet Preview</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #FAF3E8; color: #4A3528; display: flex; flex-direction: column; align-items: center; }
+  header { width: 100%; background: #EFE6D5; border-bottom: 2px solid #D8B48A; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: center; box-sizing: border-box; }
+  label { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  select, button, input[type="range"] { font-size: 14px; padding: 5px 10px; border-radius: 8px; border: 1.5px solid #4A3528; background: #FFFDF8; color: #4A3528; cursor: pointer; }
+  button:hover { background: #E9DEC9; }
+  canvas { margin-top: 16px; max-width: 96vw; height: auto; border: 2px solid #D8B48A; border-radius: 14px; background: #FAF3E8; box-shadow: 0 6px 24px rgba(74,53,40,0.08); }
+  .hint { margin: 10px 0 20px; font-size: 13px; opacity: 0.8; }
+</style>
+</head>
+<body>
+<header>
+  <label>Nail Client:
+    <select id="nailClient">
+      <option value="client_f_01" selected>client_f_01</option>
+      <option value="client_f_02">client_f_02</option>
+      <option value="client_m_01">client_m_01</option>
+      <option value="client_m_02">client_m_02</option>
+    </select>
+  </label>
+  <label>Pedi Client:
+    <select id="pediClient">
+      <option value="client_f_01">client_f_01</option>
+      <option value="client_f_02">client_f_02</option>
+      <option value="client_m_01" selected>client_m_01</option>
+      <option value="client_m_02">client_m_02</option>
+    </select>
+  </label>
+  <label>Tech:
+    <select id="techId">
+      <option value="tech_f_01" selected>tech_f_01</option>
+      <option value="tech_f_02">tech_f_02</option>
+      <option value="tech_f_03">tech_f_03</option>
+      <option value="tech_f_04">tech_f_04</option>
+      <option value="tech_f_05">tech_f_05</option>
+      <option value="tech_f_06">tech_f_06</option>
+      <option value="tech_m_01">tech_m_01</option>
+      <option value="tech_m_02">tech_m_02</option>
+      <option value="tech_m_03">tech_m_03</option>
+      <option value="tech_m_04">tech_m_04</option>
+      <option value="tech_m_05">tech_m_05</option>
+      <option value="tech_m_06">tech_m_06</option>
+    </select>
+  </label>
+  <label>Tech Anim:
+    <select id="techAnim">
+      <option value="seated_work" selected>seated_work</option>
+      <option value="seated_happy">seated_happy</option>
+    </select>
+  </label>
+  <label>FPS: <span id="fpsVal">12</span>
+    <input id="fpsSlider" type="range" min="4" max="24" value="12" />
+  </label>
+  <button id="toggleBtn">Pause</button>
+</header>
+<canvas id="stage" width="1800" height="920"></canvas>
+<div class="hint">Live sprite-sheet preview directly from <code>shared/Assets/</code> (GPU-style horizontal mirroring for SW/NE).</div>
+
+<script>
+const ASSETS = "shared/Assets/";
+const CHAR_PIV = { x: 200, y: 434 };
+const FURN_PIV = {
+  nail_desk_unit: { x: 184, y: 296, file: "furniture/nail_desk_unit/nail_desk_unit_ang_090_SW@2x.png" },
+  nail_tech_stool: { x: 82, y: 150, file: "furniture/nail_tech_stool/nail_tech_stool_ang_090_SW@2x.png" },
+  nail_client_chair: { x: 88, y: 202, file: "furniture/nail_client_chair/nail_client_chair_ang_270_NE@2x.png" },
+  pedicure_platform_module: { x: 254, y: 228, file: "furniture/pedicure_platform_module/pedicure_platform_module_ang_090_SW@2x.png" },
+  pedicure_chair_basin: { x: 194, y: 368, file: "furniture/pedicure_chair_basin/pedicure_chair_basin_ang_090_SW@2x.png" },
+  pedicure_tech_stool: { x: 76, y: 120, file: "furniture/pedicure_tech_stool/pedicure_tech_stool_ang_090_SW@2x.png" },
+  waiting_massage_chair: { x: 198, y: 336, file: "furniture/waiting_massage_chair/waiting_massage_chair_ang_090_SW@2x.png" },
+};
+
+const cache = new Map();
+function getImg(rel) {
+  if (!cache.has(rel)) {
+    const img = new Image();
+    img.src = ASSETS + rel;
+    cache.set(rel, img);
+  }
+  return cache.get(rel);
+}
+
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+let playing = true;
+let fps = 12;
+let frame = 0;
+let lastTime = 0;
+
+function drawFurn(id, x, y) {
+  const m = FURN_PIV[id];
+  const img = getImg(m.file);
+  if (img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, x - m.x, y - m.y);
+  }
+}
+
+function drawCharFrame(cat, cid, anim, angle, x, y, frameIdx, clipHands = false) {
+  const srcAng = { SE: "SE", NW: "NW", SW: "SE", NE: "NW" }[angle];
+  const mirror = (angle === "SW" || angle === "NE");
+  const img = getImg(`characters/${cat}/${cid}/${anim}_${srcAng}@2x.png`);
+  if (!img.complete || img.naturalWidth === 0) return;
+  const fw = 400, fh = 480;
+  const count = Math.max(1, Math.floor(img.naturalWidth / fw));
+  const idx = frameIdx % count;
+
+  ctx.save();
+  if (clipHands) {
+    ctx.beginPath();
+    const ox = x - CHAR_PIV.x, oy = y - CHAR_PIV.y;
+    ctx.moveTo(ox + 0, oy + 235);
+    ctx.lineTo(ox + 242, oy + 235);
+    ctx.lineTo(ox + 242, oy + 268);
+    ctx.lineTo(ox + 234, oy + 304);
+    ctx.lineTo(ox + 0, oy + 304);
+    ctx.closePath();
+    ctx.clip();
+  }
+  if (mirror) {
+    ctx.translate(x + (fw - CHAR_PIV.x), y - CHAR_PIV.y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, idx * fw, 0, fw, fh, 0, 0, fw, fh);
+  } else {
+    ctx.drawImage(img, idx * fw, 0, fw, fh, x - CHAR_PIV.x, y - CHAR_PIV.y, fw, fh);
+  }
+  ctx.restore();
+}
+
+function render(now) {
+  if (playing && now - lastTime >= 1000 / fps) {
+    frame = (frame + 1) % 12;
+    lastTime = now;
+  }
+
+  ctx.fillStyle = "#FAF3E8";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const nailCid = document.getElementById("nailClient").value;
+  const pediCid = document.getElementById("pediClient").value;
+  const techId = document.getElementById("techId").value;
+  const tAnim = document.getElementById("techAnim").value;
+
+  // 1. Nail Desk Station (3D Holdout — zero overlay splits or hand masks)
+  const deskPos = { x: 420, y: 480 };
+  const techPos = { x: deskPos.x + 75, y: deskPos.y - 49 };
+  const stoolPos = { x: techPos.x + 26, y: techPos.y - 2 };
+  const clientPos = { x: deskPos.x - 87, y: deskPos.y + 23 };
+  const cchairPos = { x: clientPos.x - 15, y: clientPos.y + 28 };
+
+  drawFurn("nail_tech_stool", stoolPos.x, stoolPos.y);
+  drawFurn("nail_desk_unit", deskPos.x, deskPos.y);
+  drawCharFrame("techs", techId, tAnim, "SW", techPos.x, techPos.y, frame, false);
+  drawFurn("nail_client_chair", cchairPos.x, cchairPos.y);
+  drawCharFrame("clients", nailCid, "seated_nail", "NE", clientPos.x, clientPos.y, frame, false);
+
+  // 2. Pedicure Station (3D Holdout)
+  const pediPos = { x: 1020, y: 500 };
+  const pediClientPos = { x: pediPos.x - 6, y: pediPos.y - 4 };
+  const pediTechPos = { x: pediPos.x - 189, y: pediPos.y + 94 };
+  const pstoolPos = { x: pediTechPos.x - 23, y: pediTechPos.y + 11 };
+
+  drawFurn("pedicure_platform_module", pediPos.x, pediPos.y + 25);
+  drawFurn("pedicure_chair_basin", pediPos.x, pediPos.y);
+  drawCharFrame("clients", pediCid, "seated_pedi", "SW", pediClientPos.x, pediClientPos.y, frame, false);
+  drawFurn("pedicure_tech_stool", pstoolPos.x, pstoolPos.y);
+  drawCharFrame("techs", techId, tAnim, "NE", pediTechPos.x, pediTechPos.y, frame, false);
+
+  // 3. Waiting Massage Chairs (3D Holdout)
+  const w1Pos = { x: 1540, y: 360 };
+  drawFurn("waiting_massage_chair", w1Pos.x, w1Pos.y);
+  drawCharFrame("clients", "client_f_02", "seated_waiting", "SW", w1Pos.x - 11, w1Pos.y + 1, frame, false);
+
+  const w2Pos = { x: 1540, y: 680 };
+  drawFurn("waiting_massage_chair", w2Pos.x, w2Pos.y);
+  drawCharFrame("clients", "client_m_02", "seated_waiting", "SW", w2Pos.x - 11, w2Pos.y + 1, frame, false);
+
+  requestAnimationFrame(render);
+}
+
+document.getElementById("toggleBtn").onclick = (e) => {
+  playing = !playing;
+  e.target.textContent = playing ? "Pause" : "Play";
+};
+document.getElementById("fpsSlider").oninput = (e) => {
+  fps = Number(e.target.value);
+  document.getElementById("fpsVal").textContent = fps;
+};
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
