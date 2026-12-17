@@ -13,12 +13,14 @@ on:
     paths:
       - "ios/**"
       - "shared/Localization/**"
+      - "shared/test_vectors/**"
       - ".github/workflows/ios-ci.yml"
   pull_request:
     branches: [ main ]
     paths:
       - "ios/**"
       - "shared/Localization/**"
+      - "shared/test_vectors/**"
       - ".github/workflows/ios-ci.yml"
 
 jobs:

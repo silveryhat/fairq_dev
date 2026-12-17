@@ -81,6 +81,9 @@ targets:
       - path: ../shared/Localization
         type: folder
         buildPhase: resources
+      - path: ../shared/test_vectors
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: FairQApp
     settings:

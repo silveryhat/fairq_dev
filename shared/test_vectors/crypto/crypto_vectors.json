@@ -1,0 +1,47 @@
+{
+  "format_version": 1,
+  "schema_version": 1,
+  "pbkdf2_iterations": 600000,
+  "expected_payload_file": "expected_payload.json",
+  "archives": {
+    "password": {
+      "file": "backup_password_v1.fairqbackup",
+      "key_mode": 1,
+      "secret_nfd": "  Spa Tiệm 2026!  ",
+      "secret_nfc": "  Spa Tiệm 2026!  ",
+      "salt_hex": "00112233445566778899aabbccddeeff",
+      "nonce_hex": "0102030405060708090a0b0c"
+    },
+    "recovery_key": {
+      "file": "backup_recovery_key_v1.fairqbackup",
+      "key_mode": 2,
+      "secret_raw": "abcd-ef23 4567-ghij-klmn-opqr",
+      "secret_canonical": "ABCDEF234567GHIJKLMNOPQR",
+      "salt_hex": "ffeeddccbbaa99887766554433221100",
+      "nonce_hex": "1112131415161718191a1b1c"
+    }
+  },
+  "pin_hashes": [
+    {
+      "label": "tech_pin_4",
+      "credential": "4829",
+      "salt_hex": "102030405060708090a0b0c0d0e0f001",
+      "iterations": 600000,
+      "encoded_hash": "pbkdf2_sha256$600000$ECAwQFBgcICQoLDA0ODwAQ==$TKnfdU++ETujza988B0eytKxxYPMH4NZUGb7DUkoAR0="
+    },
+    {
+      "label": "owner_pin_6",
+      "credential": "905173",
+      "salt_hex": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "iterations": 600000,
+      "encoded_hash": "pbkdf2_sha256$600000$obLD1OX2BxgpOktcbX6PkA==$aZgNBhfiBZ++ux/rshH6Cp/ZuIE2QuQNtbv144G6/6w="
+    },
+    {
+      "label": "owner_passcode_alnum",
+      "credential": "FairQOwner2026",
+      "salt_hex": "55aa55aa55aa55aa1234567890abcdef",
+      "iterations": 600000,
+      "encoded_hash": "pbkdf2_sha256$600000$VapVqlWqVaoSNFZ4kKvN7w==$P+Hkx+cEakAnnfVZkjbgXJcfL3MDXT2i/A70/CJL5QM="
+    }
+  ]
+}
