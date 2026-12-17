@@ -70,6 +70,28 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var renderMode: FloorRenderMode = .live
     @Published public var rosterDensity: RosterDensity = .normal
     @Published public var seasonalTheme: SeasonalFloorTheme = .none
+    @Published public var floorTileStyle: FloorTileStyle = {
+        if let raw = UserDefaults.standard.string(forKey: "fairq.floor_tile_style"),
+           let saved = FloorTileStyle(rawValue: raw) {
+            return saved
+        }
+        return .oakPlank
+    }() {
+        didSet {
+            UserDefaults.standard.set(floorTileStyle.rawValue, forKey: "fairq.floor_tile_style")
+        }
+    }
+    @Published public var wallSlatStyle: WallSlatStyle = {
+        if let raw = UserDefaults.standard.string(forKey: "fairq.wall_slat_style"),
+           let saved = WallSlatStyle(rawValue: raw) {
+            return saved
+        }
+        return .warmOak
+    }() {
+        didSet {
+            UserDefaults.standard.set(wallSlatStyle.rawValue, forKey: "fairq.wall_slat_style")
+        }
+    }
     @Published public var bellChimeEnabled: Bool = true
     @Published public var appointmentReductionPct: Int = 0
     @Published public var eventLog: [LiveQueueEventEntry] = []

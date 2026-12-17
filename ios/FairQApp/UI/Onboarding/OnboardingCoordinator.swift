@@ -91,12 +91,14 @@ public final class OnboardingCoordinator: ObservableObject {
             lastResetDate: "2026-12-16",
             lastUnlockedDate: "2026-12-16"
         )
-        let demoTechs: [(String, String, String, Bool, TechnicianQueueState, Int)] = [
-            ("demo-1", "Bebe", "tech_f_03", true, .idle, 20),
-            ("demo-2", "Tina", "tech_f_04", true, .busy, 40),
-            ("demo-3", "Johnny", "tech_m_01", true, .idle, 35),
-            ("demo-4", "Kevin", "tech_m_06", true, .busy, 55),
-            ("demo-5", "Lynn", "tech_f_01", false, .idle, 0)
+        let demoTechs: [(String, String, String, Bool, TechnicianQueueState, Int, BreakRemark?)] = [
+            ("demo-1", "Bebe", "tech_f_03", true, .idle, 20, nil),
+            ("demo-2", "Tina", "tech_f_04", true, .busy, 40, nil),
+            ("demo-3", "Johnny", "tech_m_01", true, .idle, 35, nil),
+            ("demo-4", "Kevin", "tech_m_06", true, .busy, 55, nil),
+            ("demo-5", "Lynn", "tech_f_01", false, .idle, 0, nil),
+            ("demo-6", "Eric", "tech_m_02", false, .idle, 0, nil),
+            ("demo-7", "Chloe", "tech_f_06", true, .onBreak, 15, .onBreak)
         ]
         for (idx, item) in demoTechs.enumerated() {
             shift.technicians[item.0] = QueuedTechnician(
@@ -107,8 +109,9 @@ public final class OnboardingCoordinator: ObservableObject {
                 isClockedIn: item.3,
                 queueState: item.4,
                 turnPointsTenths: item.5,
-                clockInTimeMs: Int64(1_000 + idx * 100),
-                sequenceId: idx + 1
+                clockInTimeMs: item.3 ? Int64(1_000 + idx * 100) : nil,
+                sequenceId: idx + 1,
+                breakRemark: item.6
             )
         }
 
@@ -166,7 +169,7 @@ public final class OnboardingCoordinator: ObservableObject {
         ])
 
         let vm = LiveQueueViewModel(
-            salonName: "Demo Nail & Spa",
+            salonName: "Lotus Nail & Spa",
             shiftState: shift,
             stationMap: stationMap
         )

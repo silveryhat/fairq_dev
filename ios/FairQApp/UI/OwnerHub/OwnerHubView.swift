@@ -160,6 +160,8 @@ public struct OwnerHubView: View {
                     renderMode: .staticMode,
                     isObscured: false,
                     seasonalTheme: viewModel.liveQueue.seasonalTheme,
+                    floorTileStyle: viewModel.liveQueue.floorTileStyle,
+                    wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
                     technicians: viewModel.liveQueue.floorTechRenderStates,
                     waitingClientPresetIds: viewModel.liveQueue.waitingClientPresetIds,
                     furnitureStore: viewModel.liveQueue.furnitureStore,
@@ -187,6 +189,19 @@ public struct OwnerHubView: View {
                 Picker("Floor Mode", selection: $viewModel.liveQueue.renderMode) {
                     Text("Live").tag(FloorRenderMode.live)
                     Text("Static").tag(FloorRenderMode.staticMode)
+                }
+                .pickerStyle(.segmented)
+
+                Picker(localization.string(for: "floor.tile.section"), selection: $viewModel.liveQueue.floorTileStyle) {
+                    Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
+                    Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
+                }
+                .pickerStyle(.segmented)
+
+                Picker(localization.string(for: "wall.slats.section"), selection: $viewModel.liveQueue.wallSlatStyle) {
+                    Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
+                    Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
+                    Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
                 }
                 .pickerStyle(.segmented)
 

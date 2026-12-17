@@ -53,6 +53,8 @@ public struct SalonFloorView: View {
     public let renderMode: FloorRenderMode
     public let isObscured: Bool
     public let seasonalTheme: SeasonalFloorTheme
+    public let floorTileStyle: FloorTileStyle
+    public let wallSlatStyle: WallSlatStyle
     public let technicians: [FloorTechRenderState]
     public let waitingClientPresetIds: [String]
     public let furnitureStore: FurnitureSpriteStore?
@@ -71,6 +73,8 @@ public struct SalonFloorView: View {
         renderMode: FloorRenderMode = .live,
         isObscured: Bool = false,
         seasonalTheme: SeasonalFloorTheme = .none,
+        floorTileStyle: FloorTileStyle = .oakPlank,
+        wallSlatStyle: WallSlatStyle = .warmOak,
         technicians: [FloorTechRenderState] = [],
         waitingClientPresetIds: [String] = [],
         furnitureStore: FurnitureSpriteStore? = nil,
@@ -83,6 +87,8 @@ public struct SalonFloorView: View {
         self.renderMode = renderMode
         self.isObscured = isObscured
         self.seasonalTheme = seasonalTheme
+        self.floorTileStyle = floorTileStyle
+        self.wallSlatStyle = wallSlatStyle
         self.technicians = technicians
         self.waitingClientPresetIds = waitingClientPresetIds
         self.furnitureStore = furnitureStore
@@ -132,6 +138,9 @@ public struct SalonFloorView: View {
 
                     // 3. Depth-sorted (Painter's Algorithm) Floor Entities
                     drawDepthSortedFloorEntities(context: &context, layout: layout, elapsed: elapsed)
+
+                    // 4. Gentle downward-angled sunlight rays streaming from the left-wall sunlit windows
+                    drawWindowSunlightRays(context: &context, layout: layout)
                 }
             }
             .overlay(
@@ -205,15 +214,15 @@ public struct SalonFloorView: View {
 
         // 1. Hit-test Idle Technicians first (front-most depth priority)
         let idleTechs = technicians.filter { $0.queueState == .idle }
+        let idleStates = computeAllIdleRoamStates(
+            idleTechs: idleTechs,
+            waypoints: layout.walkwayWaypoints,
+            elapsed: elapsed
+        )
         var hitTechId: String?
         var bestDepthY: CGFloat = -.greatestFiniteMagnitude
         for (idx, tech) in idleTechs.enumerated() {
-            let roam = computeIdleRoamState(
-                techIndex: idx,
-                waypoints: layout.walkwayWaypoints,
-                elapsed: elapsed,
-                tapReactionAnim: tech.activeTapReactionAnim
-            )
+            let roam = idleStates[idx]
             let hitRect = CGRect(x: roam.pos.x - 44, y: roam.pos.y - 148, width: 88, height: 164)
             if hitRect.contains(worldPt), roam.pos.y >= bestDepthY {
                 bestDepthY = roam.pos.y
@@ -255,11 +264,28 @@ public struct SalonFloorView: View {
         let outlineColor = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255) // #4A3528
         let wallCream = Color(red: 249 / 255, green: 242 / 255, blue: 229 / 255)
         let wallCapCream = Color(red: 240 / 255, green: 230 / 255, blue: 214 / 255)
-        let floorBaseOak = Color(red: 223 / 255, green: 192 / 255, blue: 151 / 255)
-        let slabFrontLeft = Color(red: 196 / 255, green: 154 / 255, blue: 108 / 255)
-        let slabFrontRight = Color(red: 168 / 255, green: 125 / 255, blue: 82 / 255)
-        let woodSlatBase = Color(red: 204 / 255, green: 156 / 255, blue: 108 / 255)
-        let woodSlatGroove = Color(red: 148 / 255, green: 104 / 255, blue: 64 / 255)
+        let floorBaseColor = floorTileStyle == .creamMarble
+            ? Color(red: 243 / 255, green: 235 / 255, blue: 223 / 255)
+            : Color(red: 223 / 255, green: 192 / 255, blue: 151 / 255)
+        let slabFrontLeft = floorTileStyle == .creamMarble
+            ? Color(red: 222 / 255, green: 210 / 255, blue: 193 / 255)
+            : Color(red: 196 / 255, green: 154 / 255, blue: 108 / 255)
+        let slabFrontRight = floorTileStyle == .creamMarble
+            ? Color(red: 199 / 255, green: 185 / 255, blue: 165 / 255)
+            : Color(red: 168 / 255, green: 125 / 255, blue: 82 / 255)
+        let woodSlatBase: Color
+        let woodSlatGroove: Color
+        switch wallSlatStyle {
+        case .warmOak:
+            woodSlatBase = Color(red: 204 / 255, green: 156 / 255, blue: 108 / 255)
+            woodSlatGroove = Color(red: 148 / 255, green: 104 / 255, blue: 64 / 255)
+        case .spaceGray:
+            woodSlatBase = Color(red: 96 / 255, green: 100 / 255, blue: 108 / 255)
+            woodSlatGroove = Color(red: 56 / 255, green: 60 / 255, blue: 66 / 255)
+        case .sageGreen:
+            woodSlatBase = Color(red: 94 / 255, green: 122 / 255, blue: 116 / 255)
+            woodSlatGroove = Color(red: 54 / 255, green: 72 / 255, blue: 66 / 255)
+        }
         let baseboardColor = Color(red: 230 / 255, green: 216 / 255, blue: 196 / 255)
 
         let w = CGFloat(layout.roomTilesW)
@@ -284,28 +310,61 @@ public struct SalonFloorView: View {
         floorDiamond.addLine(to: left)
         floorDiamond.closeSubpath()
 
-        context.fill(floorDiamond, with: .color(floorBaseOak))
+        context.fill(floorDiamond, with: .color(floorBaseColor))
 
         context.drawLayer { floorLayer in
             floorLayer.clip(to: floorDiamond)
-            // Tile floor_tile_oak_plank at 128x73 per 1x1 isometric tile (matching 128x64 iso grid)
-            if let tileSprite = furnitureStore?.sprite(id: "floor_tile_oak_plank", angle: .se) {
-                let tileW: CGFloat = 128
-                let tileH: CGFloat = 73
-                for tx in 0..<layout.roomTilesW {
-                    for ty in 0..<layout.roomTilesH {
-                        let center = SalonFloorLayout.isoToScreen(tx: CGFloat(tx) + 0.5, ty: CGFloat(ty) + 0.5)
-                        let rect = CGRect(x: center.x - tileW / 2, y: center.y - tileH / 2, width: tileW, height: tileH)
-                        drawCGImage(&floorLayer, image: tileSprite.image, in: rect, flipX: false)
+            switch floorTileStyle {
+            case .oakPlank:
+                // Tile floor_tile_oak_plank at 128x73 per 1x1 isometric tile (matching 128x64 iso grid)
+                if let tileSprite = furnitureStore?.sprite(id: "floor_tile_oak_plank", angle: .se) {
+                    let tileW: CGFloat = 128
+                    let tileH: CGFloat = 73
+                    for tx in 0..<layout.roomTilesW {
+                        for ty in 0..<layout.roomTilesH {
+                            let center = SalonFloorLayout.isoToScreen(tx: CGFloat(tx) + 0.5, ty: CGFloat(ty) + 0.5)
+                            let rect = CGRect(x: center.x - tileW / 2, y: center.y - tileH / 2, width: tileW, height: tileH)
+                            drawCGImage(&floorLayer, image: tileSprite.image, in: rect, flipX: false)
+                        }
                     }
                 }
+                // Subtle warm plank seam lines along the SE axis for crispness
+                for tyStep in stride(from: CGFloat(0.5), to: h, by: 0.5) {
+                    var seam = Path()
+                    seam.move(to: SalonFloorLayout.isoToScreen(tx: 0, ty: tyStep))
+                    seam.addLine(to: SalonFloorLayout.isoToScreen(tx: w, ty: tyStep))
+                    floorLayer.stroke(seam, with: .color(outlineColor.opacity(0.10)), lineWidth: 1)
+                }
+
+            case .creamMarble:
+                drawCreamMarbleFloorTiles(&floorLayer, layout: layout)
             }
-            // Subtle warm plank seam lines along the SE axis for crispness
-            for tyStep in stride(from: CGFloat(0.5), to: h, by: 0.5) {
-                var seam = Path()
-                seam.move(to: SalonFloorLayout.isoToScreen(tx: 0, ty: tyStep))
-                seam.addLine(to: SalonFloorLayout.isoToScreen(tx: w, ty: tyStep))
-                floorLayer.stroke(seam, with: .color(outlineColor.opacity(0.10)), lineWidth: 1)
+
+            // Warm sunlit floor patches cast onto the oak planks from the two left-wall windows
+            let warmSun = Color(red: 1.0, green: 0.96, blue: 0.80)
+            for winTy in [h * 0.42, h * 0.14] {
+                let nearNE = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy - 0.46)
+                let nearSW = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy + 0.46)
+                let farSW = SalonFloorLayout.isoToScreen(tx: 3.15, ty: winTy + 0.64)
+                let farNE = SalonFloorLayout.isoToScreen(tx: 3.15, ty: winTy - 0.28)
+                var patch = Path()
+                patch.move(to: nearNE)
+                patch.addLine(to: farNE)
+                patch.addLine(to: farSW)
+                patch.addLine(to: nearSW)
+                patch.closeSubpath()
+                floorLayer.fill(
+                    patch,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            warmSun.opacity(0.24),
+                            warmSun.opacity(0.11),
+                            warmSun.opacity(0.0)
+                        ]),
+                        startPoint: SalonFloorLayout.isoToScreen(tx: 0.05, ty: winTy),
+                        endPoint: SalonFloorLayout.isoToScreen(tx: 3.15, ty: winTy + 0.18)
+                    )
+                )
             }
         }
 
@@ -430,6 +489,226 @@ public struct SalonFloorView: View {
         return CGPoint(x: base.x, y: base.y - liftY)
     }
 
+    /// Renders large-format polished cream-beige marble isometric tiles with natural warm taupe-gold veining,
+    /// subtle per-tile tonal variation, crisp grout seams, and a gentle glossy surface sheen.
+    private func drawCreamMarbleFloorTiles(_ floorLayer: inout GraphicsContext, layout: SalonFloorLayout) {
+        let palette: [(Color, Color)] = [
+            (Color(red: 247 / 255, green: 241 / 255, blue: 231 / 255), Color(red: 237 / 255, green: 228 / 255, blue: 214 / 255)),
+            (Color(red: 243 / 255, green: 234 / 255, blue: 221 / 255), Color(red: 233 / 255, green: 222 / 255, blue: 207 / 255)),
+            (Color(red: 250 / 255, green: 245 / 255, blue: 237 / 255), Color(red: 240 / 255, green: 232 / 255, blue: 220 / 255)),
+            (Color(red: 239 / 255, green: 229 / 255, blue: 215 / 255), Color(red: 229 / 255, green: 217 / 255, blue: 201 / 255))
+        ]
+        let primaryVein = Color(red: 194 / 255, green: 175 / 255, blue: 151 / 255)
+        let goldVein = Color(red: 206 / 255, green: 185 / 255, blue: 152 / 255)
+        let groutColor = Color(red: 190 / 255, green: 173 / 255, blue: 151 / 255)
+
+        for tx in 0..<layout.roomTilesW {
+            for ty in 0..<layout.roomTilesH {
+                let ftx = CGFloat(tx)
+                let fty = CGFloat(ty)
+                let pN = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty)
+                let pE = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty)
+                let pS = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty + 1)
+                let pW = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty + 1)
+
+                var tilePath = Path()
+                tilePath.move(to: pN)
+                tilePath.addLine(to: pE)
+                tilePath.addLine(to: pS)
+                tilePath.addLine(to: pW)
+                tilePath.closeSubpath()
+
+                let hash = abs((tx &* 73856093) ^ (ty &* 19349663))
+                let (toneLight, toneDeep) = palette[hash % palette.count]
+
+                // Subtle glossy diagonal gradient across each marble slab
+                floorLayer.fill(
+                    tilePath,
+                    with: .linearGradient(
+                        Gradient(colors: [toneLight, toneDeep]),
+                        startPoint: pW,
+                        endPoint: pE
+                    )
+                )
+
+                // Organic warm marble veining (deterministic per tile so neighbors never look repeated)
+                let veinVariant = hash % 4
+                var v1 = Path()
+                var v2 = Path()
+                switch veinVariant {
+                case 0:
+                    let a = SalonFloorLayout.isoToScreen(tx: ftx + 0.12, ty: fty + 0.78)
+                    let b = SalonFloorLayout.isoToScreen(tx: ftx + 0.88, ty: fty + 0.22)
+                    let c1 = SalonFloorLayout.isoToScreen(tx: ftx + 0.42, ty: fty + 0.72)
+                    let c2 = SalonFloorLayout.isoToScreen(tx: ftx + 0.62, ty: fty + 0.28)
+                    v1.move(to: a)
+                    v1.addCurve(to: b, control1: c1, control2: c2)
+
+                    let d = SalonFloorLayout.isoToScreen(tx: ftx + 0.46, ty: fty + 0.56)
+                    let e = SalonFloorLayout.isoToScreen(tx: ftx + 0.84, ty: fty + 0.68)
+                    let c3 = SalonFloorLayout.isoToScreen(tx: ftx + 0.66, ty: fty + 0.54)
+                    v2.move(to: d)
+                    v2.addQuadCurve(to: e, control: c3)
+                case 1:
+                    let a = SalonFloorLayout.isoToScreen(tx: ftx + 0.18, ty: fty + 0.16)
+                    let b = SalonFloorLayout.isoToScreen(tx: ftx + 0.86, ty: fty + 0.82)
+                    let c1 = SalonFloorLayout.isoToScreen(tx: ftx + 0.48, ty: fty + 0.24)
+                    let c2 = SalonFloorLayout.isoToScreen(tx: ftx + 0.56, ty: fty + 0.74)
+                    v1.move(to: a)
+                    v1.addCurve(to: b, control1: c1, control2: c2)
+
+                    let d = SalonFloorLayout.isoToScreen(tx: ftx + 0.22, ty: fty + 0.72)
+                    let e = SalonFloorLayout.isoToScreen(tx: ftx + 0.64, ty: fty + 0.52)
+                    let c3 = SalonFloorLayout.isoToScreen(tx: ftx + 0.44, ty: fty + 0.66)
+                    v2.move(to: d)
+                    v2.addQuadCurve(to: e, control: c3)
+                case 2:
+                    let a = SalonFloorLayout.isoToScreen(tx: ftx + 0.08, ty: fty + 0.44)
+                    let b = SalonFloorLayout.isoToScreen(tx: ftx + 0.92, ty: fty + 0.56)
+                    let c1 = SalonFloorLayout.isoToScreen(tx: ftx + 0.36, ty: fty + 0.26)
+                    let c2 = SalonFloorLayout.isoToScreen(tx: ftx + 0.68, ty: fty + 0.72)
+                    v1.move(to: a)
+                    v1.addCurve(to: b, control1: c1, control2: c2)
+
+                    let d = SalonFloorLayout.isoToScreen(tx: ftx + 0.38, ty: fty + 0.34)
+                    let e = SalonFloorLayout.isoToScreen(tx: ftx + 0.74, ty: fty + 0.16)
+                    let c3 = SalonFloorLayout.isoToScreen(tx: ftx + 0.54, ty: fty + 0.20)
+                    v2.move(to: d)
+                    v2.addQuadCurve(to: e, control: c3)
+                default:
+                    let a = SalonFloorLayout.isoToScreen(tx: ftx + 0.24, ty: fty + 0.90)
+                    let b = SalonFloorLayout.isoToScreen(tx: ftx + 0.76, ty: fty + 0.10)
+                    let c1 = SalonFloorLayout.isoToScreen(tx: ftx + 0.32, ty: fty + 0.52)
+                    let c2 = SalonFloorLayout.isoToScreen(tx: ftx + 0.70, ty: fty + 0.44)
+                    v1.move(to: a)
+                    v1.addCurve(to: b, control1: c1, control2: c2)
+
+                    let d = SalonFloorLayout.isoToScreen(tx: ftx + 0.14, ty: fty + 0.34)
+                    let e = SalonFloorLayout.isoToScreen(tx: ftx + 0.52, ty: fty + 0.48)
+                    let c3 = SalonFloorLayout.isoToScreen(tx: ftx + 0.30, ty: fty + 0.44)
+                    v2.move(to: d)
+                    v2.addQuadCurve(to: e, control: c3)
+                }
+
+                floorLayer.stroke(v1, with: .color(primaryVein.opacity(0.32)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                floorLayer.stroke(v2, with: .color(goldVein.opacity(0.22)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+
+                // Delicate bright bevel along the upper-left polished edges
+                var bevel = Path()
+                bevel.move(to: pW)
+                bevel.addLine(to: pN)
+                bevel.addLine(to: pE)
+                floorLayer.stroke(bevel, with: .color(Color.white.opacity(0.36)), lineWidth: 0.75)
+            }
+        }
+
+        // Crisp warm stone grout grid along both isometric axes
+        let w = CGFloat(layout.roomTilesW)
+        let h = CGFloat(layout.roomTilesH)
+        for tx in 1..<layout.roomTilesW {
+            var line = Path()
+            line.move(to: SalonFloorLayout.isoToScreen(tx: CGFloat(tx), ty: 0))
+            line.addLine(to: SalonFloorLayout.isoToScreen(tx: CGFloat(tx), ty: h))
+            floorLayer.stroke(line, with: .color(groutColor.opacity(0.58)), lineWidth: 1.1)
+        }
+        for ty in 1..<layout.roomTilesH {
+            var line = Path()
+            line.move(to: SalonFloorLayout.isoToScreen(tx: 0, ty: CGFloat(ty)))
+            line.addLine(to: SalonFloorLayout.isoToScreen(tx: w, ty: CGFloat(ty)))
+            floorLayer.stroke(line, with: .color(groutColor.opacity(0.58)), lineWidth: 1.1)
+        }
+
+        // Subtle glossy diagonal sheen across the polished marble floor
+        let sheen1A = SalonFloorLayout.isoToScreen(tx: 0, ty: h * 0.20)
+        let sheen1B = SalonFloorLayout.isoToScreen(tx: w * 0.65, ty: h)
+        let sheen1C = SalonFloorLayout.isoToScreen(tx: w * 0.85, ty: h)
+        let sheen1D = SalonFloorLayout.isoToScreen(tx: w * 0.18, ty: 0)
+        var sheenBand = Path()
+        sheenBand.move(to: sheen1A)
+        sheenBand.addLine(to: sheen1D)
+        sheenBand.addLine(to: sheen1C)
+        sheenBand.addLine(to: sheen1B)
+        sheenBand.closeSubpath()
+        floorLayer.fill(
+            sheenBand,
+            with: .linearGradient(
+                Gradient(colors: [
+                    Color.white.opacity(0.0),
+                    Color.white.opacity(0.14),
+                    Color.white.opacity(0.0)
+                ]),
+                startPoint: sheen1A,
+                endPoint: sheen1C
+            )
+        )
+    }
+
+    /// Renders gentle downward-angled volumetric sunbeam shafts streaming from the two left-wall sunlit windows.
+    private func drawWindowSunlightRays(context: inout GraphicsContext, layout: SalonFloorLayout) {
+        let h = CGFloat(layout.roomTilesH)
+        let sunColor = Color(red: 1.0, green: 0.97, blue: 0.84)
+
+        for winTy in [h * 0.42, h * 0.14] {
+            // Main soft volumetric light shaft from the window glass down onto the oak floor
+            let topNE = wallPoint(tx: 0.0, ty: winTy - 0.44, liftY: 250)
+            let bottomSW = wallPoint(tx: 0.0, ty: winTy + 0.44, liftY: 54)
+            let floorSW = SalonFloorLayout.isoToScreen(tx: 3.10, ty: winTy + 0.62)
+            let floorNE = SalonFloorLayout.isoToScreen(tx: 3.10, ty: winTy - 0.26)
+
+            var mainBeam = Path()
+            mainBeam.move(to: topNE)
+            mainBeam.addLine(to: floorNE)
+            mainBeam.addLine(to: floorSW)
+            mainBeam.addLine(to: bottomSW)
+            mainBeam.closeSubpath()
+
+            context.fill(
+                mainBeam,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        sunColor.opacity(0.17),
+                        sunColor.opacity(0.08),
+                        sunColor.opacity(0.0)
+                    ]),
+                    startPoint: wallPoint(tx: 0.0, ty: winTy, liftY: 160),
+                    endPoint: SalonFloorLayout.isoToScreen(tx: 3.05, ty: winTy + 0.18)
+                )
+            )
+
+            // Two delicate inner sunbeam streaks echoing the upper & lower window panes
+            let subStreaks: [(tyA: CGFloat, liftA: CGFloat, tyB: CGFloat, liftB: CGFloat, reachTx: CGFloat)] = [
+                (winTy - 0.36, 236, winTy - 0.06, 152, 2.75),
+                (winTy + 0.06, 174, winTy + 0.36, 72, 2.55)
+            ]
+            for streak in subStreaks {
+                let p1 = wallPoint(tx: 0.0, ty: streak.tyA, liftY: streak.liftA)
+                let p2 = wallPoint(tx: 0.0, ty: streak.tyB, liftY: streak.liftB)
+                let f2 = SalonFloorLayout.isoToScreen(tx: streak.reachTx, ty: streak.tyB + 0.16)
+                let f1 = SalonFloorLayout.isoToScreen(tx: streak.reachTx, ty: streak.tyA + 0.16)
+
+                var ray = Path()
+                ray.move(to: p1)
+                ray.addLine(to: f1)
+                ray.addLine(to: f2)
+                ray.addLine(to: p2)
+                ray.closeSubpath()
+
+                context.fill(
+                    ray,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            sunColor.opacity(0.11),
+                            sunColor.opacity(0.04),
+                            sunColor.opacity(0.0)
+                        ]),
+                        startPoint: CGPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5),
+                        endPoint: CGPoint(x: (f1.x + f2.x) * 0.5, y: (f1.y + f2.y) * 0.5)
+                    )
+                )
+            }
+        }
+    }
+
     // MARK: - Depth-Sorted Floor Entities (Painter's Algorithm)
 
     private enum DrawableFloorItem {
@@ -488,15 +767,15 @@ public struct SalonFloorView: View {
             items.append(.summerFlowerPot(potPos))
         }
 
-        // Compute smooth waypoint roaming state for every Idle technician
+        // Compute smooth collision-free waypoint roaming state for every Idle technician
         let idleTechs = technicians.filter { $0.queueState == .idle }
+        let idleStates = computeAllIdleRoamStates(
+            idleTechs: idleTechs,
+            waypoints: layout.walkwayWaypoints,
+            elapsed: elapsed
+        )
         for (idx, tech) in idleTechs.enumerated() {
-            let roam = computeIdleRoamState(
-                techIndex: idx,
-                waypoints: layout.walkwayWaypoints,
-                elapsed: elapsed,
-                tapReactionAnim: tech.activeTapReactionAnim
-            )
+            let roam = idleStates[idx]
             items.append(.idleTech(tech: tech, pos: roam.pos, facing: roam.facing, anim: roam.anim))
         }
 
@@ -557,6 +836,8 @@ public struct SalonFloorView: View {
         drawFurniture(&context, id: "nail_tech_stool", angle: .sw, at: stoolPos)
         // Layer 2: nail_desk_unit (SW)
         drawFurniture(&context, id: "nail_desk_unit", angle: .sw, at: deskPos)
+        // Layer 2b: Gentle downward warm LED lamp glow onto the wooden desktop
+        drawNailDeskLampGlow(context: &context, deskPos: deskPos, isOccupied: occupant != nil)
         // Layer 3: tech (SW, Holdout-cut)
         if let tech = occupant {
             let anim = tech.isHappyMoment ? "seated_happy" : "seated_work"
@@ -570,14 +851,68 @@ public struct SalonFloorView: View {
         }
     }
 
-    // MARK: - 5-Layer Pedicure Station (Blender 3D Holdout + Submerged Feet)
+    /// Renders a soft warm downward LED beam and desktop light pool beneath the arched lamp on `nail_desk_unit` (SW).
+    private func drawNailDeskLampGlow(context: inout GraphicsContext, deskPos: CGPoint, isOccupied: Bool) {
+        let intensity: Double = isOccupied ? 1.0 : 0.72
+        let warmLight = Color(red: 1.0, green: 0.96, blue: 0.80)
+
+        // 1. Soft isometric light pool on the wooden tabletop around the wrist rest
+        let poolCenter = CGPoint(x: deskPos.x + 2, y: deskPos.y - 80)
+        context.drawLayer { layer in
+            layer.translateBy(x: poolCenter.x, y: poolCenter.y)
+            layer.rotate(by: .degrees(26.5))
+            let poolRect = CGRect(x: -40, y: -19, width: 80, height: 38)
+            layer.fill(
+                Path(ellipseIn: poolRect),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        warmLight.opacity(0.34 * intensity),
+                        warmLight.opacity(0.14 * intensity),
+                        warmLight.opacity(0.0)
+                    ]),
+                    center: .zero,
+                    startRadius: 2,
+                    endRadius: 38
+                )
+            )
+        }
+
+        // 2. Subtle downward volumetric light cone from the arched LED bar to the desktop
+        var beam = Path()
+        beam.move(to: CGPoint(x: deskPos.x - 11, y: deskPos.y - 135))   // Lamp head left underside
+        beam.addLine(to: CGPoint(x: deskPos.x + 20, y: deskPos.y - 120)) // Lamp head right underside
+        beam.addLine(to: CGPoint(x: deskPos.x + 42, y: deskPos.y - 68))  // Desktop right spread
+        beam.addLine(to: CGPoint(x: deskPos.x - 34, y: deskPos.y - 84))  // Desktop left spread
+        beam.closeSubpath()
+
+        context.fill(
+            beam,
+            with: .linearGradient(
+                Gradient(colors: [
+                    warmLight.opacity(0.28 * intensity),
+                    warmLight.opacity(0.10 * intensity),
+                    warmLight.opacity(0.0)
+                ]),
+                startPoint: CGPoint(x: deskPos.x + 4, y: deskPos.y - 128),
+                endPoint: CGPoint(x: deskPos.x + 4, y: deskPos.y - 74)
+            )
+        )
+
+        // 3. Delicate warm LED filament highlight along the underside of the lamp bar
+        var ledStrip = Path()
+        ledStrip.move(to: CGPoint(x: deskPos.x - 10, y: deskPos.y - 135))
+        ledStrip.addLine(to: CGPoint(x: deskPos.x + 19, y: deskPos.y - 121))
+        context.stroke(
+            ledStrip,
+            with: .color(Color(red: 1.0, green: 0.99, blue: 0.90).opacity(0.85 * intensity)),
+            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+        )
+    }
+
+    // MARK: - Pedicure Station (Blender 3D Holdout + Submerged Feet, Directly on Oak Floor)
 
     private func drawPedicureStation(context: inout GraphicsContext, slot: FloorStationSlot, elapsed: Double) {
         let pediPos = slot.anchorPos
-        let platformPos = CGPoint(
-            x: pediPos.x + StationCompositeOffsets.pediPlatformFromPedi.x,
-            y: pediPos.y + StationCompositeOffsets.pediPlatformFromPedi.y
-        )
         let clientPos = CGPoint(
             x: pediPos.x + StationCompositeOffsets.pediClientFromPedi.x,
             y: pediPos.y + StationCompositeOffsets.pediClientFromPedi.y
@@ -593,9 +928,13 @@ public struct SalonFloorView: View {
 
         let occupant = technicians.first { $0.occupiedSeat == .pedicureChair(index: slot.index) }
 
-        // Layer 1: pedicure_platform_module (SW)
-        drawFurniture(&context, id: "pedicure_platform_module", angle: .sw, at: platformPos)
-        // Layer 2: pedicure_chair_basin (SW, with 3D spa water)
+        // Subtle contact shadow grounding the pedicure chair directly on the oak floor
+        let shadowRect = CGRect(x: pediPos.x - 74, y: pediPos.y - 22, width: 148, height: 52)
+        context.fill(
+            Path(ellipseIn: shadowRect),
+            with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.11))
+        )
+        // Layer 1: pedicure_chair_basin (SW, with 3D spa water)
         drawFurniture(&context, id: "pedicure_chair_basin", angle: .sw, at: pediPos)
         // Layer 3: client (SW, seated_pedi, Holdout-cut)
         if let tech = occupant, let clientPreset = tech.activeClientPresetId {
@@ -814,10 +1153,51 @@ public struct SalonFloorView: View {
         }
     }
 
-    // MARK: - Natural Constant-Speed Isometric-Axis Roaming for Idle Technicians
+    // MARK: - Natural Constant-Speed Collision-Free Isometric-Axis Roaming for Idle Technicians
+
+    /// Computes evenly-spaced, collision-free positions for all Idle technicians so they never walk through each other.
+    private func computeAllIdleRoamStates(
+        idleTechs: [FloorTechRenderState],
+        waypoints: [CGPoint],
+        elapsed: Double
+    ) -> [(pos: CGPoint, facing: IsometricAngle, anim: String)] {
+        let total = max(1, idleTechs.count)
+        var states = idleTechs.enumerated().map { idx, tech in
+            computeIdleRoamState(
+                techIndex: idx,
+                totalIdleCount: total,
+                waypoints: waypoints,
+                elapsed: elapsed,
+                tapReactionAnim: tech.activeTapReactionAnim
+            )
+        }
+
+        // Pairwise personal-space separation fallback (guarantees zero ghost-overlap even with many idle technicians)
+        let minSpacing: CGFloat = 58.0
+        for _ in 0..<2 {
+            for i in 0..<states.count {
+                for j in (i + 1)..<states.count {
+                    let dx = states[j].pos.x - states[i].pos.x
+                    let dy = states[j].pos.y - states[i].pos.y
+                    let dist = hypot(dx, dy)
+                    if dist < minSpacing {
+                        let push = (minSpacing - dist) * 0.5
+                        let nx: CGFloat = dist > 0.001 ? dx / dist : 0.894
+                        let ny: CGFloat = dist > 0.001 ? dy / dist : 0.447
+                        states[i].pos.x -= nx * push
+                        states[i].pos.y -= ny * push
+                        states[j].pos.x += nx * push
+                        states[j].pos.y += ny * push
+                    }
+                }
+            }
+        }
+        return states
+    }
 
     private func computeIdleRoamState(
         techIndex: Int,
+        totalIdleCount: Int,
         waypoints: [CGPoint],
         elapsed: Double,
         tapReactionAnim: String?
@@ -825,8 +1205,10 @@ public struct SalonFloorView: View {
         guard !waypoints.isEmpty else {
             return (.zero, .se, tapReactionAnim ?? "idle")
         }
-        if waypoints.count == 1 || elapsed <= 0 {
-            let pt = waypoints[techIndex % waypoints.count]
+        let count = waypoints.count
+        if count == 1 || elapsed <= 0 {
+            let idx = (techIndex * max(1, count / max(1, totalIdleCount))) % count
+            let pt = waypoints[idx]
             return (pt, (techIndex % 2 == 0) ? .se : .sw, tapReactionAnim ?? "idle")
         }
 
@@ -834,32 +1216,25 @@ public struct SalonFloorView: View {
         // ~26 pt per step matching the sprite's shoe-to-shoe stride length) so feet plant cleanly on the oak planks.
         let walkSpeedPtPerSec: Double = 72.0
         let pauseDur: Double = 3.2
-        let count = waypoints.count
 
-        // Small deterministic lane offset so idle technicians don't overlap when sharing the loop
-        let laneOffset = CGPoint(
-            x: CGFloat((techIndex % 3) - 1) * 16.0,
-            y: CGFloat(((techIndex / 3) % 2) * 12 - 6)
-        )
-        let route: [CGPoint] = (0..<count).map { idx in
-            let wIdx = (idx + techIndex) % count
-            let wp = waypoints[wIdx]
-            return CGPoint(x: wp.x + laneOffset.x, y: wp.y + laneOffset.y)
-        }
-
-        // Precompute exact duration of each segment = (distance / walkSpeed) + pauseDur
+        // Precompute exact duration of each segment on the shared one-way two-lane loop
         var segmentDurations: [Double] = []
         var totalCycle: Double = 0
         for i in 0..<count {
-            let a = route[i]
-            let b = route[(i + 1) % count]
+            let a = waypoints[i]
+            let b = waypoints[(i + 1) % count]
             let dist = hypot(Double(b.x - a.x), Double(b.y - a.y))
-            let dur = max(0.5, dist / walkSpeedPtPerSec) + pauseDur
+            // Short lane-shift segments don't need a full 3.2s pause
+            let segPause = dist < 50 ? 0.35 : pauseDur
+            let dur = max(0.35, dist / walkSpeedPtPerSec) + segPause
             segmentDurations.append(dur)
             totalCycle += dur
         }
 
-        let staggered = (elapsed + Double(techIndex) * 4.3).truncatingRemainder(dividingBy: max(1.0, totalCycle))
+        // Evenly distribute all idle technicians around the full loop so they maintain constant separation
+        // and never catch up to or pass through each other
+        let phaseOffset = (Double(techIndex) / Double(max(1, totalIdleCount))) * totalCycle
+        let staggered = (elapsed + phaseOffset).truncatingRemainder(dividingBy: max(1.0, totalCycle))
         var cursor: Double = 0
         var activeSeg = 0
         var localT: Double = 0
@@ -872,12 +1247,14 @@ public struct SalonFloorView: View {
             cursor += segmentDurations[i]
         }
 
-        let start = route[activeSeg]
-        let end = route[(activeSeg + 1) % count]
+        let start = waypoints[activeSeg]
+        let end = waypoints[(activeSeg + 1) % count]
         let dx = end.x - start.x
         let dy = end.y - start.y
+        let dist = hypot(Double(dx), Double(dy))
+        let segPause = dist < 50 ? 0.35 : pauseDur
         let facing = isometricFacing(dx: dx, dy: dy)
-        let walkDur = max(0.5, segmentDurations[activeSeg] - pauseDur)
+        let walkDur = max(0.35, segmentDurations[activeSeg] - segPause)
 
         let currentPos: CGPoint
         if localT < walkDur {

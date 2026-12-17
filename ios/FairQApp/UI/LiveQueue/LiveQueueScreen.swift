@@ -72,39 +72,29 @@ public struct LiveQueueScreen: View {
     // MARK: - Top Quick Control Bar
 
     private func topQuickControlBar(isTablet: Bool) -> some View {
-        let headerText = customHeaderTitle ?? "\(viewModel.salonName) | \(localization.string(for: "queue.title"))"
-        return HStack(spacing: 12) {
+        let headerText = customHeaderTitle ?? viewModel.salonName
+        return HStack(spacing: 10) {
+            DefaultSalonLogoView(size: isTablet ? 32 : 28)
+
             Text(headerText)
-                .font(.system(size: isTablet ? 18 : 15, weight: .semibold))
+                .font(.system(size: isTablet ? 21 : 18, weight: .semibold, design: .serif))
+                .tracking(0.3)
                 .foregroundColor(FairQTheme.espresso)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
             Spacer()
 
-            // Live / Static toggle
-            HStack(spacing: 2) {
-                pillToggle("Live", isSelected: viewModel.renderMode == .live) {
-                    viewModel.renderMode = .live
-                }
-                pillToggle("Static", isSelected: viewModel.renderMode == .staticMode) {
-                    viewModel.renderMode = .staticMode
-                }
-            }
-            .padding(3)
-            .background(FairQTheme.chromeSurface)
-            .clipShape(Capsule())
-
             // 3-Way Roster Toggle (Tablet only per Section 5B)
             if isTablet {
                 HStack(spacing: 2) {
-                    pillToggle("Compact", isSelected: viewModel.rosterDensity == .compact) {
+                    pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact) {
                         viewModel.rosterDensity = .compact
                     }
-                    pillToggle("Normal", isSelected: viewModel.rosterDensity == .normal) {
+                    pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal) {
                         viewModel.rosterDensity = .normal
                     }
-                    pillToggle("Full", isSelected: viewModel.rosterDensity == .full) {
+                    pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full) {
                         viewModel.rosterDensity = .full
                     }
                 }
@@ -138,24 +128,28 @@ public struct LiveQueueScreen: View {
     private func statsBar(isSmartphonePortrait: Bool) -> some View {
         let snap = viewModel.rosterSnapshot
         let lateCount = (snap.idle + snap.busy).filter(\.isLateActive).count
+        let servedText = localization.string(for: "queue.stats.served", params: ["count": "\(snap.totalServedClients)"])
+        let busyText = localization.string(for: "queue.stats.busy", params: ["count": "\(snap.busy.count)"])
+        let idleText = localization.string(for: "queue.stats.idle", params: ["count": "\(snap.idle.count)"])
+        let lateText = localization.string(for: "queue.stats.late", params: ["count": "\(lateCount)"])
 
         return Group {
             if isSmartphonePortrait {
                 // On small portrait screens, hide the redundant UP NEXT pill (already shown on the top roster card)
-                HStack(spacing: 6) {
-                    statChip("Served: \(snap.totalServedClients)")
-                    statChip("Busy: \(snap.busy.count)")
-                    statChip("Idle: \(snap.idle.count)")
-                    statChip("Late: \(lateCount)")
-                    Spacer()
+                HStack(spacing: 5) {
+                    statChip(servedText)
+                    statChip(busyText)
+                    statChip(idleText)
+                    statChip(lateText)
+                    Spacer(minLength: 4)
                     bellToggleButton
                 }
             } else {
                 HStack(spacing: 8) {
-                    statChip("Served: \(snap.totalServedClients)")
-                    statChip("Busy: \(snap.busy.count)")
-                    statChip("Idle: \(snap.idle.count)")
-                    statChip("Late: \(lateCount)")
+                    statChip(servedText)
+                    statChip(busyText)
+                    statChip(idleText)
+                    statChip(lateText)
                     upNextPill
                     Spacer()
                     bellToggleButton
@@ -163,7 +157,7 @@ public struct LiveQueueScreen: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.vertical, isSmartphonePortrait ? 5 : 7)
         .background(FairQTheme.ivoryBackground)
     }
 
@@ -171,14 +165,31 @@ public struct LiveQueueScreen: View {
         Text(text)
             .font(.caption.weight(.medium).monospacedDigit())
             .foregroundColor(FairQTheme.espresso)
-            .padding(.horizontal, 9)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(FairQTheme.chromeSurface)
             .clipShape(Capsule())
     }
 
+    private var localizedUpNextMessage: String {
+        let snap = viewModel.rosterSnapshot
+        if let firstIdle = snap.idle.first {
+            return localization.string(for: "queue.status.up_next_name", params: ["name": firstIdle.displayName])
+        }
+        if snap.idle.isEmpty && snap.busy.isEmpty && snap.onBreak.isEmpty {
+            return localization.string(for: "queue.status.ready_to_start")
+        }
+        if snap.idle.isEmpty && snap.busy.isEmpty {
+            let allDone = snap.onBreak.allSatisfy { $0.breakRemark == .doneForTheDay }
+            return localization.string(for: allDone ? "queue.status.all_done" : "queue.status.all_on_break")
+        }
+        return localization.string(for: "queue.status.everyone_busy")
+    }
+
     private var upNextPill: some View {
-        Text(viewModel.upNextStatusMessage)
+        Text(localizedUpNextMessage)
             .font(.caption.weight(.semibold))
             .foregroundColor(FairQTheme.upNextCoralText)
             .lineLimit(1)
@@ -227,13 +238,12 @@ public struct LiveQueueScreen: View {
         let floorHeight = max(320, availableHeight * 0.62)
         return ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                // Non-sticky Header + Stats Bar (scrolls naturally out of view)
+                // Non-sticky Salon Name Header (scrolls naturally out of view)
                 topQuickControlBar(isTablet: false)
-                statsBar(isSmartphonePortrait: true)
                 Divider().background(FairQTheme.borderWarm)
 
-                // Sticky Assign + Clock-In Bar pinned during vertical scrolling
-                Section(header: pinnedActionHeader) {
+                // Sticky Stats Bar + Assign/Clock-In Bar pinned during vertical scrolling on small portrait screens
+                Section(header: portraitPinnedHeader) {
                     rosterCardsStack(isCompactAvatar: true)
                         .padding(.top, 4)
 
@@ -246,7 +256,7 @@ public struct LiveQueueScreen: View {
                         HStack(spacing: 8) {
                             Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
                             Label(
-                                "Salon Floor",
+                                localization.string(for: "queue.header.floor_title"),
                                 systemImage: isFloorExpandedInPortrait ? "chevron.up" : "chevron.down"
                             )
                             .font(.caption.weight(.semibold))
@@ -266,6 +276,15 @@ public struct LiveQueueScreen: View {
                     }
                 }
             }
+        }
+        .background(FairQTheme.ivoryBackground)
+    }
+
+    private var portraitPinnedHeader: some View {
+        VStack(spacing: 0) {
+            statsBar(isSmartphonePortrait: true)
+            Divider().background(FairQTheme.borderWarm)
+            pinnedActionHeader
         }
         .background(FairQTheme.ivoryBackground)
     }
@@ -322,6 +341,8 @@ public struct LiveQueueScreen: View {
             renderMode: viewModel.renderMode,
             isObscured: viewModel.isFloorObscured,
             seasonalTheme: viewModel.seasonalTheme,
+            floorTileStyle: viewModel.floorTileStyle,
+            wallSlatStyle: viewModel.wallSlatStyle,
             technicians: viewModel.floorTechRenderStates,
             waitingClientPresetIds: viewModel.waitingClientPresetIds,
             furnitureStore: viewModel.furnitureStore,
@@ -331,6 +352,27 @@ public struct LiveQueueScreen: View {
                 viewModel.triggerTapReaction(for: techId)
             }
         )
+        .overlay(alignment: .bottomLeading) {
+            floatingRenderModePill
+                .padding(.leading, 12)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private var floatingRenderModePill: some View {
+        HStack(spacing: 2) {
+            pillToggle(localization.string(for: "queue.floor.mode.live"), isSelected: viewModel.renderMode == .live) {
+                viewModel.renderMode = .live
+            }
+            pillToggle(localization.string(for: "queue.floor.mode.static"), isSelected: viewModel.renderMode == .staticMode) {
+                viewModel.renderMode = .staticMode
+            }
+        }
+        .padding(3)
+        .background(FairQTheme.cardSurface.opacity(0.92))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(FairQTheme.borderWarm, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.08), radius: 4, y: 2)
     }
 
     // MARK: - Roster Panel
@@ -411,7 +453,7 @@ public struct LiveQueueScreen: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if isUpNext {
-                        Text("UP NEXT")
+                        Text(localization.string(for: "queue.badge.up_next"))
                             .font(.caption2.weight(.bold))
                             .foregroundColor(FairQTheme.upNextCoralText)
                             .padding(.horizontal, 6)
@@ -420,7 +462,7 @@ public struct LiveQueueScreen: View {
                             .clipShape(Capsule())
                     }
                     if tech.isLateActive {
-                        Text("Late")
+                        Text(localization.string(for: "queue.badge.late"))
                             .font(.caption2.weight(.bold))
                             .foregroundColor(FairQTheme.lateAmberText)
                             .padding(.horizontal, 6)
@@ -434,7 +476,7 @@ public struct LiveQueueScreen: View {
                     .foregroundColor(FairQTheme.espresso)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) pts")
+                Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) \(localization.string(for: "queue.unit.pts"))")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundColor(FairQTheme.espressoSecondary)
             }
@@ -487,7 +529,7 @@ public struct LiveQueueScreen: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                         if tech.isLateActive {
-                            Text("Late")
+                            Text(localization.string(for: "queue.badge.late"))
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(FairQTheme.lateAmberText)
                                 .padding(.horizontal, 6)
@@ -497,7 +539,7 @@ public struct LiveQueueScreen: View {
                         }
                         Spacer()
                         if qCount > 0 {
-                            Text("Queue: \(qCount)")
+                            Text(localization.string(for: "queue.badge.queue_count", params: ["count": "\(qCount)"]))
                                 .font(.caption2.weight(.semibold).monospacedDigit())
                                 .foregroundColor(FairQTheme.lateAmberText)
                                 .padding(.horizontal, 7)
@@ -506,7 +548,7 @@ public struct LiveQueueScreen: View {
                                 .clipShape(Capsule())
                         }
                     }
-                    Text("\(activeSvc?.serviceName ?? "Service") • \(QueueMath.formatTenths(tech.turnPointsTenths)) pts")
+                    Text("\(activeSvc?.serviceName ?? "Service") • \(QueueMath.formatTenths(tech.turnPointsTenths)) \(localization.string(for: "queue.unit.pts"))")
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundColor(FairQTheme.espressoSecondary)
                         .lineLimit(1)

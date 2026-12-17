@@ -8,6 +8,17 @@ public enum SeasonalFloorTheme: String, Codable, CaseIterable, Sendable {
     case summer
 }
 
+public enum FloorTileStyle: String, Codable, CaseIterable, Sendable {
+    case oakPlank = "oak_plank"
+    case creamMarble = "cream_marble"
+}
+
+public enum WallSlatStyle: String, Codable, CaseIterable, Sendable {
+    case warmOak = "warm_oak"
+    case spaceGray = "space_gray"
+    case sageGreen = "sage_green"
+}
+
 /// Exact locked `@1x` logical point offsets (half of verified `@2x` Blender 3D Holdout offsets).
 public enum StationCompositeOffsets {
     // Nail Desk Station (5-Layer, relative to deskPos)
@@ -124,13 +135,13 @@ public struct SalonFloorLayout: Equatable, Sendable {
             }
         }
 
-        // 2. Nail Desks in Left Work Area with a roomier aisle below the Pedicure zone
+        // 2. Nail Desks in Left Work Area with generous spacing across columns & rows
         let desksPerCol = nailCount <= 4 ? 2 : (nailCount <= 9 ? 3 : (nailCount <= 16 ? 4 : 5))
         let deskCols = Int(ceil(Double(nailCount) / Double(desksPerCol)))
-        let deskStartTx: CGFloat = 2.15
-        let deskSpacingTx: CGFloat = 2.65
-        let deskStartTy: CGFloat = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 2.35
-        let deskSpacingTy: CGFloat = 2.55
+        let deskStartTx: CGFloat = 2.25
+        let deskSpacingTx: CGFloat = 3.25
+        let deskStartTy: CGFloat = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 2.05
+        let deskSpacingTy: CGFloat = 3.10
 
         var nailSlots: [FloorStationSlot] = []
         nailSlots.reserveCapacity(nailCount)
@@ -173,49 +184,53 @@ public struct SalonFloorLayout: Equatable, Sendable {
 
         let roomTilesW = max(16, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 2.2)))
 
-        // Reception desk (1.5x) & circular rug moved EAST & inward so the rug stays cleanly on the oak floor
-        let waitingRugTx = waitingStartTx + 2.65
-        let waitingRugTy = min(CGFloat(roomTilesH) - 2.95, 5.25)
+        // Reception desk (1.5x) & circular rug positioned SW in the open oak floor area,
+        // giving generous breathing room in front of the 4 waiting massage chairs while staying cleanly inside the floor
+        let waitingRugTx = waitingStartTx + 2.05
+        let waitingRugTy = min(CGFloat(roomTilesH) - 2.25, 7.65)
         let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
         let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 42, y: waitingRugAnchor.y + 27)
 
-        // 5. Three Corner Potted Plants at regular 1.0x size
+        // 5. Three Corner Potted Plants at 1.5x lush spa scale
         let cornerPlants: [FloorDecorPlacement] = [
             FloorDecorPlacement(
                 id: "plant_potted_monstera",
                 angle: .se,
-                anchorPos: isoToScreen(tx: 0.72, ty: 0.72),
-                scale: 1.0
+                anchorPos: isoToScreen(tx: 0.78, ty: 0.78),
+                scale: 1.5
             ),
             FloorDecorPlacement(
                 id: "plant_potted_tall_leafy",
                 angle: .se,
-                anchorPos: isoToScreen(tx: 0.72, ty: CGFloat(roomTilesH) - 0.95),
-                scale: 1.0
+                anchorPos: isoToScreen(tx: 0.78, ty: CGFloat(roomTilesH) - 1.05),
+                scale: 1.5
             ),
             FloorDecorPlacement(
                 id: "plant_potted_broadleaf",
                 angle: .se,
-                anchorPos: isoToScreen(tx: woodSlatEndTx + 0.55, ty: 0.82),
-                scale: 1.0
+                anchorPos: isoToScreen(tx: woodSlatEndTx + 0.55, ty: 0.88),
+                scale: 1.5
             )
         ]
 
-        // 6. Strictly Isometric-Axis Open Walkway Path (between Pedicure row & Nail Desks,
-        // down the center aisle west of the Aquarium, and along the open front promenade).
-        // Every consecutive pair moves strictly along +tx/-tx (SE/NW) or +ty/-ty (SW/NE) with zero furniture overlap!
+        // 6. Strictly Isometric-Axis Open Walkway Loop with separated outbound & return lanes
+        // (between Pedicure row & Nail Desks, down the center aisle west of the Aquarium, and along the open front promenade).
+        // Outbound and return legs are offset slightly so technicians passing in opposite directions never collide!
         let northAisleTy = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 0.50
         let southAisleTy = CGFloat(roomTilesH) - 0.85
         let westAisleTx: CGFloat = 1.95
         let centerAisleTx = max(westAisleTx + 2.5, min(workDeskMaxTx + 0.25, aquariumTx - 2.35))
+        let laneSep: CGFloat = 0.36
 
         let walkwayWaypoints: [CGPoint] = [
-            isoToScreen(tx: westAisleTx, ty: northAisleTy),      // 0: West end of upper aisle
-            isoToScreen(tx: centerAisleTx, ty: northAisleTy),    // 1: East end of upper aisle (SE)
-            isoToScreen(tx: centerAisleTx, ty: southAisleTy),    // 2: South end of center aisle (SW)
-            isoToScreen(tx: westAisleTx, ty: southAisleTy),      // 3: West end of front promenade (NW)
-            isoToScreen(tx: centerAisleTx, ty: southAisleTy),    // 4: Return to center front (SE)
-            isoToScreen(tx: centerAisleTx, ty: northAisleTy)     // 5: Return up center aisle (NE -> 0 is NW)
+            isoToScreen(tx: westAisleTx, ty: northAisleTy - laneSep * 0.5),         // 0: West end of upper aisle (north lane)
+            isoToScreen(tx: centerAisleTx + laneSep * 0.5, ty: northAisleTy - laneSep * 0.5), // 1: East end of upper aisle (SE)
+            isoToScreen(tx: centerAisleTx + laneSep * 0.5, ty: southAisleTy + laneSep * 0.35), // 2: South end of center aisle (SW, east lane)
+            isoToScreen(tx: westAisleTx, ty: southAisleTy + laneSep * 0.35),        // 3: West end of front promenade (NW, south lane)
+            isoToScreen(tx: westAisleTx, ty: southAisleTy - laneSep * 0.45),        // 4: Shift to north lane of front promenade (NE)
+            isoToScreen(tx: centerAisleTx - laneSep * 0.5, ty: southAisleTy - laneSep * 0.45), // 5: Return to center front (SE, north lane)
+            isoToScreen(tx: centerAisleTx - laneSep * 0.5, ty: northAisleTy + laneSep * 0.5),  // 6: Return up center aisle (NE, west lane)
+            isoToScreen(tx: westAisleTx, ty: northAisleTy + laneSep * 0.5)          // 7: Return along upper aisle (NW, south lane)
         ]
 
         // 7. Airy 330pt wall height so 277pt sunlit windows sit comfortably inside the cream wall

@@ -136,6 +136,9 @@ public struct QuickStartOverlayContainer: View {
 public struct InteractiveSandboxView: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shimmerPhase: CGFloat = -1.2
+    @State private var sparklePulse: Bool = false
 
     public init(coordinator: OnboardingCoordinator) {
         self.coordinator = coordinator
@@ -143,47 +146,87 @@ public struct InteractiveSandboxView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // Top Demo CTA Banner
-            HStack(spacing: 10) {
-                Label("Demo Mode", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(FairQTheme.espresso)
-                    .lineLimit(1)
+            // Top Demo CTA Banner — centered single-line CTA with gentle sheen & sparkle pulse
+            Button {
+                coordinator.route = .quickStartOverSandbox
+            } label: {
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            FairQTheme.sageTeal,
+                            Color(red: 92 / 255, green: 134 / 255, blue: 123 / 255)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
 
-                Spacer()
+                    if !reduceMotion {
+                        GeometryReader { geo in
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.0),
+                                    Color.white.opacity(0.22),
+                                    Color.white.opacity(0.0)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .frame(width: max(90, geo.size.width * 0.35))
+                            .offset(x: shimmerPhase * geo.size.width)
+                        }
+                        .clipped()
+                        .allowsHitTesting(false)
+                    }
 
-                Button {
-                    coordinator.route = .quickStartOverSandbox
-                } label: {
-                    Text("Get Started")
-                        .font(.caption.weight(.bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(FairQTheme.sageTeal)
-                        .clipShape(Capsule())
+                    HStack(spacing: 7) {
+                        Image(systemName: "sparkles")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(FairQTheme.highlightGlow)
+                            .scaleEffect(reduceMotion ? 1.0 : (sparklePulse ? 1.14 : 0.94))
+
+                        Text(localization.string(for: "demo.banner.cta"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(Color.white.opacity(0.85))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
                 }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(FairQTheme.upNextCoralBg.opacity(0.65))
+            .buttonStyle(.plain)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                    sparklePulse = true
+                }
+                withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.6
+                }
+            }
 
             LiveQueueScreen(
                 viewModel: coordinator.sandboxViewModel,
-                customHeaderTitle: "Nail & Spa Queue",
+                customHeaderTitle: "Lotus Nail & Spa",
                 onOpenOwnerHub: { coordinator.showCreateSalonGateAlert = true },
                 onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true },
                 onOpenDemoSettings: { coordinator.showDemoSettingsSheet = true }
             )
         }
-        .alert("Create Your Salon Now", isPresented: $coordinator.showCreateSalonGateAlert) {
-            Button("Get Started") {
+        .alert(localization.string(for: "demo.alert.title"), isPresented: $coordinator.showCreateSalonGateAlert) {
+            Button(localization.string(for: "demo.alert.cta")) {
                 coordinator.route = .quickSetupWizard
             }
             Button(localization.string(for: "common.cancel"), role: .cancel) {}
         } message: {
-            Text("Salon Portal and Technician Portal require a saved salon. Demo state is not saved.")
+            Text(localization.string(for: "demo.alert.message"))
         }
         .sheet(isPresented: $coordinator.showDemoSettingsSheet) {
             DemoSettingsModalView(coordinator: coordinator)
@@ -210,6 +253,21 @@ public struct DemoSettingsModalView: View {
                     )) {
                         Text("English").tag(AppLanguage.en)
                         Text("Tiếng Việt").tag(AppLanguage.vi)
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section(header: Text(localization.string(for: "floor.tile.section"))) {
+                    Picker(localization.string(for: "floor.tile.section"), selection: $coordinator.sandboxViewModel.floorTileStyle) {
+                        Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
+                        Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Picker(localization.string(for: "wall.slats.section"), selection: $coordinator.sandboxViewModel.wallSlatStyle) {
+                        Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
+                        Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
+                        Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
                     }
                     .pickerStyle(.segmented)
                 }

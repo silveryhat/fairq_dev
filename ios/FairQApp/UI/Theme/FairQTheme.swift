@@ -56,3 +56,85 @@ public struct BustAvatarView: View {
         )
     }
 }
+
+/// Delicate vector lotus petal emblem used as the default salon logo in the header.
+private struct SpaLotusEmblemShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let cx = rect.midX
+        let baseY = rect.minY + h * 0.78
+        var p = Path()
+
+        // Center tall petal
+        p.move(to: CGPoint(x: cx, y: baseY))
+        p.addQuadCurve(
+            to: CGPoint(x: cx, y: rect.minY + h * 0.16),
+            control: CGPoint(x: cx - w * 0.24, y: rect.minY + h * 0.46)
+        )
+        p.addQuadCurve(
+            to: CGPoint(x: cx, y: baseY),
+            control: CGPoint(x: cx + w * 0.24, y: rect.minY + h * 0.46)
+        )
+
+        // Left petal
+        p.move(to: CGPoint(x: cx - w * 0.04, y: baseY))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.minX + w * 0.14, y: rect.minY + h * 0.36),
+            control: CGPoint(x: rect.minX + w * 0.14, y: rect.minY + h * 0.68)
+        )
+        p.addQuadCurve(
+            to: CGPoint(x: cx - w * 0.04, y: baseY),
+            control: CGPoint(x: cx - w * 0.14, y: rect.minY + h * 0.46)
+        )
+
+        // Right petal
+        p.move(to: CGPoint(x: cx + w * 0.04, y: baseY))
+        p.addQuadCurve(
+            to: CGPoint(x: rect.maxX - w * 0.14, y: rect.minY + h * 0.36),
+            control: CGPoint(x: cx + w * 0.14, y: rect.minY + h * 0.46)
+        )
+        p.addQuadCurve(
+            to: CGPoint(x: cx + w * 0.04, y: baseY),
+            control: CGPoint(x: rect.maxX - w * 0.14, y: rect.minY + h * 0.68)
+        )
+
+        return p
+    }
+}
+
+/// Default boutique nail-spa medallion logo rendered alongside the salon name.
+public struct DefaultSalonLogoView: View {
+    public let size: CGFloat
+
+    public init(size: CGFloat = 28) {
+        self.size = size
+    }
+
+    public var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [FairQTheme.cardSurface, FairQTheme.chromeSurface],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            SpaLotusEmblemShape()
+                .fill(FairQTheme.sageTeal)
+                .padding(size * 0.15)
+
+            Circle()
+                .fill(FairQTheme.highlightGlow)
+                .frame(width: size * 0.13, height: size * 0.13)
+                .offset(y: -size * 0.30)
+        }
+        .frame(width: size, height: size)
+        .overlay(
+            Circle().stroke(FairQTheme.sageTeal.opacity(0.45), lineWidth: 1.2)
+        )
+        .accessibilityHidden(true)
+    }
+}
