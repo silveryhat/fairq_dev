@@ -102,6 +102,7 @@ public struct QuickStartOverlayContainer: View {
                     }
                 }
             }
+            .navigationViewStyle(.stack)
         }
     }
 
@@ -247,5 +248,6 @@ public struct DemoSettingsModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }

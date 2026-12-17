@@ -137,6 +137,7 @@ public struct AdaptiveAuthModalView: View {
                 timerController.cancel()
             }
         }
+        .navigationViewStyle(.stack)
     }
 
     private var pinDotsView: some View {

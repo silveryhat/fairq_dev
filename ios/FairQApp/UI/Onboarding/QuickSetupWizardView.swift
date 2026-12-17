@@ -120,6 +120,7 @@ public struct QuickSetupWizardView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 
     private func submit() {

@@ -46,6 +46,7 @@ public struct ClockInModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -173,6 +174,7 @@ public struct AssignServiceModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 
     private var previewTenths: (base: Int, final: Int) {
@@ -275,6 +277,7 @@ public struct FinishServiceModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -319,6 +322,7 @@ public struct ModifyServiceModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -420,6 +424,7 @@ public struct TransferServiceModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -468,6 +473,7 @@ public struct BreakPromptModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -497,5 +503,6 @@ public struct EventLogModalView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }

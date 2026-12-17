@@ -7,6 +7,7 @@ import SwiftUI
 public struct LiveQueueScreen: View {
     @ObservedObject public var viewModel: LiveQueueViewModel
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     public var onOpenOwnerHub: (() -> Void)?
     public var onOpenTechPortal: (() -> Void)?
 
@@ -111,14 +112,17 @@ public struct LiveQueueScreen: View {
     private func pillToggle(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundColor(isSelected ? .white : FairQTheme.espresso)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.vertical, 6)
                 .background(isSelected ? FairQTheme.sageTeal : Color.clear)
                 .clipShape(Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - Stats Bar
@@ -162,7 +166,7 @@ public struct LiveQueueScreen: View {
 
     private func statChip(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .medium))
+            .font(.caption.weight(.medium).monospacedDigit())
             .foregroundColor(FairQTheme.espresso)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
@@ -172,9 +176,10 @@ public struct LiveQueueScreen: View {
 
     private var upNextPill: some View {
         Text(viewModel.upNextStatusMessage)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.caption.weight(.semibold))
             .foregroundColor(FairQTheme.upNextCoralText)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .padding(.horizontal, 11)
             .padding(.vertical, 4)
             .background(FairQTheme.upNextCoralBg)
@@ -186,16 +191,19 @@ public struct LiveQueueScreen: View {
             viewModel.bellChimeEnabled.toggle()
         } label: {
             Image(systemName: viewModel.bellChimeEnabled ? "bell.fill" : "bell.slash")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(viewModel.bellChimeEnabled ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.vertical, 6)
                 .background(FairQTheme.cardSurface)
                 .overlay(Capsule().stroke(FairQTheme.borderWarm, lineWidth: 1))
                 .clipShape(Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Bell Chime")
+        .accessibilityValue(viewModel.bellChimeEnabled ? "On" : "Off")
     }
 
     // MARK: - Responsive Workspaces
@@ -317,8 +325,12 @@ public struct LiveQueueScreen: View {
                 }
                 .onChange(of: viewModel.scrollToTechId) { targetId in
                     if let targetId {
-                        withAnimation(.easeInOut(duration: 0.35)) {
+                        if reduceMotion {
                             proxy.scrollTo(targetId, anchor: .center)
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                proxy.scrollTo(targetId, anchor: .center)
+                            }
                         }
                     }
                 }
@@ -342,12 +354,13 @@ public struct LiveQueueScreen: View {
         let isHighlighted = viewModel.highlightedTechIds.contains(tech.id)
         return HStack(spacing: 10) {
             BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if isUpNext {
                         Text("UP NEXT")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.caption2.weight(.bold))
                             .foregroundColor(FairQTheme.upNextCoralText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -356,7 +369,7 @@ public struct LiveQueueScreen: View {
                     }
                     if tech.isLateActive {
                         Text("Late")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.caption2.weight(.bold))
                             .foregroundColor(FairQTheme.lateAmberText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -365,24 +378,30 @@ public struct LiveQueueScreen: View {
                     }
                 }
                 Text(tech.displayName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) pts")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundColor(FairQTheme.espressoSecondary)
             }
 
             Spacer()
 
-            Button(localization.string(for: "queue.action.break")) {
+            Button {
                 viewModel.activeModal = .breakPrompt(techId: tech.id)
+            } label: {
+                Text(localization.string(for: "queue.action.break"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(FairQTheme.espresso)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(FairQTheme.cardSurface)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(FairQTheme.espresso)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(FairQTheme.cardSurface)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
             .buttonStyle(.plain)
         }
         .padding(10)
@@ -396,7 +415,7 @@ public struct LiveQueueScreen: View {
                 )
         )
         .shadow(color: isHighlighted ? FairQTheme.highlightGlow.opacity(0.45) : .clear, radius: 6)
-        .animation(.easeOut(duration: 0.4), value: isHighlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isHighlighted)
     }
 
     private func busyCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
@@ -407,14 +426,17 @@ public struct LiveQueueScreen: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(tech.displayName)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundColor(FairQTheme.espresso)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         if tech.isLateActive {
                             Text("Late")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.caption2.weight(.bold))
                                 .foregroundColor(FairQTheme.lateAmberText)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -424,7 +446,7 @@ public struct LiveQueueScreen: View {
                         Spacer()
                         if qCount > 0 {
                             Text("Queue: \(qCount)")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.caption2.weight(.semibold).monospacedDigit())
                                 .foregroundColor(FairQTheme.lateAmberText)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
@@ -433,7 +455,7 @@ public struct LiveQueueScreen: View {
                         }
                     }
                     Text("\(activeSvc?.serviceName ?? "Service") • \(QueueMath.formatTenths(tech.turnPointsTenths)) pts")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundColor(FairQTheme.espressoSecondary)
                         .lineLimit(1)
                 }
@@ -452,31 +474,36 @@ public struct LiveQueueScreen: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(isHighlighted ? FairQTheme.highlightGlow : FairQTheme.borderWarm, lineWidth: isHighlighted ? 2 : 1)
         )
-        .animation(.easeOut(duration: 0.4), value: isHighlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isHighlighted)
     }
 
     private func onBreakCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
         HStack(spacing: 10) {
             BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
                 .opacity(0.65)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tech.displayName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espressoSecondary)
                 Text(tech.breakRemark == .doneForTheDay ? "Done for the Day" : "On Break")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.caption.weight(.medium))
                     .foregroundColor(FairQTheme.espressoSecondary)
             }
             Spacer()
-            Button("Return") {
+            Button {
                 viewModel.returnFromBreak(techId: tech.id)
+            } label: {
+                Text("Return")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(FairQTheme.espresso)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(FairQTheme.cardSurface)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(FairQTheme.espresso)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(FairQTheme.cardSurface)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
             .buttonStyle(.plain)
         }
         .padding(10)
@@ -486,14 +513,16 @@ public struct LiveQueueScreen: View {
     }
 
     private func compactActionButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(FairQTheme.espresso)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(FairQTheme.cardSurface)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
-            .buttonStyle(.plain)
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(FairQTheme.espresso)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(FairQTheme.cardSurface)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Bottom Tip Bar
@@ -534,10 +563,10 @@ public struct LiveQueueScreen: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                 if showLabel {
                     Text(label)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                 }
             }
             .foregroundColor(FairQTheme.espresso)
@@ -545,6 +574,8 @@ public struct LiveQueueScreen: View {
             .padding(.vertical, 6)
             .background(FairQTheme.chromeSurface)
             .cornerRadius(8)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
