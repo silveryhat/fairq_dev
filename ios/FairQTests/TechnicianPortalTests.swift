@@ -15,7 +15,7 @@ final class TechnicianPortalTests: XCTestCase {
         }
 
         var nowWallClock: Date { wall }
-        var monotonicUptime: TimeInterval { mono }
+        var monotonicUptimeSeconds: TimeInterval { mono }
         var bootSessionId: String { bootId }
     }
 
