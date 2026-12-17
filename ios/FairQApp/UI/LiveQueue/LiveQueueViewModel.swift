@@ -23,7 +23,7 @@ public struct CatalogServiceOption: Identifiable, Equatable, Sendable {
 
 public struct LiveQueueEventEntry: Identifiable, Equatable, Sendable {
     public let id: String
-    public let event: StructuredEvent
+    public let event: StructuredEventPayload
     public let timestamp: Date
 }
 
@@ -91,7 +91,7 @@ public final class LiveQueueViewModel: ObservableObject {
         salonName: String = "Royal Nail & Spa",
         shiftState: ShiftState = ShiftState(),
         stationMap: StationAssignmentMap = StationAssignmentMap(),
-        catalogServices: [CatalogServiceOption] = Self.defaultStarterCatalog(),
+        catalogServices: [CatalogServiceOption] = LiveQueueViewModel.defaultStarterCatalog(),
         furnitureStore: FurnitureSpriteStore? = try? FurnitureSpriteStore.fromMainBundle(),
         characterCache: CharacterSpriteSheetCache? = try? CharacterSpriteSheetCache.fromMainBundle(),
         aquarium: AquariumSimulation = AquariumSimulation(),
@@ -198,7 +198,7 @@ public final class LiveQueueViewModel: ObservableObject {
                 state: &shiftState
             )
             if let tech = shiftState.technicians[techId] {
-                appendEvent(StructuredEvent(type: .techClockIn, params: ["tech": tech.displayName]), at: now)
+                appendEvent(StructuredEventPayload(type: .techClockIn, parameters: ["tech": tech.displayName]), at: now)
                 triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
             }
         } catch {
@@ -254,7 +254,7 @@ public final class LiveQueueViewModel: ObservableObject {
             }
             if let tech = shiftState.technicians[techId], let first = created.first {
                 appendEvent(
-                    StructuredEvent(type: .serviceStarted, params: ["tech": tech.displayName, "service": first.serviceName]),
+                    StructuredEventPayload(type: .serviceStarted, parameters: ["tech": tech.displayName, "service": first.serviceName]),
                     at: now
                 )
             }
@@ -270,9 +270,9 @@ public final class LiveQueueViewModel: ObservableObject {
             if let tech = shiftState.technicians[techId] {
                 let priceStr = String(format: "$%.2f", Double(finished.priceCents) / 100.0)
                 appendEvent(
-                    StructuredEvent(
+                    StructuredEventPayload(
                         type: .serviceCompleted,
-                        params: [
+                        parameters: [
                             "tech": tech.displayName,
                             "service": finished.serviceName,
                             "price": priceStr,
@@ -333,7 +333,7 @@ public final class LiveQueueViewModel: ObservableObject {
             stationMap.seatsByTechId.removeValue(forKey: techId)
             if let tech = shiftState.technicians[techId] {
                 characterCache?.evictTech(presetId: tech.presetId)
-                appendEvent(StructuredEvent(type: .techBreakStart, params: ["tech": tech.displayName]), at: now)
+                appendEvent(StructuredEventPayload(type: .techBreakStart, parameters: ["tech": tech.displayName]), at: now)
             }
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
         } catch {}
@@ -343,7 +343,7 @@ public final class LiveQueueViewModel: ObservableObject {
         do {
             try FairTurnQueueEngine.returnFromBreak(techId: techId, state: &shiftState)
             if let tech = shiftState.technicians[techId] {
-                appendEvent(StructuredEvent(type: .techBreakEnd, params: ["tech": tech.displayName]), at: now)
+                appendEvent(StructuredEventPayload(type: .techBreakEnd, parameters: ["tech": tech.displayName]), at: now)
             }
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
         } catch {}
@@ -365,7 +365,7 @@ public final class LiveQueueViewModel: ObservableObject {
         }
     }
 
-    private func appendEvent(_ event: StructuredEvent, at date: Date) {
+    private func appendEvent(_ event: StructuredEventPayload, at date: Date) {
         eventLog.insert(LiveQueueEventEntry(id: UUID().uuidString, event: event, timestamp: date), at: 0)
     }
 
@@ -382,7 +382,7 @@ public final class LiveQueueViewModel: ObservableObject {
         }
     }
 
-    public static func defaultStarterCatalog() -> [CatalogServiceOption] {
+    nonisolated public static func defaultStarterCatalog() -> [CatalogServiceOption] {
         [
             CatalogServiceOption(id: "cat-mani", categoryName: "Manicures", name: "Classic Manicure", priceCents: 2500, customBaseTenths: nil, stationType: .nailDesk),
             CatalogServiceOption(id: "cat-gel", categoryName: "Gel/Dip", name: "Gel Manicure", priceCents: 4000, customBaseTenths: nil, stationType: .nailDesk),
