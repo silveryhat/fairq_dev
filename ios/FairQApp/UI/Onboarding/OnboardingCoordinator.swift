@@ -1,0 +1,215 @@
+import Foundation
+import GRDB
+import SwiftUI
+
+public enum AppRootRoute: Equatable {
+    case quickStartOverSandbox
+    case interactiveSandbox
+    case quickSetupWizard
+    case liveQueue
+}
+
+public struct QuickSetupInput: Equatable, Sendable {
+    public var salonName: String
+    public var appLanguage: AppLanguage
+    public var timezoneIdentifier: String
+    public var ownerPin6: String
+    public var recoveryKey: String
+
+    public init(
+        salonName: String,
+        appLanguage: AppLanguage = .en,
+        timezoneIdentifier: String = TimeZone.current.identifier,
+        ownerPin6: String,
+        recoveryKey: String
+    ) {
+        self.salonName = salonName
+        self.appLanguage = appLanguage
+        self.timezoneIdentifier = timezoneIdentifier
+        self.ownerPin6 = ownerPin6
+        self.recoveryKey = recoveryKey
+    }
+}
+
+public enum QuickSetupError: Error, Equatable {
+    case invalidSalonName
+    case invalidOwnerPin
+    case invalidRecoveryKey
+}
+
+/// Manages Pre-Setup Flows (Quick Start, 100% ephemeral Interactive Sandbox, and standalone
+/// First-Launch Quick Setup) per Section 5A & Section 5D.
+@MainActor
+public final class OnboardingCoordinator: ObservableObject {
+    @Published public var route: AppRootRoute
+    @Published public var preSetupLanguage: AppLanguage = .en
+    @Published public var sandboxViewModel: LiveQueueViewModel
+    @Published public var showDemoSettingsSheet: Bool = false
+    @Published public var showCreateSalonGateAlert: Bool = false
+    @Published public var showRestoreBackupSheet: Bool = false
+
+    public let databaseManager: DatabaseManager?
+    public let keychainStore: KeychainStoring
+    public let storeAdapter: StoreAdapter
+    public let clock: ClockProviding
+
+    public init(
+        databaseManager: DatabaseManager? = nil,
+        keychainStore: KeychainStoring = KeychainStore(),
+        storeAdapter: StoreAdapter = StoreKit2Adapter(),
+        clock: ClockProviding = SystemClock()
+    ) {
+        self.databaseManager = databaseManager
+        self.keychainStore = keychainStore
+        self.storeAdapter = storeAdapter
+        self.clock = clock
+        self.sandboxViewModel = Self.makeEphemeralSandboxViewModel()
+
+        // If a saved salon exists in SQLite, enter Live Queue; otherwise show Quick Start over Sandbox.
+        if let db = databaseManager, Self.hasSavedSalon(in: db) {
+            self.route = .liveQueue
+        } else {
+            self.route = .quickStartOverSandbox
+        }
+    }
+
+    public static func hasSavedSalon(in dbManager: DatabaseManager) -> Bool {
+        (try? dbManager.dbQueue.read { db in
+            try SalonConfigRecord.fetchOne(db, key: 1) != nil
+        }) ?? false
+    }
+
+    /// Creates a 100% ephemeral in-memory Demo Salon (never touches SQLite or Keychain).
+    public static func makeEphemeralSandboxViewModel() -> LiveQueueViewModel {
+        var shift = ShiftState(
+            shiftSessionId: "sandbox-shift",
+            shiftDate: "2026-12-16",
+            lastResetDate: "2026-12-16",
+            lastUnlockedDate: "2026-12-16"
+        )
+        let demoTechs: [(String, String, String, Bool, Int)] = [
+            ("demo-1", "Bebe", "tech_f_01", true, 45),
+            ("demo-2", "Sally", "tech_f_02", true, 20),
+            ("demo-3", "Johnny", "tech_m_01", true, 65),
+            ("demo-4", "Tina", "tech_f_03", true, 50),
+            ("demo-5", "Lynn", "tech_f_04", false, 0)
+        ]
+        for (idx, item) in demoTechs.enumerated() {
+            shift.technicians[item.0] = QueuedTechnician(
+                id: item.0,
+                displayName: item.1,
+                presetId: item.2,
+                activeStatus: .active,
+                isClockedIn: item.3,
+                queueState: .idle,
+                turnPointsTenths: item.4,
+                clockInTimeMs: Int64(1_000 + idx * 100),
+                sequenceId: idx + 1
+            )
+        }
+        let vm = LiveQueueViewModel(
+            salonName: "Demo Nail & Spa",
+            shiftState: shift
+        )
+        vm.bellChimeEnabled = false
+        return vm
+    }
+
+    public func resetSandbox() {
+        sandboxViewModel = Self.makeEphemeralSandboxViewModel()
+    }
+
+    /// Completes standalone First-Launch Quick Setup:
+    /// - Initializes defaults (Late Rule Off / 30m grace, Mon-Sun 09:00-19:00, Live floor, Cloud Backup disabled)
+    /// - Resolves initial tier via Store-Only Tier Resolution
+    /// - Persists `last_reset_date` and `last_unlocked_date` to `today_local_date`
+    public func completeQuickSetup(_ input: QuickSetupInput) async throws -> SalonConfigRecord {
+        guard let normalizedName = TextNormalizer.normalizeSingleLine(input.salonName) else {
+            throw QuickSetupError.invalidSalonName
+        }
+        guard AuthService.validateOwnerCredential(input.ownerPin6, mode: .pin6) else {
+            throw QuickSetupError.invalidOwnerPin
+        }
+        guard let canonicalRecoveryKey = TextNormalizer.canonicalizeRecoveryKey(input.recoveryKey) else {
+            throw QuickSetupError.invalidRecoveryKey
+        }
+
+        let tz = TimeZone(identifier: input.timezoneIdentifier) ?? .current
+        let todayLocal = clock.todayLocalDateString(timeZone: tz)
+        let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
+
+        // Store-Only Tier Resolution (Online or Offline without importing prior salon data)
+        var categoryCCache = CategoryCEntitlementCache()
+        let storeResult = await storeAdapter.queryCurrentEntitlement()
+        let resolvedTier: SubscriptionTier
+        switch storeResult {
+        case .online(let snapshot):
+            resolvedTier = EntitlementStateMachine.resolveOnlineStore(
+                snapshot: snapshot,
+                cache: &categoryCCache,
+                salonState: SalonEntitlementState(isInitializedSalon: false),
+                allowSalonTierFallback: false
+            )
+        case .unreachable:
+            resolvedTier = EntitlementStateMachine.resolveOfflineStoreCache(
+                cache: &categoryCCache,
+                now: clock.nowWallClock.timeIntervalSince1970
+            )
+        }
+
+        // Hash Owner PIN & seal Category (A)/(B) credentials
+        let authService = AuthService(keychain: keychainStore, clock: clock)
+        try authService.setOwnerCredential(input.ownerPin6, mode: .pin6)
+        try authService.setLocalRecoveryKey(canonicalRecoveryKey)
+        try authService.setBiometricsEnabled(false)
+        try keychainStore.set(todayLocal, for: .lastUnlockedDate)
+
+        let ownerHash = try keychainStore.get(.ownerCredentialHash)
+        let config = SalonConfigRecord(
+            id: 1,
+            salonName: normalizedName,
+            salonAddress: nil,
+            timezoneIdentifier: tz.identifier,
+            appLanguage: input.appLanguage.rawValue,
+            floorPresetMode: FloorRenderMode.live.rawValue,
+            uiTheme: "warm_spa",
+            seasonalTheme: SeasonalFloorTheme.none.rawValue,
+            uniformMode: "preset_colors",
+            uniformColorHex: nil,
+            lateRuleEnabled: false,
+            lateRuleGraceMinutes: 30,
+            ownerAuthMode: OwnerAuthMode.pin6.rawValue,
+            ownerPinHash: ownerHash,
+            cloudBackupEnabled: false,
+            cloudKeyMode: "passphrase",
+            sourcePlatform: "ios",
+            lastResetDate: todayLocal,
+            cachedTier: resolvedTier.rawValue,
+            pendingDowngradeTier: nil,
+            createdAtMs: nowMs,
+            updatedAtMs: nowMs
+        )
+
+        if let dbManager = databaseManager {
+            try await dbManager.dbQueue.write { db in
+                try config.save(db)
+                // Pre-populate Mon-Sun Open 09:00-19:00 (540..1140 minutes)
+                for day in 1...7 {
+                    let hours = SalonHoursRecord(dayOfWeek: day, isOpen: true, openMinutes: 540, closeMinutes: 1140)
+                    try hours.save(db)
+                }
+                let shift = ShiftSessionRecord(
+                    id: UUID().uuidString,
+                    shiftDate: todayLocal,
+                    status: ShiftSessionStatus.open.rawValue,
+                    openedAtMs: nowMs,
+                    closedAtMs: nil
+                )
+                try shift.insert(db)
+            }
+        }
+
+        route = .liveQueue
+        return config
+    }
+}
