@@ -65,6 +65,7 @@ public struct TechnicianRecordEntry: Identifiable, Equatable, Sendable {
     public let timestampMs: Int64
     public let serviceSequenceId: Int
 
+    @MainActor
     public func localizedEventText(techName: String, localization: LocalizationManager) -> String {
         let payload = StructuredEventPayload(
             type: .serviceCompletedNoPrice,
