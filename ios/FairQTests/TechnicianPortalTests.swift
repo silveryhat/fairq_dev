@@ -31,7 +31,11 @@ final class TechnicianPortalTests: XCTestCase {
         onMutation: (() -> Void)? = nil
     ) throws -> (LiveQueueViewModel, TechnicianPortalViewModel, DatabaseManager) {
         let db = try makeTempDB()
-        let authService = AuthService(keychainStore: KeychainStore(service: "com.fairq.tests.t10.\(UUID().uuidString)"), clock: clock)
+        let authService = AuthService(
+            keychain: KeychainStore(servicePrefix: "com.fairq.tests.t10.\(UUID().uuidString)"),
+            clock: clock,
+            pbkdf2Iterations: 1_000
+        )
 
         var state = ShiftState(shiftSessionId: "shift-live", shiftDate: "2025-06-15")
         let tActive = QueuedTechnician(id: "t1", displayName: "Anna", presetId: "tech_f_01", activeStatus: .active, isClockedIn: true)
@@ -133,9 +137,9 @@ final class TechnicianPortalTests: XCTestCase {
         // Trigger a lockout for t1 first (5 wrong attempts)
         let origHash = try XCTUnwrap(liveQueue.pinHashesByTechId["t1"])
         for _ in 0..<5 {
-            _ = liveQueue.authService.verifyTechnicianPin(techId: "t1", pin: "0000", storedHash: origHash)
+            _ = liveQueue.authService.verifyTechPin(techId: "t1", pin: "0000", storedHash: origHash)
         }
-        XCTAssertGreaterThan(liveQueue.authService.remainingTechLockoutSeconds(techId: "t1"), 0)
+        XCTAssertGreaterThan(liveQueue.authService.techLockoutRemainingSeconds(techId: "t1"), 0)
 
         // Validation failures
         XCTAssertFalse(portal.changePin(newPin: "123", confirmPin: "123"))
@@ -144,7 +148,7 @@ final class TechnicianPortalTests: XCTestCase {
         // Explicitly allow setting t1's PIN to "5678" (identical to t2's PIN) per Section 5E
         XCTAssertTrue(portal.changePin(newPin: "5678", confirmPin: "5678"))
         XCTAssertEqual(mutationCount, 1)
-        XCTAssertEqual(liveQueue.authService.remainingTechLockoutSeconds(techId: "t1"), 0)
+        XCTAssertEqual(liveQueue.authService.techLockoutRemainingSeconds(techId: "t1"), 0)
 
         let updatedHash = try XCTUnwrap(liveQueue.pinHashesByTechId["t1"])
         XCTAssertTrue(try CryptoEngine.verifyCredential("5678", against: updatedHash))
@@ -283,7 +287,7 @@ final class TechnicianPortalTests: XCTestCase {
         XCTAssertEqual(sum90.totalTenths, 115)
 
         // Dynamic en / vi localization check
-        let loc = LocalizationManager(language: .en)
+        let loc = LocalizationManager(initialLanguage: .en, bundle: Bundle(for: Self.self))
         let enText = try XCTUnwrap(sum30.entries.first?.localizedEventText(techName: "Anna", localization: loc))
         XCTAssertTrue(enText.contains("Anna"))
         XCTAssertTrue(enText.contains("2.5"))
