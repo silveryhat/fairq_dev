@@ -1,0 +1,140 @@
+import XCTest
+@testable import FairQApp
+
+final class FloorEngineTests: XCTestCase {
+    func testFurnitureSpriteStoreLoadsManifestAnd3DSeatingAssets() throws {
+        let store = try FurnitureSpriteStore.fromMainBundle()
+        XCTAssertEqual(store.manifest.projection, "dimetric_2_1")
+        XCTAssertEqual(store.manifest.outlineHex, "#4A3528")
+
+        let seatingIds = [
+            "nail_desk_unit",
+            "nail_client_chair",
+            "nail_tech_stool",
+            "pedicure_chair_basin",
+            "pedicure_tech_stool",
+            "waiting_massage_chair"
+        ]
+        for id in seatingIds {
+            let sprite = store.sprite(id: id, angle: .sw)
+            XCTAssertNotNil(sprite, "Expected furniture sprite \(id) to load")
+            XCTAssertGreaterThan(sprite?.image.width ?? 0, 0)
+            XCTAssertGreaterThan(sprite?.sizePt.width ?? 0, 0)
+        }
+    }
+
+    func testCharacterSpriteSheetCacheMirroringLRUEvictionAndPooling() throws {
+        guard let assetsURL = Bundle.main.url(forResource: "Assets", withExtension: nil) else {
+            XCTFail("Assets folder not found in main bundle")
+            return
+        }
+        let cache = try CharacterSpriteSheetCache(assetsRootURL: assetsURL, maxTapReactionEntries: 3)
+
+        // Core sheet + GPU mirroring rules (SE -> SW flipX=true, NW -> NE flipX=true)
+        let idleSE = try XCTUnwrap(cache.techSheet(presetId: "tech_f_01", anim: "idle", angle: .se))
+        let idleSW = try XCTUnwrap(cache.techSheet(presetId: "tech_f_01", anim: "idle", angle: .sw))
+        let workNE = try XCTUnwrap(cache.techSheet(presetId: "tech_f_01", anim: "seated_work", angle: .ne))
+
+        XCTAssertFalse(idleSE.flipX)
+        XCTAssertTrue(idleSW.flipX)
+        XCTAssertTrue(workNE.flipX)
+        XCTAssertEqual(idleSE.frameW, 400)
+        XCTAssertEqual(idleSE.frameH, 480)
+        XCTAssertEqual(idleSE.sourcePixelRect(for: 3), CGRect(x: 1200, y: 0, width: 400, height: 480))
+        XCTAssertNotNil(idleSE.croppedFrame(at: 0))
+
+        // Tap-reaction LRU eviction cap (max 3 entries)
+        let reactions = ["wave", "air_kiss", "balloon", "tickled", "dodge"]
+        for anim in reactions {
+            XCTAssertNotNil(cache.techSheet(presetId: "tech_f_01", anim: anim, angle: .se))
+        }
+        XCTAssertEqual(cache.cachedTapReactionCount, 3)
+
+        // State-scoped eviction for a specific tech
+        cache.evictTech(presetId: "tech_f_01")
+        XCTAssertEqual(cache.cachedCoreTechCount, 0)
+        XCTAssertEqual(cache.cachedTapReactionCount, 0)
+
+        // Neutral client preset pooling, koi swim sheet, and 2D bust portrait
+        let clientPreset = CharacterSpriteSheetCache.pooledClientPresetId(forRootClientGroupId: "root-client-42")
+        XCTAssertTrue(CharacterSpriteSheetCache.neutralClientPresetIds.contains(clientPreset))
+        XCTAssertNotNil(cache.clientSheet(clientPresetId: clientPreset, anim: "seated_pedi", angle: .sw))
+        XCTAssertNotNil(cache.fishSheet(fishId: "fish_gold", angle: .se))
+        XCTAssertNotNil(cache.bustAvatar2D(presetId: "tech_m_06"))
+    }
+
+    func testProceduralRoomExpansionAndSmartDefaultCamera() {
+        // 1 active tech -> 1 nail desk, 1 pedicure chair, 4 waiting chairs
+        let layout1 = SalonFloorLayout.build(activeTechnicianCount: 1)
+        XCTAssertEqual(layout1.nailStations.count, 1)
+        XCTAssertEqual(layout1.pedicureStations.count, 1)
+        XCTAssertEqual(layout1.waitingChairs.count, 4)
+
+        // 12 active techs (Standard) -> 12 nail desks, 8 pedicure chairs
+        let layout12 = SalonFloorLayout.build(activeTechnicianCount: 12)
+        XCTAssertEqual(layout12.nailStations.count, 12)
+        XCTAssertEqual(layout12.pedicureStations.count, 8)
+
+        // 25 active techs (Pro max) -> 25 nail desks, 10 pedicure chairs (capped at 10)
+        let layout25 = SalonFloorLayout.build(activeTechnicianCount: 25)
+        XCTAssertEqual(layout25.nailStations.count, 25)
+        XCTAssertEqual(layout25.pedicureStations.count, 10)
+        XCTAssertEqual(layout25.waitingChairs.count, 4)
+
+        // Smart Default Camera produces valid scale fitting room inside iPad viewport
+        let fit = layout25.smartDefaultCamera(for: CGSize(width: 800, height: 600))
+        XCTAssertGreaterThan(fit.scale, 0.2)
+        XCTAssertLessThanOrEqual(fit.scale, 2.5)
+    }
+
+    func testPedicureOverflowAndStationCompaction() {
+        var map = StationAssignmentMap()
+        // 4 Nail Desks, 3 Pedicure Chairs
+        XCTAssertEqual(map.seat(techId: "t1", stationType: .pedicure, nailStationCount: 4, pedicureChairCount: 3), .pedicureChair(index: 0))
+        XCTAssertEqual(map.seat(techId: "t2", stationType: .pedicure, nailStationCount: 4, pedicureChairCount: 3), .pedicureChair(index: 1))
+        XCTAssertEqual(map.seat(techId: "t3", stationType: .pedicure, nailStationCount: 4, pedicureChairCount: 3), .pedicureChair(index: 2))
+        // 4th pedicure overflows to open Nail Desk 0!
+        XCTAssertEqual(map.seat(techId: "t4", stationType: .pedicure, nailStationCount: 4, pedicureChairCount: 3), .pedicureOverflowOnNailDesk(index: 0))
+        XCTAssertEqual(map.seat(techId: "t5", stationType: .nailDesk, nailStationCount: 4, pedicureChairCount: 3), .nailDesk(index: 1))
+
+        // Compaction when room shrinks to 3 Nail Desks, 2 Pedicure Chairs:
+        // t3 (was pedicureChair 2) overflows into open Nail Desk 2!
+        map.compact(newNailCount: 3, newPediCount: 2)
+        XCTAssertEqual(map.seatsByTechId["t1"], .pedicureChair(index: 0))
+        XCTAssertEqual(map.seatsByTechId["t2"], .pedicureChair(index: 1))
+        XCTAssertEqual(map.seatsByTechId["t3"], .pedicureOverflowOnNailDesk(index: 2))
+        XCTAssertEqual(map.seatsByTechId["t4"], .pedicureOverflowOnNailDesk(index: 0))
+        XCTAssertEqual(map.seatsByTechId["t5"], .nailDesk(index: 1))
+    }
+
+    func testAquariumFeedCapGrowthAndBabySpawning() {
+        let sim = AquariumSimulation()
+        XCTAssertEqual(sim.fishes.count, AquariumSimulation.starterFishCount)
+        XCTAssertEqual(sim.fishes.first?.scale, AquariumSimulation.starterScale)
+
+        // 3 feedings allowed per rolling hour; 4th rejected
+        let t0: TimeInterval = 10_000
+        XCTAssertTrue(sim.feed(at: t0))
+        XCTAssertTrue(sim.feed(at: t0 + 60))
+        XCTAssertTrue(sim.feed(at: t0 + 120))
+        XCTAssertFalse(sim.feed(at: t0 + 180))
+        XCTAssertEqual(sim.remainingFeedingsInCurrentHour(now: t0 + 180), 0)
+
+        // After 1 hour passes, feeding is allowed again
+        XCTAssertEqual(sim.remainingFeedingsInCurrentHour(now: t0 + 3601), 1)
+        XCTAssertTrue(sim.feed(at: t0 + 3601))
+
+        // Step simulation repeatedly with feedings over several hours to verify growth & baby spawning
+        var now = t0 + 8000
+        for _ in 0..<25 {
+            _ = sim.feed(at: now, pelletCount: 6)
+            for _ in 0..<40 {
+                sim.step(dt: 0.1)
+            }
+            now += 3700
+        }
+        XCTAssertGreaterThan(sim.fishes.count, AquariumSimulation.starterFishCount)
+        XCTAssertLessThanOrEqual(sim.fishes.count, AquariumSimulation.maxFishCount)
+        XCTAssertTrue(sim.fishes.allSatisfy { $0.scale <= AquariumSimulation.maxScale + 0.001 })
+    }
+}
