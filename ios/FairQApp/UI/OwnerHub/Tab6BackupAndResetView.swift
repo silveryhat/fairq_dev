@@ -63,7 +63,11 @@ public struct Tab6BackupAndResetView: View {
                     } label: {
                         Image(systemName: revealPassword ? "eye.slash" : "eye")
                             .foregroundColor(FairQTheme.espressoSecondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(revealPassword ? "Hide backup password" : "Show backup password")
                 }
 
                 Text(localization.string(for: "backup.export.reminder"))
@@ -92,6 +96,7 @@ public struct Tab6BackupAndResetView: View {
                     .foregroundColor(FairQTheme.sageTeal)
                 } else {
                     TextField("Confirm exact Salon Name", text: $enteredResetSalonName)
+                        .autocorrectionDisabled(true)
                     SecureField("Owner Master PIN / Passcode", text: $enteredResetOwnerPin)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled(true)

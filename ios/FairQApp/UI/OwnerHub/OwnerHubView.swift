@@ -41,9 +41,11 @@ public struct OwnerHubView: View {
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 8)
                         .background(FairQTheme.sageTeal)
                         .cornerRadius(9)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -83,7 +85,7 @@ public struct OwnerHubView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Free-tier online-only Banner Ad Slot (collapses with zero gap when paid/offline/modal open)
+            // Free-tier online-only Banner Ad Slot (collapses with zero gap when paid/offline/sensitive screen or modal open)
             BannerAdSlotView(
                 provider: viewModel.adProvider,
                 adUnitID: "fairq-owner-hub-banner",
@@ -92,6 +94,8 @@ public struct OwnerHubView: View {
                     screen: .authenticatedOwnerHub,
                     isOnline: isOnline,
                     isSensitiveModalOrSheetOpen: showShareSheet
+                        || viewModel.selectedTab == .membership
+                        || viewModel.selectedTab == .backupAndReset
                 )
             )
         }
@@ -109,14 +113,17 @@ public struct OwnerHubView: View {
             viewModel.selectedTab = tab
         } label: {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(selected ? .white : FairQTheme.espresso)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .background(selected ? FairQTheme.sageTeal : FairQTheme.cardSurface)
                 .cornerRadius(8)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Dashboard
@@ -225,8 +232,10 @@ public struct OwnerHubView: View {
         return Form {
             Section(header: Text("Add Technician")) {
                 TextField("Technician Display Name", text: $newTechName)
+                    .autocorrectionDisabled(true)
                 TextField("4-Digit PIN", text: $newTechPin)
                     .keyboardType(.numberPad)
+                    .autocorrectionDisabled(true)
                 Button("Add Technician") {
                     if viewModel.addTechnician(displayName: newTechName, pin4: newTechPin) != nil {
                         newTechName = ""
@@ -245,6 +254,7 @@ public struct OwnerHubView: View {
                 ForEach(techs, id: \.id) { tech in
                     HStack(spacing: 10) {
                         BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: 36, cache: viewModel.liveQueue.characterCache)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading) {
                             Text(tech.displayName).font(.subheadline.bold()).foregroundColor(FairQTheme.espresso)
                             Text("\(tech.presetId) • \(tech.activeStatus.rawValue)")
@@ -253,15 +263,26 @@ public struct OwnerHubView: View {
                         }
                         Spacer()
                         if tech.activeStatus == .pausedDowngrade {
-                            Button("Reactivate") {
+                            Button {
                                 _ = viewModel.reactivatePausedTechnician(techId: tech.id)
+                            } label: {
+                                Text("Reactivate")
+                                    .font(.caption.bold())
+                                    .foregroundColor(FairQTheme.sageTeal)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
-                            .font(.caption.bold())
+                            .buttonStyle(.borderless)
                         }
-                        Button("Delete", role: .destructive) {
+                        Button(role: .destructive) {
                             _ = viewModel.softDeleteTechnician(techId: tech.id)
+                        } label: {
+                            Text("Delete")
+                                .font(.caption.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.caption)
+                        .buttonStyle(.borderless)
                     }
                 }
             }
@@ -310,7 +331,7 @@ public struct OwnerHubView: View {
                         }
                         Spacer()
                         Text(String(format: "$%.2f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
-                            .font(.caption)
+                            .font(.caption.monospacedDigit())
                     }
                 }
             }
@@ -390,7 +411,9 @@ private struct LabeledContentRow: View {
         HStack {
             Text(label).foregroundColor(FairQTheme.espresso)
             Spacer()
-            Text(value).foregroundColor(FairQTheme.espressoSecondary).font(.subheadline.bold())
+            Text(value)
+                .foregroundColor(FairQTheme.espressoSecondary)
+                .font(.subheadline.bold().monospacedDigit())
         }
     }
 }

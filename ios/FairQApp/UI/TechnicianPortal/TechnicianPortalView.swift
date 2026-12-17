@@ -68,15 +68,19 @@ public struct TechnicianAvatarPickerView: View {
                     .font(.headline)
                     .foregroundColor(FairQTheme.espresso)
                 Spacer()
-                Button(localization.string(for: "common.close")) {
+                Button {
                     onClose()
+                } label: {
+                    Text(localization.string(for: "common.close"))
+                        .font(.subheadline.bold())
+                        .foregroundColor(FairQTheme.espresso)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(FairQTheme.chromeSurface)
+                        .cornerRadius(8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.subheadline.bold())
-                .foregroundColor(FairQTheme.espresso)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(FairQTheme.chromeSurface)
-                .cornerRadius(8)
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
@@ -114,16 +118,19 @@ public struct TechnicianAvatarPickerView: View {
                                     viewModel.requestAccess(for: tech.id)
                                 } label: {
                                     VStack(spacing: 8) {
-                                        TechnicianBustAvatarView(
+                                        BustAvatarView(
                                             presetId: tech.presetId,
-                                            cache: viewModel.liveQueue.characterCache,
-                                            size: 64
+                                            displayName: tech.displayName,
+                                            size: 64,
+                                            cache: viewModel.liveQueue.characterCache
                                         )
+                                        .accessibilityHidden(true)
 
                                         Text(tech.displayName)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundColor(FairQTheme.espresso)
                                             .lineLimit(1)
+                                            .minimumScaleFactor(0.85)
 
                                         if tech.activeStatus == .pausedDowngrade {
                                             Text(localization.string(for: "portal.picker.paused_badge"))
@@ -174,11 +181,13 @@ private struct AuthenticatedTechnicianPortalView: View {
         VStack(spacing: 0) {
             // Persistent Portal Header
             HStack(spacing: 12) {
-                TechnicianBustAvatarView(
+                BustAvatarView(
                     presetId: technician.presetId,
-                    cache: viewModel.liveQueue.characterCache,
-                    size: 40
+                    displayName: technician.displayName,
+                    size: 40,
+                    cache: viewModel.liveQueue.characterCache
                 )
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -209,9 +218,11 @@ private struct AuthenticatedTechnicianPortalView: View {
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 8)
                         .background(FairQTheme.sageTeal)
                         .cornerRadius(9)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -267,14 +278,17 @@ private struct AuthenticatedTechnicianPortalView: View {
             }
         } label: {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(selected ? .white : FairQTheme.espresso)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .background(selected ? FairQTheme.sageTeal : FairQTheme.cardSurface)
                 .cornerRadius(8)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Tab 1: My Profile
@@ -304,15 +318,19 @@ private struct AuthenticatedTechnicianPortalView: View {
                             .textFieldStyle(.roundedBorder)
                             .disableAutocorrection(true)
 
-                        Button(localization.string(for: "common.save")) {
+                        Button {
                             viewModel.updateDisplayName(draftDisplayName)
+                        } label: {
+                            Text(localization.string(for: "common.save"))
+                                .font(.subheadline.bold())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(FairQTheme.sageTeal)
+                                .cornerRadius(8)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.subheadline.bold())
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(FairQTheme.sageTeal)
-                        .cornerRadius(8)
                         .buttonStyle(.plain)
                     }
                 }
@@ -328,41 +346,51 @@ private struct AuthenticatedTechnicianPortalView: View {
                             .font(.subheadline.bold())
                             .foregroundColor(FairQTheme.espresso)
                         Spacer()
-                        Button(viewModel.isChangePinFormOpen
-                               ? localization.string(for: "common.cancel")
-                               : localization.string(for: "portal.profile.change_pin")) {
+                        Button {
                             viewModel.isChangePinFormOpen.toggle()
                             newPinInput = ""
                             confirmPinInput = ""
+                        } label: {
+                            Text(viewModel.isChangePinFormOpen
+                                 ? localization.string(for: "common.cancel")
+                                 : localization.string(for: "portal.profile.change_pin"))
+                                .font(.caption.bold())
+                                .foregroundColor(FairQTheme.sageTeal)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.caption.bold())
-                        .foregroundColor(FairQTheme.sageTeal)
                         .buttonStyle(.plain)
                     }
 
                     if viewModel.isChangePinFormOpen {
                         SecureField(localization.string(for: "portal.profile.new_pin"), text: $newPinInput)
                             .keyboardType(.numberPad)
+                            .textInputAutocapitalization(.never)
                             .textFieldStyle(.roundedBorder)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled(true)
 
                         SecureField(localization.string(for: "portal.profile.confirm_pin"), text: $confirmPinInput)
                             .keyboardType(.numberPad)
+                            .textInputAutocapitalization(.never)
                             .textFieldStyle(.roundedBorder)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled(true)
 
-                        Button(localization.string(for: "common.save")) {
+                        Button {
                             if viewModel.changePin(newPin: newPinInput, confirmPin: confirmPinInput) {
                                 newPinInput = ""
                                 confirmPinInput = ""
                             }
+                        } label: {
+                            Text(localization.string(for: "common.save"))
+                                .font(.subheadline.bold())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .background(FairQTheme.sageTeal)
+                                .cornerRadius(8)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.subheadline.bold())
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(FairQTheme.sageTeal)
-                        .cornerRadius(8)
                         .buttonStyle(.plain)
                     }
                 }
@@ -425,11 +453,13 @@ private struct AuthenticatedTechnicianPortalView: View {
                     }
 
                     VStack(spacing: 8) {
-                        TechnicianBustAvatarView(
+                        BustAvatarView(
                             presetId: technician.presetId,
-                            cache: viewModel.liveQueue.characterCache,
-                            size: 84
+                            displayName: technician.displayName,
+                            size: 84,
+                            cache: viewModel.liveQueue.characterCache
                         )
+                        .accessibilityHidden(true)
                         Text("2D Roster Portrait")
                             .font(.caption.weight(.semibold))
                             .foregroundColor(FairQTheme.espressoSecondary)
@@ -459,11 +489,13 @@ private struct AuthenticatedTechnicianPortalView: View {
                             viewModel.selectCharacterPreset(preset.presetId)
                         } label: {
                             VStack(spacing: 6) {
-                                TechnicianBustAvatarView(
+                                BustAvatarView(
                                     presetId: preset.presetId,
-                                    cache: viewModel.liveQueue.characterCache,
-                                    size: 56
+                                    displayName: preset.displayLabel,
+                                    size: 56,
+                                    cache: viewModel.liveQueue.characterCache
                                 )
+                                .accessibilityHidden(true)
                                 Text(preset.displayLabel)
                                     .font(.caption.bold())
                                     .foregroundColor(FairQTheme.espresso)
@@ -487,16 +519,21 @@ private struct AuthenticatedTechnicianPortalView: View {
 
     private func animPill(_ label: String, anim: String) -> some View {
         let selected = (previewAnim == anim)
-        return Button(label) {
+        return Button {
             previewAnim = anim
+        } label: {
+            Text(label)
+                .font(.caption2.bold())
+                .foregroundColor(selected ? .white : FairQTheme.espresso)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(selected ? FairQTheme.sageTeal : FairQTheme.chromeSurface)
+                .clipShape(Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Capsule())
         }
-        .font(.caption2.bold())
-        .foregroundColor(selected ? .white : FairQTheme.espresso)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(selected ? FairQTheme.sageTeal : FairQTheme.chromeSurface)
-        .clipShape(Capsule())
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Tab 3: My Records (30 / 60 / 90 Days)
@@ -544,7 +581,7 @@ private struct AuthenticatedTechnicianPortalView: View {
                                 }
                                 Spacer()
                                 Text("+\(QueueMath.formatTenths(entry.creditedTenths)) pts")
-                                    .font(.caption.bold())
+                                    .font(.caption.bold().monospacedDigit())
                                     .foregroundColor(FairQTheme.sageTeal)
                             }
                             .padding(12)
@@ -565,7 +602,7 @@ private struct AuthenticatedTechnicianPortalView: View {
                 .font(.caption)
                 .foregroundColor(FairQTheme.espressoSecondary)
             Text(value)
-                .font(.title3.bold())
+                .font(.title3.bold().monospacedDigit())
                 .foregroundColor(FairQTheme.espresso)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -584,63 +621,41 @@ private struct AuthenticatedTechnicianPortalView: View {
     }
 }
 
-// MARK: - Reusable 2D Bust Avatar & Animated 2.5D Preset Preview
-
-public struct TechnicianBustAvatarView: View {
-    public let presetId: String
-    public let cache: CharacterSpriteSheetCache?
-    public let size: CGFloat
-
-    public init(presetId: String, cache: CharacterSpriteSheetCache?, size: CGFloat) {
-        self.presetId = presetId
-        self.cache = cache
-        self.size = size
-    }
-
-    public var body: some View {
-        Group {
-            if let cg = cache?.bustAvatar2D(presetId: presetId) {
-                Image(uiImage: UIImage(cgImage: cg))
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundColor(FairQTheme.sageTeal)
-                    .padding(6)
-            }
-        }
-        .frame(width: size, height: size)
-        .background(FairQTheme.ivoryBackground)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(FairQTheme.borderWarm, lineWidth: 1.5))
-    }
-}
-
 private struct AnimatedPresetPreviewView: View {
     let presetId: String
     let anim: String
     let cache: CharacterSpriteSheetCache?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
-            let sheet = cache?.techSheet(presetId: presetId, anim: anim, angle: .se)
-                ?? cache?.techSheet(presetId: presetId, anim: "idle", angle: .se)
-            if let sheet {
-                let fps = max(1, sheet.fps)
-                let frameIndex = Int(context.date.timeIntervalSinceReferenceDate * Double(fps)) % max(1, sheet.frameCount)
-                if let frameCG = sheet.croppedFrame(at: frameIndex) {
-                    Image(uiImage: UIImage(cgImage: frameCG))
-                        .resizable()
-                        .scaledToFit()
-                        .padding(6)
-                }
-            } else {
-                Image(systemName: "figure.stand")
-                    .font(.system(size: 44))
-                    .foregroundColor(FairQTheme.sageTeal)
+        if reduceMotion {
+            frameView(at: Date(timeIntervalSinceReferenceDate: 0))
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
+                frameView(at: context.date)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func frameView(at date: Date) -> some View {
+        let sheet = cache?.techSheet(presetId: presetId, anim: anim, angle: .se)
+            ?? cache?.techSheet(presetId: presetId, anim: "idle", angle: .se)
+        if let sheet {
+            let fps = max(1, sheet.fps)
+            let frameIndex = reduceMotion
+                ? 0
+                : Int(date.timeIntervalSinceReferenceDate * Double(fps)) % max(1, sheet.frameCount)
+            if let frameCG = sheet.croppedFrame(at: frameIndex) {
+                Image(decorative: frameCG, scale: 2.0)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(6)
+            }
+        } else {
+            Image(systemName: "figure.stand")
+                .font(.system(size: 44))
+                .foregroundColor(FairQTheme.sageTeal)
         }
     }
 }
