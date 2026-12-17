@@ -42,14 +42,14 @@ public final class OwnerHubViewModel: ObservableObject {
         entitlementState: SalonEntitlementState = SalonEntitlementState(),
         entitlementCache: CategoryCEntitlementCache = CategoryCEntitlementCache(),
         storeAdapter: StoreAdapter = StoreKit2Adapter(),
-        adProvider: any BannerAdProvider = NoOpBannerAdProvider(),
+        adProvider: (any BannerAdProvider)? = nil,
         clock: ClockProviding = SystemClock()
     ) {
         self.liveQueue = liveQueue
         self.entitlementState = entitlementState
         self.entitlementCache = entitlementCache
         self.storeAdapter = storeAdapter
-        self.adProvider = adProvider
+        self.adProvider = adProvider ?? NoOpBannerAdProvider()
         self.clock = clock
         self.nextTechCreationSeq = liveQueue.shiftState.technicians.count
     }
