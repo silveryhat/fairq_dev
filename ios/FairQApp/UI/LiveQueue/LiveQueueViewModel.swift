@@ -1,0 +1,395 @@
+import AudioToolbox
+import Foundation
+import SwiftUI
+
+public enum RosterDensity: String, CaseIterable, Equatable, Sendable {
+    case compact
+    case normal
+    case full
+}
+
+public struct CatalogServiceOption: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let categoryName: String
+    public let name: String
+    public let priceCents: Int
+    public let customBaseTenths: Int?
+    public let stationType: StationType
+
+    public var baseTenths: Int {
+        customBaseTenths ?? QueueMath.baseTenths(priceCents: priceCents)
+    }
+}
+
+public struct LiveQueueEventEntry: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let event: StructuredEvent
+    public let timestamp: Date
+}
+
+public enum QueueActiveModal: Identifiable, Equatable {
+    case clockIn
+    case assign
+    case finish(techId: String)
+    case modify(techId: String)
+    case transfer(techId: String)
+    case breakPrompt(techId: String)
+    case eventLog
+
+    public var id: String {
+        switch self {
+        case .clockIn: return "clockIn"
+        case .assign: return "assign"
+        case .finish(let id): return "finish_\(id)"
+        case .modify(let id): return "modify_\(id)"
+        case .transfer(let id): return "transfer_\(id)"
+        case .breakPrompt(let id): return "break_\(id)"
+        case .eventLog: return "eventLog"
+        }
+    }
+}
+
+public enum AdaptiveAuthMode: Equatable {
+    case techPinOnly(techId: String, techName: String, storedHash: String)
+    case dualPin(techId: String, techName: String, storedHash: String, ownerMode: OwnerAuthMode, context: AuthPromptContext)
+    case ownerOnly(ownerMode: OwnerAuthMode, context: AuthPromptContext)
+}
+
+public struct AdaptiveAuthRequest: Identifiable {
+    public let id = UUID()
+    public let title: String
+    public let mode: AdaptiveAuthMode
+    public let onAuthorized: () -> Void
+}
+
+@MainActor
+public final class LiveQueueViewModel: ObservableObject {
+    @Published public var salonName: String
+    @Published public var shiftState: ShiftState
+    @Published public var stationMap: StationAssignmentMap
+    @Published public var renderMode: FloorRenderMode = .live
+    @Published public var rosterDensity: RosterDensity = .normal
+    @Published public var seasonalTheme: SeasonalFloorTheme = .none
+    @Published public var bellChimeEnabled: Bool = true
+    @Published public var appointmentReductionPct: Int = 0
+    @Published public var eventLog: [LiveQueueEventEntry] = []
+    @Published public var highlightedTechIds: Set<String> = []
+    @Published public var scrollToTechId: String?
+    @Published public var activeModal: QueueActiveModal?
+    @Published public var activeAuthRequest: AdaptiveAuthRequest?
+    @Published public var catalogServices: [CatalogServiceOption]
+    @Published public var tapReactionByTechId: [String: String] = [:]
+    @Published public var isExternallyObscured: Bool = false
+
+    public let furnitureStore: FurnitureSpriteStore?
+    public let characterCache: CharacterSpriteSheetCache?
+    public let aquarium: AquariumSimulation
+    public let authService: AuthService
+    public let ownerAuthMode: OwnerAuthMode
+
+    public init(
+        salonName: String = "Royal Nail & Spa",
+        shiftState: ShiftState = ShiftState(),
+        stationMap: StationAssignmentMap = StationAssignmentMap(),
+        catalogServices: [CatalogServiceOption] = Self.defaultStarterCatalog(),
+        furnitureStore: FurnitureSpriteStore? = try? FurnitureSpriteStore.fromMainBundle(),
+        characterCache: CharacterSpriteSheetCache? = try? CharacterSpriteSheetCache.fromMainBundle(),
+        aquarium: AquariumSimulation = AquariumSimulation(),
+        authService: AuthService = AuthService(),
+        ownerAuthMode: OwnerAuthMode = .pin6
+    ) {
+        self.salonName = salonName
+        self.shiftState = shiftState
+        self.stationMap = stationMap
+        self.catalogServices = catalogServices
+        self.furnitureStore = furnitureStore
+        self.characterCache = characterCache
+        self.aquarium = aquarium
+        self.authService = authService
+        self.ownerAuthMode = ownerAuthMode
+    }
+
+    public var rosterSnapshot: RosterSnapshot {
+        FairTurnQueueEngine.rosterSnapshot(from: shiftState)
+    }
+
+    public var activeTechnicianCount: Int {
+        max(1, shiftState.technicians.values.filter { $0.activeStatus == .active }.count)
+    }
+
+    public var isFloorObscured: Bool {
+        isExternallyObscured || rosterDensity == .full
+    }
+
+    /// Exact Stats Bar UP NEXT / Empty-State message per Section 5B.
+    public var upNextStatusMessage: String {
+        let snap = rosterSnapshot
+        if let firstIdle = snap.idle.first {
+            return "UP NEXT: \(firstIdle.displayName)"
+        }
+        if snap.idle.isEmpty && snap.busy.isEmpty && snap.onBreak.isEmpty {
+            return "Ready to start — Clock in to begin"
+        }
+        if snap.idle.isEmpty && snap.busy.isEmpty {
+            let allDone = snap.onBreak.allSatisfy { $0.breakRemark == .doneForTheDay }
+            return allDone ? "All technicians are done for the day" : "All technicians are on break"
+        }
+        return "Great day, everyone is busy!"
+    }
+
+    public var floorTechRenderStates: [FloorTechRenderState] {
+        let snap = rosterSnapshot
+        let visible = snap.idle + snap.busy
+        return visible.map { tech in
+            let activeSvc = FairTurnQueueEngine.activeService(for: tech.id, in: shiftState)
+            let clientPreset = activeSvc.map {
+                CharacterSpriteSheetCache.pooledClientPresetId(forRootClientGroupId: $0.rootClientGroupId)
+            }
+            return FloorTechRenderState(
+                id: tech.id,
+                presetId: tech.presetId,
+                queueState: tech.queueState,
+                occupiedSeat: stationMap.seatsByTechId[tech.id],
+                activeClientPresetId: clientPreset,
+                isHappyMoment: false,
+                activeTapReactionAnim: tapReactionByTechId[tech.id],
+                clientBubbleText: nil
+            )
+        }
+    }
+
+    public var waitingClientPresetIds: [String] {
+        rosterSnapshot.waitingChairRootClientGroupIds.map {
+            CharacterSpriteSheetCache.pooledClientPresetId(forRootClientGroupId: $0)
+        }
+    }
+
+    public func queuedCount(for techId: String) -> Int {
+        FairTurnQueueEngine.unfinishedServices(for: techId, in: shiftState)
+            .filter { $0.status == .queued }
+            .count
+    }
+
+    public func activeService(for techId: String) -> QueueServiceItem? {
+        FairTurnQueueEngine.activeService(for: techId, in: shiftState)
+    }
+
+    public func unclockedActiveTechs() -> [QueuedTechnician] {
+        shiftState.technicians.values
+            .filter { $0.activeStatus == .active && !$0.isClockedIn }
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+    }
+
+    // MARK: - Queue Actions
+
+    public func clockIn(techId: String, now: Date = Date()) {
+        let calendar = Calendar(identifier: .gregorian)
+        let weekday = calendar.component(.weekday, from: now)
+        let dayOfWeek = weekday == 1 ? 7 : weekday - 1
+        let mins = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+
+        do {
+            try FairTurnQueueEngine.clockIn(
+                techId: techId,
+                dayOfWeek: dayOfWeek,
+                localMinutesSinceMidnight: mins,
+                nowMs: nowMs,
+                state: &shiftState
+            )
+            if let tech = shiftState.technicians[techId] {
+                appendEvent(StructuredEvent(type: .techClockIn, params: ["tech": tech.displayName]), at: now)
+                triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
+            }
+        } catch {
+            // Surface errors in UI when needed
+        }
+    }
+
+    public func assign(
+        to techId: String,
+        items: [AssignServiceInput],
+        sameClient: Bool,
+        saveCustomToCatalog: Bool = false,
+        now: Date = Date()
+    ) {
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        do {
+            let created = try FairTurnQueueEngine.assignServices(
+                to: techId,
+                items: items,
+                sameClient: sameClient,
+                nowMs: nowMs,
+                state: &shiftState
+            )
+            if saveCustomToCatalog {
+                for item in items {
+                    let normName = TextNormalizer.normalizeSingleLine(item.serviceName) ?? item.serviceName
+                    let exists = catalogServices.contains {
+                        $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                            .caseInsensitiveCompare(normName) == .orderedSame
+                    }
+                    if !exists {
+                        catalogServices.append(
+                            CatalogServiceOption(
+                                id: UUID().uuidString,
+                                categoryName: SalonConstants.protectedCategoryCanonicalName,
+                                name: normName,
+                                priceCents: item.priceCents,
+                                customBaseTenths: nil,
+                                stationType: item.stationType
+                            )
+                        )
+                    }
+                }
+            }
+            if let firstActive = created.first(where: { $0.status == .active }) {
+                let layout = SalonFloorLayout.build(activeTechnicianCount: activeTechnicianCount)
+                stationMap.seat(
+                    techId: techId,
+                    stationType: firstActive.stationType,
+                    nailStationCount: layout.nailStations.count,
+                    pedicureChairCount: layout.pedicureStations.count
+                )
+            }
+            if let tech = shiftState.technicians[techId], let first = created.first {
+                appendEvent(
+                    StructuredEvent(type: .serviceStarted, params: ["tech": tech.displayName, "service": first.serviceName]),
+                    at: now
+                )
+            }
+            triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
+        } catch {}
+    }
+
+    public func finishActiveService(for techId: String, now: Date = Date()) {
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        do {
+            let finished = try FairTurnQueueEngine.finishActiveService(for: techId, nowMs: nowMs, state: &shiftState)
+            reconcileSeatAfterTransition(for: techId)
+            if let tech = shiftState.technicians[techId] {
+                let priceStr = String(format: "$%.2f", Double(finished.priceCents) / 100.0)
+                appendEvent(
+                    StructuredEvent(
+                        type: .serviceCompleted,
+                        params: [
+                            "tech": tech.displayName,
+                            "service": finished.serviceName,
+                            "price": priceStr,
+                            "pts": QueueMath.formatTenths(finished.finalTenths)
+                        ]
+                    ),
+                    at: now
+                )
+            }
+            triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
+        } catch {}
+    }
+
+    public func modifyVoid(serviceId: String) {
+        guard let svc = shiftState.services[serviceId] else { return }
+        let holderId = svc.assignedTechId
+        do {
+            try FairTurnQueueEngine.modifyVoid(serviceId: serviceId, state: &shiftState)
+            reconcileSeatAfterTransition(for: holderId)
+            triggerFeedback(affectedTechIds: [holderId], scrollTo: holderId)
+        } catch {}
+    }
+
+    public func modifyReplace(serviceId: String, replacement: AssignServiceInput) {
+        guard let svc = shiftState.services[serviceId] else { return }
+        let holderId = svc.assignedTechId
+        do {
+            _ = try FairTurnQueueEngine.modifyReplace(serviceId: serviceId, replacement: replacement, state: &shiftState)
+            reconcileSeatAfterTransition(for: holderId)
+            triggerFeedback(affectedTechIds: [holderId], scrollTo: holderId)
+        } catch {}
+    }
+
+    public func transfer(
+        serviceIds: [String],
+        from sourceTechId: String,
+        to recipientTechId: String,
+        keptTenthsByServiceId: [String: Int]
+    ) {
+        do {
+            try FairTurnQueueEngine.transferServices(
+                serviceIds: serviceIds,
+                from: sourceTechId,
+                to: recipientTechId,
+                keptTenthsByServiceId: keptTenthsByServiceId,
+                state: &shiftState
+            )
+            reconcileSeatAfterTransition(for: sourceTechId)
+            reconcileSeatAfterTransition(for: recipientTechId)
+            triggerFeedback(affectedTechIds: [sourceTechId, recipientTechId], scrollTo: recipientTechId)
+        } catch {}
+    }
+
+    public func goOnBreak(techId: String, remark: BreakRemark, now: Date = Date()) {
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        do {
+            try FairTurnQueueEngine.goOnBreak(techId: techId, remark: remark, nowMs: nowMs, state: &shiftState)
+            stationMap.seatsByTechId.removeValue(forKey: techId)
+            if let tech = shiftState.technicians[techId] {
+                characterCache?.evictTech(presetId: tech.presetId)
+                appendEvent(StructuredEvent(type: .techBreakStart, params: ["tech": tech.displayName]), at: now)
+            }
+            triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
+        } catch {}
+    }
+
+    public func returnFromBreak(techId: String, now: Date = Date()) {
+        do {
+            try FairTurnQueueEngine.returnFromBreak(techId: techId, state: &shiftState)
+            if let tech = shiftState.technicians[techId] {
+                appendEvent(StructuredEvent(type: .techBreakEnd, params: ["tech": tech.displayName]), at: now)
+            }
+            triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
+        } catch {}
+    }
+
+    private func reconcileSeatAfterTransition(for techId: String) {
+        guard let active = FairTurnQueueEngine.activeService(for: techId, in: shiftState) else {
+            stationMap.seatsByTechId.removeValue(forKey: techId)
+            return
+        }
+        if stationMap.seatsByTechId[techId] == nil {
+            let layout = SalonFloorLayout.build(activeTechnicianCount: activeTechnicianCount)
+            stationMap.seat(
+                techId: techId,
+                stationType: active.stationType,
+                nailStationCount: layout.nailStations.count,
+                pedicureChairCount: layout.pedicureStations.count
+            )
+        }
+    }
+
+    private func appendEvent(_ event: StructuredEvent, at date: Date) {
+        eventLog.insert(LiveQueueEventEntry(id: UUID().uuidString, event: event, timestamp: date), at: 0)
+    }
+
+    private func triggerFeedback(affectedTechIds: [String], scrollTo primaryId: String) {
+        if bellChimeEnabled {
+            AudioServicesPlaySystemSound(1057)
+        }
+        scrollToTechId = primaryId
+        highlightedTechIds = Set(affectedTechIds)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self else { return }
+            self.highlightedTechIds.subtract(affectedTechIds)
+        }
+    }
+
+    public static func defaultStarterCatalog() -> [CatalogServiceOption] {
+        [
+            CatalogServiceOption(id: "cat-mani", categoryName: "Manicures", name: "Classic Manicure", priceCents: 2500, customBaseTenths: nil, stationType: .nailDesk),
+            CatalogServiceOption(id: "cat-gel", categoryName: "Gel/Dip", name: "Gel Manicure", priceCents: 4000, customBaseTenths: nil, stationType: .nailDesk),
+            CatalogServiceOption(id: "cat-acrylic", categoryName: "Acrylics", name: "Acrylic Full Set", priceCents: 5500, customBaseTenths: nil, stationType: .nailDesk),
+            CatalogServiceOption(id: "cat-pedi", categoryName: "Pedicures", name: "Classic Pedicure", priceCents: 3500, customBaseTenths: nil, stationType: .pedicure),
+            CatalogServiceOption(id: "cat-spapedi", categoryName: "Spa", name: "Deluxe Spa Pedicure", priceCents: 5500, customBaseTenths: nil, stationType: .pedicure),
+            CatalogServiceOption(id: "cat-art", categoryName: "Nail Art", name: "Nail Art Design", priceCents: 1500, customBaseTenths: nil, stationType: .nailDesk)
+        ]
+    }
+}

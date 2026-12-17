@@ -1,0 +1,289 @@
+import SwiftUI
+
+/// Adaptive PIN / Passcode / Biometrics / Local Recovery Key Modal enforcing Section 3:
+/// - Large Numeric Keypad for 4-digit Tech PIN & 6-digit Owner PIN
+/// - Full keyboard (autocorrect/autocap/smart-punctuation disabled + eye reveal toggle) for Passcode & Recovery Key
+/// - Dual-PIN toggle (Tech PIN <-> Owner Auth + Biometrics if eligible)
+/// - 15-second `InactivityTimerController` (resets on tap/keystroke, pauses during OS biometric sheet)
+public struct AdaptiveAuthModalView: View {
+    public let request: AdaptiveAuthRequest
+    public let authService: AuthService
+    public let onDismiss: () -> Void
+
+    @EnvironmentObject private var localization: LocalizationManager
+    @State private var useOwnerMode: Bool = false
+    @State private var useRecoveryKeyMode: Bool = false
+    @State private var inputText: String = ""
+    @State private var revealSecret: Bool = false
+    @State private var errorMessage: String?
+    @State private var timerController = InactivityTimerController(timeoutSeconds: InactivityTimerController.defaultTimeoutSeconds)
+
+    public init(request: AdaptiveAuthRequest, authService: AuthService, onDismiss: @escaping () -> Void) {
+        self.request = request
+        self.authService = authService
+        self.onDismiss = onDismiss
+    }
+
+    private var isDualPin: Bool {
+        if case .dualPin = request.mode { return true }
+        return false
+    }
+
+    private var activeOwnerMode: OwnerAuthMode? {
+        switch request.mode {
+        case .ownerOnly(let mode, _): return mode
+        case .dualPin(_, _, _, let mode, _) where useOwnerMode: return mode
+        default: return nil
+        }
+    }
+
+    private var activePromptContext: AuthPromptContext? {
+        switch request.mode {
+        case .ownerOnly(_, let ctx): return ctx
+        case .dualPin(_, _, _, _, let ctx) where useOwnerMode: return ctx
+        default: return nil
+        }
+    }
+
+    private var usesNumericKeypad: Bool {
+        if useRecoveryKeyMode { return false }
+        if let ownerMode = activeOwnerMode {
+            return ownerMode == .pin6
+        }
+        return true // 4-digit Tech PIN
+    }
+
+    private var targetPinLength: Int {
+        activeOwnerMode == .pin6 ? 6 : 4
+    }
+
+    public var body: some View {
+        NavigationView {
+            VStack(spacing: 16) {
+                if isDualPin {
+                    Picker("Auth Role", selection: $useOwnerMode) {
+                        Text("Technician PIN").tag(false)
+                        Text("Owner Auth").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .onChange(of: useOwnerMode) { _ in
+                        inputText = ""
+                        useRecoveryKeyMode = false
+                        errorMessage = nil
+                        timerController.recordActivity()
+                    }
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.caption.bold())
+                        .foregroundColor(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                }
+
+                if usesNumericKeypad {
+                    pinDotsView
+                    numericKeypadView
+                } else {
+                    fullKeyboardCredentialView
+                }
+
+                if let ctx = activePromptContext, ctx.allowsBiometrics, authService.isBiometricsEnabled() {
+                    Button {
+                        triggerBiometrics(context: ctx)
+                    } label: {
+                        Label("Use Face ID / Touch ID", systemImage: "faceid")
+                            .font(.subheadline.bold())
+                            .foregroundColor(FairQTheme.sageTeal)
+                    }
+                }
+
+                if activeOwnerMode != nil {
+                    Button {
+                        useRecoveryKeyMode.toggle()
+                        inputText = ""
+                        errorMessage = nil
+                        timerController.recordActivity()
+                    } label: {
+                        Text(useRecoveryKeyMode ? "Back to Owner PIN / Passcode" : localization.string(for: "auth.forgot_pin"))
+                            .font(.caption.bold())
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                    }
+                }
+
+                Spacer()
+            }
+            .padding(.top, 16)
+            .navigationTitle(request.title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        timerController.cancel()
+                        onDismiss()
+                    }
+                }
+            }
+            .onAppear {
+                if case .ownerOnly = request.mode {
+                    useOwnerMode = true
+                }
+                timerController.start {
+                    onDismiss()
+                }
+            }
+            .onDisappear {
+                timerController.cancel()
+            }
+        }
+    }
+
+    private var pinDotsView: some View {
+        HStack(spacing: 14) {
+            ForEach(0..<targetPinLength, id: \.self) { idx in
+                Circle()
+                    .fill(idx < inputText.count ? FairQTheme.espresso : Color.clear)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(FairQTheme.espresso, lineWidth: 1.5))
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var numericKeypadView: some View {
+        let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["C", "0", "⌫"]]
+        return VStack(spacing: 12) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 18) {
+                    ForEach(row, id: \.self) { key in
+                        Button {
+                            handleKeyTap(key)
+                        } label: {
+                            Text(key)
+                                .font(.title2.bold())
+                                .foregroundColor(FairQTheme.espresso)
+                                .frame(width: 72, height: 56)
+                                .background(FairQTheme.chromeSurface)
+                                .cornerRadius(14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var fullKeyboardCredentialView: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Group {
+                    if revealSecret {
+                        TextField(useRecoveryKeyMode ? "XXXX-XXXX-..." : "Owner Passcode", text: $inputText)
+                    } else {
+                        SecureField(useRecoveryKeyMode ? "XXXX-XXXX-..." : "Owner Passcode", text: $inputText)
+                    }
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .onChange(of: inputText) { _ in timerController.recordActivity() }
+
+                Button {
+                    revealSecret.toggle()
+                    timerController.recordActivity()
+                } label: {
+                    Image(systemName: revealSecret ? "eye.slash" : "eye")
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                }
+            }
+            .padding(12)
+            .background(FairQTheme.chromeSurface)
+            .cornerRadius(10)
+            .padding(.horizontal)
+
+            Button {
+                submitCredential()
+            } label: {
+                Text("Verify")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(FairQTheme.sageTeal)
+                    .cornerRadius(12)
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    private func handleKeyTap(_ key: String) {
+        timerController.recordActivity()
+        errorMessage = nil
+        switch key {
+        case "C":
+            inputText = ""
+        case "⌫":
+            if !inputText.isEmpty { inputText.removeLast() }
+        default:
+            if inputText.count < targetPinLength {
+                inputText.append(key)
+                if inputText.count == targetPinLength {
+                    submitCredential()
+                }
+            }
+        }
+    }
+
+    private func submitCredential() {
+        timerController.recordActivity()
+        do {
+            let result: AuthResult
+            if useRecoveryKeyMode {
+                result = try authService.verifyLocalRecoveryKey(inputText, mode: .standard)
+            } else if activeOwnerMode != nil {
+                result = try authService.verifyOwnerCredential(inputText)
+            } else {
+                switch request.mode {
+                case .techPinOnly(let techId, _, let hash), .dualPin(let techId, _, let hash, _, _):
+                    result = authService.verifyTechPin(techId: techId, pin: inputText, storedHash: hash)
+                case .ownerOnly:
+                    result = try authService.verifyOwnerCredential(inputText)
+                }
+            }
+
+            switch result {
+            case .authenticated, .recoveryVerifiedRequiresNewCredential, .recoveryVerifiedRestoreOverwriteBypass:
+                timerController.cancel()
+                onDismiss()
+                request.onAuthorized()
+            case .invalidCredential(let remaining):
+                inputText = ""
+                errorMessage = "Incorrect credential (\(remaining) attempts left)"
+            case .lockedOut(let seconds):
+                inputText = ""
+                errorMessage = localization.string(for: "auth.lockout.message", params: ["seconds": "\(Int(ceil(seconds)))"])
+            default:
+                errorMessage = "Authentication failed"
+            }
+        } catch {
+            errorMessage = "Authentication error"
+        }
+    }
+
+    private func triggerBiometrics(context: AuthPromptContext) {
+        timerController.pauseForBiometricSheet()
+        Task {
+            let res = try? await authService.authenticateOwnerWithBiometrics(context: context, reason: request.title)
+            await MainActor.run {
+                timerController.resumeAfterBiometricSheet()
+                if res == .authenticated {
+                    timerController.cancel()
+                    onDismiss()
+                    request.onAuthorized()
+                } else if res == .biometricsInvalidatedFallbackToCredential {
+                    errorMessage = "Biometrics changed; please enter PIN/Passcode."
+                }
+            }
+        }
+    }
+}

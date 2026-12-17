@@ -1,0 +1,501 @@
+import SwiftUI
+
+// MARK: - Clock-In Modal
+
+public struct ClockInModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    public var body: some View {
+        let unclocked = viewModel.unclockedActiveTechs()
+        NavigationView {
+            Group {
+                if viewModel.shiftState.technicians.values.filter({ $0.activeStatus == .active }).isEmpty {
+                    Text("No active technicians yet. Add technicians in Salon Portal → My Technicians.")
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding()
+                } else if unclocked.isEmpty {
+                    Text("All active technicians are already clocked in.")
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .padding()
+                } else {
+                    List(unclocked, id: \.id) { tech in
+                        Button {
+                            viewModel.clockIn(techId: tech.id)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: 40, cache: viewModel.characterCache)
+                                Text(tech.displayName)
+                                    .font(.headline)
+                                    .foregroundColor(FairQTheme.espresso)
+                                Spacer()
+                                Text("Clock In")
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.sageTeal)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Clock In")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Assign Service Modal (Catalog + Custom + Manual Override + Appointment Reduction Preview)
+
+public struct AssignServiceModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedTechId: String = ""
+    @State private var isAppointment: Bool = false
+    @State private var selectedCatalogIds: Set<String> = []
+    @State private var sameClient: Bool = true
+
+    // Custom Service & Manual pts Override
+    @State private var useCustomService: Bool = false
+    @State private var customName: String = ""
+    @State private var customPriceDollars: String = "35"
+    @State private var customStation: StationType = .nailDesk
+    @State private var saveCustomToCatalog: Bool = false
+    @State private var useManualOverride: Bool = false
+    @State private var manualOverrideTenths: Int = 35
+
+    public var body: some View {
+        let snap = viewModel.rosterSnapshot
+        let eligibleTechs = snap.idle + snap.busy
+
+        NavigationView {
+            Form {
+                if eligibleTechs.isEmpty {
+                    Text("No technicians are clocked in. Clock in or return a technician from break first.")
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                } else {
+                    Section(header: Text("Technician")) {
+                        if snap.idle.isEmpty {
+                            Text("All technicians currently busy — service will be queued")
+                                .font(.caption)
+                                .foregroundColor(FairQTheme.upNextCoralText)
+                        }
+                        Picker("Assign To", selection: $selectedTechId) {
+                            ForEach(eligibleTechs, id: \.id) { tech in
+                                Text("\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) pts)")
+                                    .tag(tech.id)
+                            }
+                        }
+                    }
+
+                    Section(header: Text("Visit Type")) {
+                        Picker("Type", selection: $isAppointment) {
+                            Text("Walk-In").tag(false)
+                            Text("Appointment").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        if isAppointment && viewModel.appointmentReductionPct > 0 {
+                            Text("Appointment Reduction: -\(viewModel.appointmentReductionPct)% pts")
+                                .font(.caption)
+                                .foregroundColor(FairQTheme.sageTeal)
+                        }
+                    }
+
+                    Section(header: Text("Service Selection")) {
+                        Toggle("Custom / Unlisted Service", isOn: $useCustomService)
+                        if useCustomService {
+                            TextField("Service Name", text: $customName)
+                            TextField("Price ($)", text: $customPriceDollars)
+                                .keyboardType(.decimalPad)
+                            Picker("Station", selection: $customStation) {
+                                Text("Nail Desk").tag(StationType.nailDesk)
+                                Text("Pedicure Chair").tag(StationType.pedicure)
+                            }
+                            Toggle("Save to Salon Services (Add-ons / Custom)", isOn: $saveCustomToCatalog)
+                        } else {
+                            ForEach(viewModel.catalogServices) { svc in
+                                let isSelected = selectedCatalogIds.contains(svc.id)
+                                Button {
+                                    if isSelected { selectedCatalogIds.remove(svc.id) } else { selectedCatalogIds.insert(svc.id) }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                            .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
+                                        Text(svc.name).foregroundColor(FairQTheme.espresso)
+                                        Spacer()
+                                        Text(String(format: "$%.0f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
+                                            .font(.caption)
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                    }
+                                }
+                            }
+                            if selectedCatalogIds.count >= 2 {
+                                Toggle("Same Client", isOn: $sameClient)
+                            }
+                        }
+                    }
+
+                    Section(header: Text("Manual pts Override")) {
+                        Toggle("Override Base pts", isOn: $useManualOverride)
+                        if useManualOverride {
+                            Stepper(
+                                "Base: \(QueueMath.formatTenths(manualOverrideTenths)) pts",
+                                value: $manualOverrideTenths,
+                                in: 0...500,
+                                step: 1
+                            )
+                        }
+                        let preview = previewTenths
+                        Text("Preview — Base: \(QueueMath.formatTenths(preview.base)) pts | Reduction: \(isAppointment ? viewModel.appointmentReductionPct : 0)% | Final: \(QueueMath.formatTenths(preview.final)) pts")
+                            .font(.caption.bold())
+                            .foregroundColor(FairQTheme.espresso)
+                    }
+                }
+            }
+            .navigationTitle("Assign Service")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Confirm") { submit() }
+                        .disabled(!canSubmit)
+                }
+            }
+            .onAppear {
+                if selectedTechId.isEmpty, let first = eligibleTechs.first {
+                    selectedTechId = first.id
+                }
+            }
+        }
+    }
+
+    private var previewTenths: (base: Int, final: Int) {
+        let items = buildInputs()
+        let base = items.reduce(0) { $0 + $1.resolvedBaseTenths }
+        let final = items.reduce(0) { $0 + $1.resolvedFinalTenths }
+        return (base, final)
+    }
+
+    private var canSubmit: Bool {
+        guard !selectedTechId.isEmpty else { return false }
+        if useCustomService {
+            return TextNormalizer.normalizeSingleLine(customName) != nil
+        }
+        return !selectedCatalogIds.isEmpty
+    }
+
+    private func buildInputs() -> [AssignServiceInput] {
+        let redPct = isAppointment ? viewModel.appointmentReductionPct : 0
+        if useCustomService {
+            let cents = Int(((Double(customPriceDollars) ?? 0) * 100).rounded())
+            return [
+                AssignServiceInput(
+                    serviceName: TextNormalizer.normalizeSingleLine(customName) ?? "Custom",
+                    priceCents: max(0, cents),
+                    stationType: customStation,
+                    customBaseTenths: useManualOverride ? manualOverrideTenths : nil,
+                    reductionPct: redPct,
+                    isAppointment: isAppointment
+                )
+            ]
+        }
+        return viewModel.catalogServices
+            .filter { selectedCatalogIds.contains($0.id) }
+            .map { svc in
+                AssignServiceInput(
+                    serviceName: svc.name,
+                    priceCents: svc.priceCents,
+                    stationType: svc.stationType,
+                    customBaseTenths: useManualOverride ? manualOverrideTenths : svc.customBaseTenths,
+                    reductionPct: redPct,
+                    isAppointment: isAppointment
+                )
+            }
+    }
+
+    private func submit() {
+        let inputs = buildInputs()
+        guard !inputs.isEmpty else { return }
+        viewModel.assign(
+            to: selectedTechId,
+            items: inputs,
+            sameClient: sameClient,
+            saveCustomToCatalog: useCustomService && saveCustomToCatalog
+        )
+        dismiss()
+    }
+}
+
+// MARK: - Finish Service Modal
+
+public struct FinishServiceModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    public let techId: String
+    @Environment(\.dismiss) private var dismiss
+
+    public var body: some View {
+        let tech = viewModel.shiftState.technicians[techId]
+        let active = viewModel.activeService(for: techId)
+        NavigationView {
+            VStack(spacing: 16) {
+                Text("Finish Active Service?")
+                    .font(.headline)
+                    .foregroundColor(FairQTheme.espresso)
+                if let tech, let active {
+                    Text("\(tech.displayName) — \(active.serviceName) (\(QueueMath.formatTenths(active.finalTenths)) pts)")
+                        .font(.subheadline)
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                }
+                Button {
+                    viewModel.finishActiveService(for: techId)
+                    dismiss()
+                } label: {
+                    Text("Confirm Finish")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(12)
+                }
+                .padding(.horizontal)
+                Spacer()
+            }
+            .padding(.top, 24)
+            .navigationTitle("Finish")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Modify Service Modal (Void / Replace)
+
+public struct ModifyServiceModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    public let techId: String
+    @Environment(\.dismiss) private var dismiss
+
+    public var body: some View {
+        let unfinished = FairTurnQueueEngine.unfinishedServices(for: techId, in: viewModel.shiftState)
+        NavigationView {
+            List {
+                ForEach(unfinished, id: \.id) { svc in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(svc.serviceName).font(.headline).foregroundColor(FairQTheme.espresso)
+                            Spacer()
+                            Text(svc.status == .active ? "Active" : "Queued")
+                                .font(.caption.bold())
+                                .foregroundColor(FairQTheme.sageTeal)
+                        }
+                        Text("\(QueueMath.formatTenths(svc.finalTenths)) pts")
+                            .font(.caption)
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                        HStack(spacing: 10) {
+                            Button("Void Service", role: .destructive) {
+                                viewModel.modifyVoid(serviceId: svc.id)
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle("Modify Services")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Transfer Service Modal (with 0.1 pt Split Sliders)
+
+public struct TransferServiceModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    public let sourceTechId: String
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var recipientTechId: String = ""
+    @State private var selectedServiceIds: Set<String> = []
+    @State private var keptTenthsByServiceId: [String: Double] = [:]
+
+    public var body: some View {
+        let snap = viewModel.rosterSnapshot
+        let recipients = (snap.idle + snap.busy).filter { $0.id != sourceTechId }
+        let sourceServices = FairTurnQueueEngine.unfinishedServices(for: sourceTechId, in: viewModel.shiftState)
+        let sourceName = viewModel.shiftState.technicians[sourceTechId]?.displayName ?? "Source"
+        let recipientName = viewModel.shiftState.technicians[recipientTechId]?.displayName ?? "Recipient"
+
+        NavigationView {
+            Form {
+                if recipients.isEmpty {
+                    Text("No other clocked-in technicians available to receive a transfer.")
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                } else {
+                    Section(header: Text("Transfer To")) {
+                        Picker("Recipient", selection: $recipientTechId) {
+                            ForEach(recipients, id: \.id) { tech in
+                                Text("\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) pts)")
+                                    .tag(tech.id)
+                            }
+                        }
+                    }
+
+                    Section(header: Text("Services & Split Sliders")) {
+                        ForEach(sourceServices, id: \.id) { svc in
+                            let isSelected = selectedServiceIds.contains(svc.id)
+                            let held = svc.heldTenths(for: sourceTechId)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Button {
+                                    if isSelected { selectedServiceIds.remove(svc.id) } else { selectedServiceIds.insert(svc.id) }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                            .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
+                                        Text("\(svc.serviceName) (\(svc.status == .active ? "Active" : "Queued"))")
+                                            .foregroundColor(FairQTheme.espresso)
+                                    }
+                                }
+                                if isSelected && held > 0 {
+                                    let kept = Int((keptTenthsByServiceId[svc.id] ?? 0).rounded())
+                                    let transferred = held - kept
+                                    Slider(
+                                        value: Binding(
+                                            get: { keptTenthsByServiceId[svc.id] ?? 0 },
+                                            set: { keptTenthsByServiceId[svc.id] = $0 }
+                                        ),
+                                        in: 0...Double(held),
+                                        step: 1
+                                    )
+                                    Text("\(sourceName) keeps: \(QueueMath.formatTenths(kept)) pts | \(recipientName) gets: \(QueueMath.formatTenths(transferred)) pts")
+                                        .font(.caption)
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Transfer")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Transfer") {
+                        let keptMap = selectedServiceIds.reduce(into: [String: Int]()) { dict, id in
+                            dict[id] = Int((keptTenthsByServiceId[id] ?? 0).rounded())
+                        }
+                        viewModel.transfer(
+                            serviceIds: Array(selectedServiceIds),
+                            from: sourceTechId,
+                            to: recipientTechId,
+                            keptTenthsByServiceId: keptMap
+                        )
+                        dismiss()
+                    }
+                    .disabled(recipientTechId.isEmpty || selectedServiceIds.isEmpty)
+                }
+            }
+            .onAppear {
+                if recipientTechId.isEmpty, let first = recipients.first {
+                    recipientTechId = first.id
+                }
+                if selectedServiceIds.isEmpty, let active = sourceServices.first {
+                    selectedServiceIds.insert(active.id)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Break / Done for the Day Modal
+
+public struct BreakPromptModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    public let techId: String
+    @Environment(\.dismiss) private var dismiss
+
+    public var body: some View {
+        NavigationView {
+            VStack(spacing: 14) {
+                Button {
+                    viewModel.goOnBreak(techId: techId, remark: .onBreak)
+                    dismiss()
+                } label: {
+                    Text("On Break")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(12)
+                }
+
+                Button {
+                    viewModel.goOnBreak(techId: techId, remark: .doneForTheDay)
+                    dismiss()
+                } label: {
+                    Text("Done for the Day")
+                        .font(.headline)
+                        .foregroundColor(FairQTheme.espresso)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(FairQTheme.chromeSurface)
+                        .cornerRadius(12)
+                }
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("Step Away")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Event Log Modal
+
+public struct EventLogModalView: View {
+    @ObservedObject var viewModel: LiveQueueViewModel
+    @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.dismiss) private var dismiss
+
+    public var body: some View {
+        NavigationView {
+            List(viewModel.eventLog) { entry in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(localization.renderEvent(entry.event))
+                        .font(.subheadline)
+                        .foregroundColor(FairQTheme.espresso)
+                    Text(entry.timestamp, style: .time)
+                        .font(.caption)
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                }
+            }
+            .navigationTitle("Event Log")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+}

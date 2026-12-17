@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct FairQApp: App {
     @StateObject private var localization = LocalizationManager()
-    private let keychainStore = KeychainStore()
+    @StateObject private var liveQueueViewModel = LiveQueueViewModel()
     private let databaseManager: DatabaseManager?
 
     init() {
@@ -12,15 +12,8 @@ struct FairQApp: App {
 
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 12) {
-                Text(localization.string(for: "app.name"))
-                    .font(.title2.bold())
-                Text(localization.string(for: "onboarding.quick_start.subtitle"))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-            .padding()
-            .environmentObject(localization)
+            LiveQueueScreen(viewModel: liveQueueViewModel)
+                .environmentObject(localization)
         }
     }
 }

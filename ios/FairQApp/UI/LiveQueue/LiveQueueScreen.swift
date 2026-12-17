@@ -1,0 +1,574 @@
+import SwiftUI
+
+/// Responsive Live Queue Screen matching `shared/concept_salon.png` and Section 5B:
+/// - Tablet (`>= 768pt` shortest side): Left 2.5D Floor Canvas + Right Roster (Compact/Normal/Full)
+/// - Smartphone Portrait (`< 768pt`): Top Roster (~42%) + Bottom Floor Canvas (`>= 240pt`)
+/// - Smartphone Landscape (`< 768pt`): Left Roster (~42%) + Right Floor Canvas (~58%)
+public struct LiveQueueScreen: View {
+    @ObservedObject public var viewModel: LiveQueueViewModel
+    @EnvironmentObject private var localization: LocalizationManager
+    public var onOpenOwnerHub: (() -> Void)?
+    public var onOpenTechPortal: (() -> Void)?
+
+    public init(
+        viewModel: LiveQueueViewModel,
+        onOpenOwnerHub: (() -> Void)? = nil,
+        onOpenTechPortal: (() -> Void)? = nil
+    ) {
+        self.viewModel = viewModel
+        self.onOpenOwnerHub = onOpenOwnerHub
+        self.onOpenTechPortal = onOpenTechPortal
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let shortestSide = min(geo.size.width, geo.size.height)
+            let isTablet = shortestSide >= 768
+            let isPortrait = geo.size.height > geo.size.width
+
+            VStack(spacing: 0) {
+                topQuickControlBar(isTablet: isTablet)
+                statsBar(isSmartphonePortrait: !isTablet && isPortrait)
+
+                Divider().background(FairQTheme.borderWarm)
+
+                // Core Responsive Workspace
+                if isTablet {
+                    tabletWorkspace(size: geo.size)
+                } else if isPortrait {
+                    smartphonePortraitWorkspace(availableHeight: max(360, geo.size.height - 170))
+                } else {
+                    smartphoneLandscapeWorkspace(size: geo.size)
+                }
+
+                Divider().background(FairQTheme.borderWarm)
+                bottomTipBar(isTablet: isTablet)
+            }
+            .background(FairQTheme.ivoryBackground.ignoresSafeArea())
+        }
+        .sheet(item: $viewModel.activeModal) { modal in
+            modalContent(for: modal)
+                .environmentObject(localization)
+        }
+        .sheet(item: $viewModel.activeAuthRequest) { req in
+            AdaptiveAuthModalView(
+                request: req,
+                authService: viewModel.authService,
+                onDismiss: { viewModel.activeAuthRequest = nil }
+            )
+            .environmentObject(localization)
+        }
+    }
+
+    // MARK: - Top Quick Control Bar
+
+    private func topQuickControlBar(isTablet: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text("\(viewModel.salonName) | \(localization.string(for: "queue.title"))")
+                .font(.system(size: isTablet ? 18 : 15, weight: .semibold))
+                .foregroundColor(FairQTheme.espresso)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            Spacer()
+
+            // Live / Static toggle
+            HStack(spacing: 2) {
+                pillToggle("Live", isSelected: viewModel.renderMode == .live) {
+                    viewModel.renderMode = .live
+                }
+                pillToggle("Static", isSelected: viewModel.renderMode == .staticMode) {
+                    viewModel.renderMode = .staticMode
+                }
+            }
+            .padding(3)
+            .background(FairQTheme.chromeSurface)
+            .clipShape(Capsule())
+
+            // 3-Way Roster Toggle (Tablet only per Section 5B)
+            if isTablet {
+                HStack(spacing: 2) {
+                    pillToggle("Compact", isSelected: viewModel.rosterDensity == .compact) {
+                        viewModel.rosterDensity = .compact
+                    }
+                    pillToggle("Normal", isSelected: viewModel.rosterDensity == .normal) {
+                        viewModel.rosterDensity = .normal
+                    }
+                    pillToggle("Full", isSelected: viewModel.rosterDensity == .full) {
+                        viewModel.rosterDensity = .full
+                    }
+                }
+                .padding(3)
+                .background(FairQTheme.chromeSurface)
+                .clipShape(Capsule())
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(FairQTheme.cardSurface)
+    }
+
+    private func pillToggle(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(isSelected ? .white : FairQTheme.espresso)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(isSelected ? FairQTheme.sageTeal : Color.clear)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Stats Bar
+
+    private func statsBar(isSmartphonePortrait: Bool) -> some View {
+        let snap = viewModel.rosterSnapshot
+        let lateCount = (snap.idle + snap.busy).filter(\.isLateActive).count
+
+        return Group {
+            if isSmartphonePortrait {
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        statChip("Served: \(snap.totalServedClients)")
+                        statChip("Busy: \(snap.busy.count)")
+                        statChip("Idle: \(snap.idle.count)")
+                        statChip("Late: \(lateCount)")
+                        Spacer()
+                    }
+                    HStack {
+                        upNextPill
+                        Spacer()
+                        bellToggleButton
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    statChip("Served: \(snap.totalServedClients)")
+                    statChip("Busy: \(snap.busy.count)")
+                    statChip("Idle: \(snap.idle.count)")
+                    statChip("Late: \(lateCount)")
+                    upNextPill
+                    Spacer()
+                    bellToggleButton
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(FairQTheme.ivoryBackground)
+    }
+
+    private func statChip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(FairQTheme.espresso)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(FairQTheme.chromeSurface)
+            .clipShape(Capsule())
+    }
+
+    private var upNextPill: some View {
+        Text(viewModel.upNextStatusMessage)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(FairQTheme.upNextCoralText)
+            .lineLimit(1)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 4)
+            .background(FairQTheme.upNextCoralBg)
+            .clipShape(Capsule())
+    }
+
+    private var bellToggleButton: some View {
+        Button {
+            viewModel.bellChimeEnabled.toggle()
+        } label: {
+            Image(systemName: viewModel.bellChimeEnabled ? "bell.fill" : "bell.slash")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(viewModel.bellChimeEnabled ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(FairQTheme.cardSurface)
+                .overlay(Capsule().stroke(FairQTheme.borderWarm, lineWidth: 1))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Bell Chime")
+    }
+
+    // MARK: - Responsive Workspaces
+
+    private func tabletWorkspace(size: CGSize) -> some View {
+        HStack(spacing: 0) {
+            if viewModel.rosterDensity != .full {
+                floorCanvas
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider().background(FairQTheme.borderWarm)
+            }
+            rosterPanel(isCompactAvatar: viewModel.rosterDensity == .compact)
+                .frame(width: viewModel.rosterDensity == .full ? size.width : (viewModel.rosterDensity == .compact ? 270 : 360))
+        }
+    }
+
+    private func smartphonePortraitWorkspace(availableHeight: CGFloat) -> some View {
+        let floorHeight = max(240, availableHeight * 0.56)
+        return VStack(spacing: 0) {
+            rosterPanel(isCompactAvatar: true)
+                .frame(maxHeight: .infinity)
+            Divider().background(FairQTheme.borderWarm)
+            floorCanvas
+                .frame(height: floorHeight)
+        }
+    }
+
+    private func smartphoneLandscapeWorkspace(size: CGSize) -> some View {
+        HStack(spacing: 0) {
+            rosterPanel(isCompactAvatar: true)
+                .frame(width: max(260, size.width * 0.42))
+            Divider().background(FairQTheme.borderWarm)
+            floorCanvas
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var floorCanvas: some View {
+        SalonFloorView(
+            activeTechnicianCount: viewModel.activeTechnicianCount,
+            renderMode: viewModel.renderMode,
+            isObscured: viewModel.isFloorObscured,
+            seasonalTheme: viewModel.seasonalTheme,
+            technicians: viewModel.floorTechRenderStates,
+            waitingClientPresetIds: viewModel.waitingClientPresetIds,
+            furnitureStore: viewModel.furnitureStore,
+            characterCache: viewModel.characterCache,
+            aquarium: viewModel.aquarium
+        )
+    }
+
+    // MARK: - Roster Panel
+
+    private func rosterPanel(isCompactAvatar: Bool) -> some View {
+        let snap = viewModel.rosterSnapshot
+        return VStack(spacing: 0) {
+            // Pinned Top Action Bar: Assign + Clock-In
+            HStack(spacing: 10) {
+                Button {
+                    viewModel.activeModal = .assign
+                } label: {
+                    Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    viewModel.activeModal = .clockIn
+                } label: {
+                    Label(localization.string(for: "queue.action.clock_in"), systemImage: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(FairQTheme.espresso)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(FairQTheme.cardSurface)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(FairQTheme.sageTeal, lineWidth: 1.5))
+                        .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(12)
+            .background(FairQTheme.ivoryBackground)
+
+            // Scrollable Idle / Busy / On Break Sections
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        if !snap.idle.isEmpty {
+                            sectionHeader("Idle")
+                            ForEach(Array(snap.idle.enumerated()), id: \.element.id) { idx, tech in
+                                idleCard(tech: tech, isUpNext: idx == 0, avatarSize: isCompactAvatar ? 36 : 44)
+                                    .id(tech.id)
+                            }
+                        }
+
+                        if !snap.busy.isEmpty {
+                            sectionHeader("Busy")
+                            ForEach(snap.busy, id: \.id) { tech in
+                                busyCard(tech: tech, avatarSize: isCompactAvatar ? 36 : 44)
+                                    .id(tech.id)
+                            }
+                        }
+
+                        if !snap.onBreak.isEmpty {
+                            sectionHeader("On Break")
+                            ForEach(snap.onBreak, id: \.id) { tech in
+                                onBreakCard(tech: tech, avatarSize: isCompactAvatar ? 36 : 44)
+                                    .id(tech.id)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 14)
+                }
+                .onChange(of: viewModel.scrollToTechId) { targetId in
+                    if let targetId {
+                        withAnimation(.easeInOut(duration: 0.35)) {
+                            proxy.scrollTo(targetId, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
+        .background(FairQTheme.ivoryBackground)
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(FairQTheme.espressoSecondary)
+            Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
+        }
+        .padding(.top, 4)
+    }
+
+    private func idleCard(tech: QueuedTechnician, isUpNext: Bool, avatarSize: CGFloat) -> some View {
+        let isHighlighted = viewModel.highlightedTechIds.contains(tech.id)
+        return HStack(spacing: 10) {
+            BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    if isUpNext {
+                        Text("UP NEXT")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(FairQTheme.upNextCoralText)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(FairQTheme.upNextCoralBg)
+                            .clipShape(Capsule())
+                    }
+                    if tech.isLateActive {
+                        Text("Late")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(FairQTheme.lateAmberText)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(FairQTheme.lateAmberBg)
+                            .clipShape(Capsule())
+                    }
+                }
+                Text(tech.displayName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(FairQTheme.espresso)
+                Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) pts")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(FairQTheme.espressoSecondary)
+            }
+
+            Spacer()
+
+            Button(localization.string(for: "queue.action.break")) {
+                viewModel.activeModal = .breakPrompt(techId: tech.id)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(FairQTheme.espresso)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(FairQTheme.cardSurface)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(FairQTheme.cardSurface)
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                    isHighlighted ? FairQTheme.highlightGlow : (isUpNext ? FairQTheme.highlightGlow.opacity(0.8) : FairQTheme.borderWarm),
+                    lineWidth: (isHighlighted || isUpNext) ? 2 : 1
+                )
+        )
+        .shadow(color: isHighlighted ? FairQTheme.highlightGlow.opacity(0.45) : .clear, radius: 6)
+        .animation(.easeOut(duration: 0.4), value: isHighlighted)
+    }
+
+    private func busyCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
+        let isHighlighted = viewModel.highlightedTechIds.contains(tech.id)
+        let activeSvc = viewModel.activeService(for: tech.id)
+        let qCount = viewModel.queuedCount(for: tech.id)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(tech.displayName)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(FairQTheme.espresso)
+                        if tech.isLateActive {
+                            Text("Late")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(FairQTheme.lateAmberText)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(FairQTheme.lateAmberBg)
+                                .clipShape(Capsule())
+                        }
+                        Spacer()
+                        if qCount > 0 {
+                            Text("Queue: \(qCount)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(FairQTheme.lateAmberText)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(FairQTheme.lateAmberBg)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    Text("\(activeSvc?.serviceName ?? "Service") • \(QueueMath.formatTenths(tech.turnPointsTenths)) pts")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .lineLimit(1)
+                }
+            }
+
+            HStack(spacing: 8) {
+                compactActionButton("Finish") { viewModel.activeModal = .finish(techId: tech.id) }
+                compactActionButton("Modify") { viewModel.activeModal = .modify(techId: tech.id) }
+                compactActionButton("Transfer") { viewModel.activeModal = .transfer(techId: tech.id) }
+            }
+        }
+        .padding(10)
+        .background(FairQTheme.busyCardSurface)
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isHighlighted ? FairQTheme.highlightGlow : FairQTheme.borderWarm, lineWidth: isHighlighted ? 2 : 1)
+        )
+        .animation(.easeOut(duration: 0.4), value: isHighlighted)
+    }
+
+    private func onBreakCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
+        HStack(spacing: 10) {
+            BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
+                .opacity(0.65)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tech.displayName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(FairQTheme.espressoSecondary)
+                Text(tech.breakRemark == .doneForTheDay ? "Done for the Day" : "On Break")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(FairQTheme.espressoSecondary)
+            }
+            Spacer()
+            Button("Return") {
+                viewModel.returnFromBreak(techId: tech.id)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(FairQTheme.espresso)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(FairQTheme.cardSurface)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(FairQTheme.onBreakCardSurface)
+        .cornerRadius(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
+    }
+
+    private func compactActionButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(FairQTheme.espresso)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background(FairQTheme.cardSurface)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+            .buttonStyle(.plain)
+    }
+
+    // MARK: - Bottom Tip Bar
+
+    private func bottomTipBar(isTablet: Bool) -> some View {
+        HStack(spacing: 10) {
+            tipBarButton(icon: "building.2", label: "Salon Portal", showLabel: isTablet) {
+                onOpenOwnerHub?()
+            }
+            tipBarButton(icon: "person.crop.circle", label: "Technician Portal", showLabel: isTablet) {
+                onOpenTechPortal?()
+            }
+            tipBarButton(icon: "list.bullet.rectangle", label: "Event Log", showLabel: isTablet) {
+                viewModel.activeModal = .eventLog
+            }
+
+            Spacer()
+
+            if let latest = viewModel.eventLog.first {
+                Button {
+                    viewModel.activeModal = .eventLog
+                } label: {
+                    Text(localization.renderEvent(latest.event))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(FairQTheme.cardSurface)
+    }
+
+    private func tipBarButton(icon: String, label: String, showLabel: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                if showLabel {
+                    Text(label)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .foregroundColor(FairQTheme.espresso)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(FairQTheme.chromeSurface)
+            .cornerRadius(8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: - Modal Routing
+
+    @ViewBuilder
+    private func modalContent(for modal: QueueActiveModal) -> some View {
+        switch modal {
+        case .clockIn:
+            ClockInModalView(viewModel: viewModel)
+        case .assign:
+            AssignServiceModalView(viewModel: viewModel)
+        case .finish(let techId):
+            FinishServiceModalView(viewModel: viewModel, techId: techId)
+        case .modify(let techId):
+            ModifyServiceModalView(viewModel: viewModel, techId: techId)
+        case .transfer(let techId):
+            TransferServiceModalView(viewModel: viewModel, sourceTechId: techId)
+        case .breakPrompt(let techId):
+            BreakPromptModalView(viewModel: viewModel, techId: techId)
+        case .eventLog:
+            EventLogModalView(viewModel: viewModel)
+        }
+    }
+}
