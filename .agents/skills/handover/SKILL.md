@@ -8,7 +8,9 @@ description: Syncs source-of-truth docs if needed and updates .agents/rules/hand
 Follow these steps in order before ending a work session:
 
 ## 1. Inspect Session State
-- Review our current conversation, files created/modified/deleted, and the latest command/validation outputs (e.g., `python build_assets.py --target validate`).
+- Run `git status --short` and `git log -n 5 --oneline` to capture the exact latest pushed commit SHA on `main`, any **uncommitted local edits** pending to batch, and any untracked local QA captures (`IMG_*`).
+- Never auto-commit or auto-push during `/handover` (strictly follow `.agents/rules/git_workflow.md`).
+- If sprites or localization files were touched in this session, confirm `python build_assets.py --target validate` exits `0` and record the verified `en.json` / `vi.json` key parity count.
 - Note any environment checks or changes on the current machine (Work PC vs. Home PC).
 
 ## 2. Update Source-of-Truth Docs (`fairq_app.md` & `shared/nail_salon_fairq_spec.txt`) as Needed
@@ -22,22 +24,23 @@ Check whether anything completed or discovered in this session makes `fairq_app.
 - If nothing spec-relevant changed during this session, leave both files untouched.
 
 ## 3. Update `.agents/rules/handover.md`
-Keep the YAML frontmatter (`trigger: always_on`) intact at the very top and preserve the **Sections 0–5** structure. Update each section as follows:
+Keep the YAML frontmatter (`trigger: always_on`) intact at the very top, preserve the **Sections 0–5** structure, and keep the file compact (**≤ 14 KB / ~120 lines**, well under the 24 KB rule truncation cap) by condensing older completed QA passes into concise one-line summaries. Update each section as follows:
 
 - **Header Metadata:**
   - Update `Last Updated` to today's date/time.
-  - Ensure `Sync Method` (`Google Drive for Desktop (Mirror files mode; no GitHub repo yet)`), `Project Root` (relative/mirrored `fairq_dev` path), and `Source-of-Truth Docs (Synced)` reflect the current state.
+  - Ensure `Sync Method` reflects **Google Drive for Desktop (Mirror files mode) + GitHub (`main` branch)** with the latest pushed commit SHA and CI status (verified green vs. pending), and list active workspace rules (e.g., `.agents/rules/git_workflow.md`).
 - **Section 0 — Cross-PC Workflow & Sync Rules:**
   - Keep the Google Drive Mirror Mode rules intact; update only if sync tooling or rules change.
 - **Section 1 — Environment & Stack:**
   - Preserve Work PC / Home PC verification notes. Update only if new tools/packages were installed, versions changed, or Home PC setup was verified.
 - **Section 2 — Current Progress Snapshot:**
-  - Move newly finished items into `Completed & Validated` (update counts such as `X/12` technicians, sprite sheet totals, and latest validation exit status).
+  - Move newly finished items into `Completed & Validated` (update counts such as furniture/tech totals, sprite sheet totals, localization key parity, and latest validation exit status).
+  - Record deliberate **user UX/visual decisions & fixed regressions** ("do not undo" choices such as layout placements, animation/freeze fixes, or default options) so the next agent preserves them.
   - Update `Remaining` with any open bugs, failed checks, or pending items before the active milestone.
 - **Section 3 — Summary of Key Fixes & Locked Specs (Preserve + Append/Refine):**
-  - **Do NOT wipe out existing locked specs** (such as calibrated `z_target`, occlusion overlays, and the locked 7-layer station draw orders/offsets) unless they were explicitly superseded.
+  - **Do NOT wipe out existing locked specs** (such as calibrated `z_target`, occlusion overlays, and the locked station draw orders/offsets) unless they were explicitly superseded.
   - Add or update any *new* verified fixes or calibrations from this session.
-  - Keep descriptions concise to stay well within Antigravity's rule token budget. Once older fixes are fully baked into code/assets and permanently documented in `fairq_app.md` and `shared/nail_salon_fairq_spec.txt`, condense them rather than repeating verbose history.
+  - Condense older fixes once they are permanently baked into code/assets and documented in `fairq_app.md` / `shared/nail_salon_fairq_spec.txt`.
 - **Section 4 — Python Script & Helper File Inventory (Preserve + Reconcile):**
   - **Do NOT wipe out existing inventory entries.** Reconcile Section 4 against actual files in the project folder:
     - Keep unchanged active/QA scripts intact.
@@ -45,7 +48,7 @@ Keep the YAML frontmatter (`trigger: always_on`) intact at the very top and pres
     - Update descriptions/statuses if a script's behavior changed or became superseded/unused.
     - **Remove** entries for files that were deleted during this session (e.g., if legacy scripts were cleaned up).
 - **Section 5 — Exact Next Steps to Resume in a New Chat:**
-  - Rewrite with the exact, ordered next 1–5 steps and copy-pasteable PowerShell commands needed to resume seamlessly on the other PC.
+  - Rewrite with the exact, ordered next 1–5 steps needed to resume seamlessly on either PC, including CI / Sideloadly `.ipa` verification and any **uncommitted local files** waiting to be batch-committed upon user confirmation.
   - Always use relative paths or `<path-to-google-drive-mirror>\fairq_dev`—never hardcode a single PC's user directory.
 
 ## 4. Final Confirmation & Sync Reminder

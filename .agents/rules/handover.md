@@ -3,10 +3,11 @@ trigger: always_on
 ---
 # Nail Salon FairQ — Asset Pipeline & iOS Implementation Handoff Note
 
-> **Last Updated:** 2026-12-17 14:15 EST
-> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch; Milestones T0–T10 CI green, latest floor/UI polish pushed at `801354b`)
+> **Last Updated:** 2026-12-17 17:28 EST
+> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch; Milestones T0–T10 CI green, latest floor/UI/icon/altar polish pushed at `d9874ba`)
 > **Project Root:** Mirrored `fairq_dev` folder inside Google Drive (local OS path varies between Work PC and Home PC — always run commands from the `fairq_dev` root)
 > **Source-of-Truth Docs (Synced):** `fairq_app.md`, `shared/nail_salon_fairq_spec.txt`, `shared/concept_salon.png`, `DESIGN.md`
+> **Workspace Rules:** `.agents/rules/handover.md`, `.agents/rules/git_workflow.md` (always confirm before `git commit` / `git push`)
 
 ---
 
@@ -37,8 +38,8 @@ trigger: always_on
 ## 2. Current Progress Snapshot
 
 ### Completed & Validated Assets (`python build_assets.py --target validate` exits `0`)
-- **[DONE] Concept Art (`raw_concepts/`), Furniture (`35/35`), Koi (`3/3`), Neutral Clients (`4/4`), Technicians (`12/12`, 262 sprite sheets + 2D busts), Localization (`en.json`/`vi.json` 104/104 keys matched), & Bundled Font (`shared/Fonts/NotoSans-Regular.ttf`):**
-  - All 6 interlocking seating items rendered via Blender 3D `ShaderNodeHoldout` (`source_3d: true`); `pedicure_chair_basin` includes 3D cel-shaded turquoise spa water at `z = 0.340m`.
+- **[DONE] Concept Art (`raw_concepts/`), Furniture (`38/35`, including 3 SW Ông Địa altars), Koi (`3/3`), Neutral Clients (`4/4`), Technicians (`12/12`, 262 sprite sheets + 2D busts), iOS App Icon (`1024×1024` RGB in `ios/FairQApp/Assets.xcassets/AppIcon.appiconset`), Localization (`en.json`/`vi.json` 139/139 keys matched), & Bundled Font (`shared/Fonts/NotoSans-Regular.ttf`):**
+  - All 6 interlocking seating items rendered via Blender 3D `ShaderNodeHoldout` (`source_3d: true`); `pedicure_chair_basin` & `waiting_massage_chair` `#4A3528` outer/crease outlines crisped across `@1x/@2x/@3x`; `pedicure_chair_basin` includes 3D cel-shaded turquoise spa water at `z = 0.340m`.
   - Bundled OFL `shared/Fonts/NotoSans-Regular.ttf` verified for Vietnamese diacritics and bundled into `FairQApp` & `FairQTests`.
 
 ### iOS Implementation Milestones (CI Verified on `macos-15-intel` GitHub Actions)
@@ -46,9 +47,10 @@ trigger: always_on
 - **[DONE & CI GREEN] Milestone T9 (`764999a`):** `BackupPayloadModels`, `CloudSyncOrchestrator`, `SafeRestoreCoordinator`, `FactoryResetManager`, `Tab6BackupAndResetView`, and `BackupAndResetTests`.
 - **[DONE & CI GREEN] Milestone T10 (`cfcef5d` -> `2ef4432`):** `TechnicianPortalViewModel`, `TechnicianPortalView` (2D Avatar Picker excluding `deleted`, My Profile, 12-preset 2.5D Curated Character Preset Picker with live cache refresh & Uniform Mode notice, My Records 30/60/90 days), `FairQApp` portal routing, and `TechnicianPortalTests`.
 - **[DONE & CI GREEN] iOS HIG Audit & Polish (`61bfff6` -> `de1baa6`):** `DESIGN.md`, 44pt targets on controls, Dynamic Type + `.monospacedDigit()`, Reduce Motion support, `.navigationViewStyle(.stack)` across all iPad sheets, `Form` `.borderless` row buttons, and strict `AdVisibilityPolicy` suppression on Tab 5/6.
-- **[PUSHED `801354b` — READY FOR DEVICE QA] 2.5D Salon Floor, Aquarium & iPhone Portrait QA Pass:**
-  - Rebuilt true 2:1 dimetric room in `SalonFloorView` + `SalonFloorLayout` (`330pt` airy walls, full-span right wood slats, oak plank floor + 3D slab edge, `1.3x` Zen art, `1.2x` polish rack, `1.0x` plants, `1.5x` reception desk + rug shifted east, spacious `2.30`-tile pedicure slabs + roomy aisle + `1.85`-tile massage chairs, Demo lineup `tech_f_03`/`tech_f_04`/`tech_m_01`/`tech_m_06` + `client_f_02`).
-  - Ported `aquarium_preview.html` physics + `Layer 6` bezel clipping (`fish_tank_cabinet_base` bezels redrawn on top so fish & plants stay inside tank), `5.5 fps` / `72 pt/sec` constant-speed isometric-axis technician walking, UIKit finger-anchored pinch-to-zoom (`FloorPinchPanOverlay`), idle tech tap reactions + tank tap-to-feed with toast, `en/vi` modal localization (104 keys), and iPhone Portrait non-sticky header + sticky `Assign/Clock-In` + collapsible `"Salon Floor"`.
+- **[PUSHED `a41be8c` -> `d9874ba` — READY FOR DEVICE QA] Live Queue UX, 2.5D Floor Customization, Lighting, App Icon & Ông Địa Altar Pass:**
+  - **Live Queue & Portrait UX (`a41be8c`, `9159149`):** Elegant serif salon title + vector `DefaultSalonLogoView` medallion (`Lotus Nail & Spa` in Demo); animated sage-teal Demo CTA pill moved into the bottom tip bar (`"Demo Mode. Create your own salon ›"`, no `?`) to eliminate wasted space in portrait & landscape; `Live | Static` moved to a floating bottom-left floor canvas pill (`padding(.bottom, 34)`); sticky portrait stats + action header (`portraitPinnedHeader`); full EN/VI localization (`139/139` keys).
+  - **2.5D Salon Floor, Lighting & Customization (`a41be8c`, `9159149`, `d9874ba`):** Fixed Static mode (`0 fps`) to freeze techs & fish in exact place via `FloorClockBox`; collision-free two-lane evenly-spaced idle roaming + `58pt` personal-space separation; removed raised pedicure platforms; walkable left-wall aisle (`pediStartTx = 3.15`, `deskStartTx = 3.15`), `3.25×3.10` desk spacing, `1.5×` corner plants, reception desk centered on the waiting-chair midline + expanded `1.58×` rug; procedural **Polished Cream Marble** floor tile option (`FloorTileStyle`), tintable **Wall Slats** (`Warm Oak` / `Space Gray` / `Sage Green`, `WallSlatStyle`), **Fall / Halloween / Winter** seasonal themes, 3 SW **bàn thờ Ông Địa** altar options (`Hidden` / `Classic Rosewood` / `Warm Honey Oak` default / `Cream & Walnut`, `OngDiaAltarStyle`) persisted in `UserDefaults`; pronounced golden window sunbeams & nail desk lamp glows (`d9874ba`); Demo roster expanded with `Eric` (`tech_m_02`, unclocked) & `Chloe` (`tech_f_06`, on break).
+  - **iOS App Icon (`562af92`):** Added opaque `1024×1024` RGB mature reception-cheering icon in `ios/FairQApp/Assets.xcassets/AppIcon.appiconset` wired via `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` in `ios/project.yml`.
 - **[BACKBURNER] Phase 2 Android Port:** Deferred for later after iOS device QA.
 
 ---
@@ -86,22 +88,17 @@ trigger: always_on
 - `aquarium_preview.html`: Interactive HTML5 Canvas 6-layer aquarium preview.
 - `salon_stations_animated.gif`: Looping 12 fps animated preview of all 3 stations.
 
-*(Note: local untracked device QA captures `2026_12_17_11_57_53_IMG_8162.JPG`, `IMG_8163.MP4`, `IMG_8164.PNG` may exist in root — keep untracked or delete once QA is done.)*
+*(Note: local untracked device QA capture `IMG_8167.JPG` may exist in root — keep untracked per `.agents/rules/git_workflow.md` or delete once QA is done.)*
 
 ---
 
 ## 5. Exact Next Steps to Resume in a New Chat
 
-1. **Verify `801354b` CI & Build Fresh Sideloadly `.ipa`:**
-   - Confirm **XcodeGen & XCTest** turns green for commit `801354b` on GitHub Actions.
+1. **Verify `d9874ba` CI & Build Fresh Sideloadly `.ipa`:**
+   - Confirm **iOS Build & XCTest** turns green for commit `d9874ba` on GitHub Actions.
    - Open **Actions → iOS Build & XCTest → Run workflow** on `main` with **`build_unsigned_ipa = true`**, download `FairQApp-unsigned.ipa`, and sideload onto iPad/iPhone via Sideloadly.
-2. **On-Device QA of `801354b`:**
-   - Verify Demo floor proportions (full-span wood slats, `1.5x` reception desk centered on rug away from floor edge, `1.0x` aquarium with fish/plants clipped cleanly behind front bezels, `5.5 fps` natural tech walking, idle tech tap reactions, tank tap-to-feed pellets + toast, finger-anchored pinch-to-zoom, Vietnamese modal copy, and iPhone Portrait scroll + collapsible `"Salon Floor"`).
-   - Optionally refine Vietnamese strings in `shared/Localization/vi.json` (`104` keys).
-3. **Commit `handover.md` (if desired) & Clean Up Temp Media:**
-   ```powershell
-   git add .agents/rules/handover.md
-   git commit -m "Update handover note through Milestone T10 and 2.5D floor QA polish"
-   git push origin main
-   ```
+2. **On-Device QA of `d9874ba`:**
+   - Verify the new **FairQ** Home Screen app icon, bottom-bar Demo CTA pill (portrait & landscape, EN & VI), Static mode freeze-in-place + reachable `Live | Static` pill, Cream Marble floor + Space Gray / Sage Green slats, Ông Địa altar styles & `1.58×` rug right of the centered reception desk, walkable left-wall aisle, crisper pedicure/waiting chair outlines, stronger window sunbeams & desk lamp glows, and Fall / Halloween / Winter themes.
+3. **Batch-Commit Local Rules When Ready (Wait for Explicit User Confirmation):**
+   - Local uncommitted files: `.agents/rules/git_workflow.md` and `.agents/rules/handover.md` (stage and commit together with the next code batch after user confirmation).
 4. **Session Close Sync:** Run `/handover`, close Antigravity, and wait until Google Drive Mirror Mode shows **"Everything is up to date"**.
