@@ -357,13 +357,13 @@ public struct SalonFloorView: View {
                 drawCreamMarbleFloorTiles(&floorLayer, layout: layout)
             }
 
-            // Warm sunlit floor patches cast onto the oak planks from the two left-wall windows
-            let warmSun = Color(red: 1.0, green: 0.96, blue: 0.80)
+            // Warm golden sunlit floor patches cast onto the floor from the two left-wall windows
+            let warmSun = Color(red: 1.0, green: 0.92, blue: 0.64)
             for winTy in [h * 0.42, h * 0.14] {
-                let nearNE = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy - 0.46)
-                let nearSW = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy + 0.46)
-                let farSW = SalonFloorLayout.isoToScreen(tx: 3.15, ty: winTy + 0.64)
-                let farNE = SalonFloorLayout.isoToScreen(tx: 3.15, ty: winTy - 0.28)
+                let nearNE = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy - 0.48)
+                let nearSW = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy + 0.48)
+                let farSW = SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy + 0.76)
+                let farNE = SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy - 0.20)
                 var patch = Path()
                 patch.move(to: nearNE)
                 patch.addLine(to: farNE)
@@ -374,12 +374,12 @@ public struct SalonFloorView: View {
                     patch,
                     with: .linearGradient(
                         Gradient(colors: [
-                            warmSun.opacity(0.24),
-                            warmSun.opacity(0.11),
+                            warmSun.opacity(0.42),
+                            warmSun.opacity(0.22),
                             warmSun.opacity(0.0)
                         ]),
                         startPoint: SalonFloorLayout.isoToScreen(tx: 0.05, ty: winTy),
-                        endPoint: SalonFloorLayout.isoToScreen(tx: 3.15, ty: winTy + 0.18)
+                        endPoint: SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy + 0.28)
                     )
                 )
             }
@@ -735,17 +735,17 @@ public struct SalonFloorView: View {
         )
     }
 
-    /// Renders gentle downward-angled volumetric sunbeam shafts streaming from the two left-wall sunlit windows.
+    /// Renders warm downward-angled volumetric sunbeam shafts streaming from the two left-wall sunlit windows.
     private func drawWindowSunlightRays(context: inout GraphicsContext, layout: SalonFloorLayout) {
         let h = CGFloat(layout.roomTilesH)
-        let sunColor = Color(red: 1.0, green: 0.97, blue: 0.84)
+        let sunColor = Color(red: 1.0, green: 0.93, blue: 0.68)
 
         for winTy in [h * 0.42, h * 0.14] {
-            // Main soft volumetric light shaft from the window glass down onto the oak floor
-            let topNE = wallPoint(tx: 0.0, ty: winTy - 0.44, liftY: 250)
-            let bottomSW = wallPoint(tx: 0.0, ty: winTy + 0.44, liftY: 54)
-            let floorSW = SalonFloorLayout.isoToScreen(tx: 3.10, ty: winTy + 0.62)
-            let floorNE = SalonFloorLayout.isoToScreen(tx: 3.10, ty: winTy - 0.26)
+            // Main volumetric light shaft from the window glass down onto the floor
+            let topNE = wallPoint(tx: 0.0, ty: winTy - 0.46, liftY: 252)
+            let bottomSW = wallPoint(tx: 0.0, ty: winTy + 0.46, liftY: 52)
+            let floorSW = SalonFloorLayout.isoToScreen(tx: 4.05, ty: winTy + 0.74)
+            let floorNE = SalonFloorLayout.isoToScreen(tx: 4.05, ty: winTy - 0.18)
 
             var mainBeam = Path()
             mainBeam.move(to: topNE)
@@ -758,25 +758,25 @@ public struct SalonFloorView: View {
                 mainBeam,
                 with: .linearGradient(
                     Gradient(colors: [
-                        sunColor.opacity(0.17),
-                        sunColor.opacity(0.08),
+                        sunColor.opacity(0.34),
+                        sunColor.opacity(0.18),
                         sunColor.opacity(0.0)
                     ]),
-                    startPoint: wallPoint(tx: 0.0, ty: winTy, liftY: 160),
-                    endPoint: SalonFloorLayout.isoToScreen(tx: 3.05, ty: winTy + 0.18)
+                    startPoint: wallPoint(tx: 0.0, ty: winTy, liftY: 165),
+                    endPoint: SalonFloorLayout.isoToScreen(tx: 4.0, ty: winTy + 0.26)
                 )
             )
 
-            // Two delicate inner sunbeam streaks echoing the upper & lower window panes
+            // Two crisp inner sunbeam streaks echoing the upper & lower window panes
             let subStreaks: [(tyA: CGFloat, liftA: CGFloat, tyB: CGFloat, liftB: CGFloat, reachTx: CGFloat)] = [
-                (winTy - 0.36, 236, winTy - 0.06, 152, 2.75),
-                (winTy + 0.06, 174, winTy + 0.36, 72, 2.55)
+                (winTy - 0.36, 238, winTy - 0.06, 152, 3.65),
+                (winTy + 0.06, 174, winTy + 0.36, 70, 3.45)
             ]
             for streak in subStreaks {
                 let p1 = wallPoint(tx: 0.0, ty: streak.tyA, liftY: streak.liftA)
                 let p2 = wallPoint(tx: 0.0, ty: streak.tyB, liftY: streak.liftB)
-                let f2 = SalonFloorLayout.isoToScreen(tx: streak.reachTx, ty: streak.tyB + 0.16)
-                let f1 = SalonFloorLayout.isoToScreen(tx: streak.reachTx, ty: streak.tyA + 0.16)
+                let f2 = SalonFloorLayout.isoToScreen(tx: streak.reachTx, ty: streak.tyB + 0.22)
+                let f1 = SalonFloorLayout.isoToScreen(tx: streak.reachTx, ty: streak.tyA + 0.22)
 
                 var ray = Path()
                 ray.move(to: p1)
@@ -789,8 +789,8 @@ public struct SalonFloorView: View {
                     ray,
                     with: .linearGradient(
                         Gradient(colors: [
+                            sunColor.opacity(0.24),
                             sunColor.opacity(0.11),
-                            sunColor.opacity(0.04),
                             sunColor.opacity(0.0)
                         ]),
                         startPoint: CGPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5),
@@ -955,61 +955,61 @@ public struct SalonFloorView: View {
         }
     }
 
-    /// Renders a soft warm downward LED beam and desktop light pool beneath the arched lamp on `nail_desk_unit` (SW).
+    /// Renders a warm downward LED beam and desktop light pool beneath the arched lamp on `nail_desk_unit` (SW).
     private func drawNailDeskLampGlow(context: inout GraphicsContext, deskPos: CGPoint, isOccupied: Bool) {
-        let intensity: Double = isOccupied ? 1.0 : 0.72
-        let warmLight = Color(red: 1.0, green: 0.96, blue: 0.80)
+        let intensity: Double = isOccupied ? 1.0 : 0.80
+        let warmLight = Color(red: 1.0, green: 0.93, blue: 0.66)
 
-        // 1. Soft isometric light pool on the wooden tabletop around the wrist rest
+        // 1. Warm isometric light pool on the wooden tabletop around the wrist rest
         let poolCenter = CGPoint(x: deskPos.x + 2, y: deskPos.y - 80)
         context.drawLayer { layer in
             layer.translateBy(x: poolCenter.x, y: poolCenter.y)
             layer.rotate(by: .degrees(26.5))
-            let poolRect = CGRect(x: -40, y: -19, width: 80, height: 38)
+            let poolRect = CGRect(x: -44, y: -21, width: 88, height: 42)
             layer.fill(
                 Path(ellipseIn: poolRect),
                 with: .radialGradient(
                     Gradient(colors: [
-                        warmLight.opacity(0.34 * intensity),
-                        warmLight.opacity(0.14 * intensity),
+                        warmLight.opacity(0.56 * intensity),
+                        warmLight.opacity(0.26 * intensity),
                         warmLight.opacity(0.0)
                     ]),
                     center: .zero,
                     startRadius: 2,
-                    endRadius: 38
+                    endRadius: 42
                 )
             )
         }
 
-        // 2. Subtle downward volumetric light cone from the arched LED bar to the desktop
+        // 2. Pronounced downward volumetric light cone from the arched LED bar to the desktop
         var beam = Path()
         beam.move(to: CGPoint(x: deskPos.x - 11, y: deskPos.y - 135))   // Lamp head left underside
         beam.addLine(to: CGPoint(x: deskPos.x + 20, y: deskPos.y - 120)) // Lamp head right underside
-        beam.addLine(to: CGPoint(x: deskPos.x + 42, y: deskPos.y - 68))  // Desktop right spread
-        beam.addLine(to: CGPoint(x: deskPos.x - 34, y: deskPos.y - 84))  // Desktop left spread
+        beam.addLine(to: CGPoint(x: deskPos.x + 44, y: deskPos.y - 66))  // Desktop right spread
+        beam.addLine(to: CGPoint(x: deskPos.x - 36, y: deskPos.y - 84))  // Desktop left spread
         beam.closeSubpath()
 
         context.fill(
             beam,
             with: .linearGradient(
                 Gradient(colors: [
-                    warmLight.opacity(0.28 * intensity),
-                    warmLight.opacity(0.10 * intensity),
+                    warmLight.opacity(0.50 * intensity),
+                    warmLight.opacity(0.22 * intensity),
                     warmLight.opacity(0.0)
                 ]),
                 startPoint: CGPoint(x: deskPos.x + 4, y: deskPos.y - 128),
-                endPoint: CGPoint(x: deskPos.x + 4, y: deskPos.y - 74)
+                endPoint: CGPoint(x: deskPos.x + 4, y: deskPos.y - 72)
             )
         )
 
-        // 3. Delicate warm LED filament highlight along the underside of the lamp bar
+        // 3. Bright warm LED filament highlight along the underside of the lamp bar
         var ledStrip = Path()
         ledStrip.move(to: CGPoint(x: deskPos.x - 10, y: deskPos.y - 135))
         ledStrip.addLine(to: CGPoint(x: deskPos.x + 19, y: deskPos.y - 121))
         context.stroke(
             ledStrip,
-            with: .color(Color(red: 1.0, green: 0.99, blue: 0.90).opacity(0.85 * intensity)),
-            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+            with: .color(Color(red: 1.0, green: 0.99, blue: 0.88).opacity(0.95 * intensity)),
+            style: StrokeStyle(lineWidth: 2.8, lineCap: .round)
         )
     }
 
