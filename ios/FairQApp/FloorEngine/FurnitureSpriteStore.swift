@@ -17,6 +17,16 @@ public enum IsometricAngle: String, Codable, CaseIterable, Sendable {
         case .ne: return (.nw, true)
         }
     }
+
+    /// Horizontal mirror opposite (`SE <-> SW`, `NE <-> NW`).
+    public var horizontalMirror: IsometricAngle {
+        switch self {
+        case .se: return .sw
+        case .sw: return .se
+        case .nw: return .ne
+        case .ne: return .nw
+        }
+    }
 }
 
 public struct ManifestPoint: Codable, Equatable, Sendable {
@@ -124,6 +134,9 @@ public final class FurnitureSpriteStore: @unchecked Sendable {
         if let direct = asset.angles[angle.rawValue] {
             resolvedEntry = direct
             flipX = false
+        } else if let mirrored = asset.angles[angle.horizontalMirror.rawValue] {
+            resolvedEntry = mirrored
+            flipX = true
         } else {
             let mapping = angle.canonicalMirrorMapping
             guard let fallback = asset.angles[mapping.canonical.rawValue] ?? asset.angles.values.first else {

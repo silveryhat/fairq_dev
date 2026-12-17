@@ -204,14 +204,16 @@ public struct SalonFloorLayout: Equatable, Sendable {
 
         let roomTilesW = max(16, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 2.2)))
 
-        // Reception desk (1.5x), Ông Địa floor altar (on the right side of the desk), & expanded circular rug
-        // centered on the midline splitting the 4 waiting chairs and shifted toward the SW front edge
+        // Reception desk (1.5x) & circular rug centered on the midline splitting the 4 waiting chairs,
+        // pulled well inside the SW floor perimeter so the rug never overhangs the slab edge.
         let waitingChairsMidTx = waitingStartTx + 0.85 + 1.5 * waitingChairSpacingTx
         let waitingRugTx = waitingChairsMidTx + 0.15
-        let waitingRugTy = max(6.45, CGFloat(roomTilesH) - 2.45)
+        let waitingRugTy = max(5.65, CGFloat(roomTilesH) - 3.65)
         let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
-        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 12, y: waitingRugAnchor.y + 18)
-        let ongDiaAltarAnchor = CGPoint(x: receptionDeskAnchor.x + 150, y: receptionDeskAnchor.y + 44)
+        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 28, y: waitingRugAnchor.y + 16)
+
+        // Ông Địa floor altar placed beside the SW end of the 1.2x Freshwater Aquarium, facing SE
+        let ongDiaAltarAnchor = isoToScreen(tx: aquariumTx + 0.15, ty: aquariumTy + 1.85)
 
         // 5. Three Corner Potted Plants at 1.5x lush spa scale
         let cornerPlants: [FloorDecorPlacement] = [

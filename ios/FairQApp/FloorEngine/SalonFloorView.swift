@@ -147,8 +147,8 @@ public struct SalonFloorView: View {
                     // 1. Isometric Room Architecture (Floor Tiles, 3D Slab Rim, Back Walls & Wall Fixtures)
                     drawIsometricRoomArchitecture(context: &context, layout: layout)
 
-                    // 2. Floor-level Circular Waiting Rug (expanded to comfortably frame both Reception Desk & Ông Địa Altar)
-                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.58)
+                    // 2. Floor-level Circular Waiting Rug (cleanly framed inside the floor perimeter around the Reception Desk)
+                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.42)
 
                     // 3. Depth-sorted (Painter's Algorithm) Floor Entities
                     drawDepthSortedFloorEntities(context: &context, layout: layout, elapsed: elapsed)
@@ -251,9 +251,9 @@ public struct SalonFloorView: View {
             return
         }
 
-        // 2. Hit-test Freshwater Aquarium (only feed when tapping the tank!)
+        // 2. Hit-test Freshwater Aquarium (1.2x scale — only feed when tapping the tank!)
         let aq = layout.aquariumAnchor
-        let aquariumHitRect = CGRect(x: aq.x - 105, y: aq.y - 255, width: 280, height: 265)
+        let aquariumHitRect = CGRect(x: aq.x - 126, y: aq.y - 306, width: 336, height: 318)
         if aquariumHitRect.contains(worldPt) {
             let now = Date().timeIntervalSince1970
             if aquarium.feed(at: now, pelletCount: 6) {
@@ -488,17 +488,23 @@ public struct SalonFloorView: View {
             wallArtId = "wall_art_zen"
         }
 
-        // Left Back Wall fixtures (tx = 0; sconces mounted high above plants; botanical frame mirrored to .sw flush with left wall)
-        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.80, liftY: 165))
+        // Left Back Wall fixtures (tx = 0; sconces mounted high above plants with gentle downward wall-wash glow)
+        let leftSconce1 = wallPoint(tx: 0, ty: h * 0.80, liftY: 165)
+        drawWallLampGlow(context: &context, at: leftSconce1, angle: .se)
+        drawFurniture(&context, id: sconceId, angle: .se, at: leftSconce1)
         drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 62))
-        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.56, liftY: 165))
+        let leftSconce2 = wallPoint(tx: 0, ty: h * 0.56, liftY: 165)
+        drawWallLampGlow(context: &context, at: leftSconce2, angle: .se)
+        drawFurniture(&context, id: sconceId, angle: .se, at: leftSconce2)
         drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.42, liftY: 32))
         drawFurniture(&context, id: "wall_frame_botanical_small", angle: .sw, at: wallPoint(tx: 0, ty: h * 0.28, liftY: 112))
         drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.14, liftY: 32))
 
         // Right Back Wall — 3 Sconces mounted high above Pedicure chairs on Wood Slats (ty = 0, SW angle)
         for frac in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)] {
-            drawFurniture(&context, id: sconceId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190))
+            let rightSconce = wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190)
+            drawWallLampGlow(context: &context, at: rightSconce, angle: .sw)
+            drawFurniture(&context, id: sconceId, angle: .sw, at: rightSconce)
         }
 
         // Right Back Wall — Zen/Seasonal Art (1.3x) + 20-Color Polish Rack (1.2x)
@@ -510,6 +516,51 @@ public struct SalonFloorView: View {
     private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
         let base = SalonFloorLayout.isoToScreen(tx: tx, ty: ty)
         return CGPoint(x: base.x, y: base.y - liftY)
+    }
+
+    /// Renders a gentle downward warm wall-wash glow beneath each wall sconce lamp.
+    private func drawWallLampGlow(context: inout GraphicsContext, at anchor: CGPoint, angle: IsometricAngle) {
+        let warmGlow = Color(red: 1.0, green: 0.91, blue: 0.64)
+        let shadeX = anchor.x + (angle == .sw ? -4.0 : 4.0)
+        let shadeBottomY = anchor.y - 12.0
+
+        // 1. Soft downward cone washing gently down the wall below the shade
+        var cone = Path()
+        cone.move(to: CGPoint(x: shadeX - 11, y: shadeBottomY))
+        cone.addLine(to: CGPoint(x: shadeX + 11, y: shadeBottomY))
+        cone.addLine(to: CGPoint(x: shadeX + 38, y: shadeBottomY + 86))
+        cone.addLine(to: CGPoint(x: shadeX - 38, y: shadeBottomY + 86))
+        cone.closeSubpath()
+
+        context.fill(
+            cone,
+            with: .linearGradient(
+                Gradient(colors: [
+                    warmGlow.opacity(0.32),
+                    warmGlow.opacity(0.13),
+                    warmGlow.opacity(0.0)
+                ]),
+                startPoint: CGPoint(x: shadeX, y: shadeBottomY),
+                endPoint: CGPoint(x: shadeX, y: shadeBottomY + 86)
+            )
+        )
+
+        // 2. Soft warm halo right beneath the glass shade opening
+        let haloCenter = CGPoint(x: shadeX, y: shadeBottomY + 6)
+        let haloRect = CGRect(x: haloCenter.x - 24, y: haloCenter.y - 16, width: 48, height: 32)
+        context.fill(
+            Path(ellipseIn: haloRect),
+            with: .radialGradient(
+                Gradient(colors: [
+                    warmGlow.opacity(0.30),
+                    warmGlow.opacity(0.10),
+                    warmGlow.opacity(0.0)
+                ]),
+                center: haloCenter,
+                startRadius: 2,
+                endRadius: 24
+            )
+        )
     }
 
     /// Renders cozy procedural seasonal accents for Fall, Halloween, and Winter themes.
@@ -899,7 +950,7 @@ public struct SalonFloorView: View {
                     Path(ellipseIn: shadowRect),
                     with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.12))
                 )
-                drawFurniture(&context, id: altarId, angle: .sw, at: pos)
+                drawFurniture(&context, id: altarId, angle: .se, at: pos)
             case .aquarium(let pos):
                 drawAquariumSingleTank(context: &context, at: pos, elapsed: elapsed)
             case .idleTech(let tech, let pos, let facing, let anim):
@@ -940,8 +991,10 @@ public struct SalonFloorView: View {
         drawFurniture(&context, id: "nail_tech_stool", angle: .sw, at: stoolPos)
         // Layer 2: nail_desk_unit (SW)
         drawFurniture(&context, id: "nail_desk_unit", angle: .sw, at: deskPos)
-        // Layer 2b: Gentle downward warm LED lamp glow onto the wooden desktop
-        drawNailDeskLampGlow(context: &context, deskPos: deskPos, isOccupied: occupant != nil)
+        // Layer 2b: Gentle downward warm LED lamp glow onto the wooden desktop (only when occupied)
+        if occupant != nil {
+            drawNailDeskLampGlow(context: &context, deskPos: deskPos)
+        }
         // Layer 3: tech (SW, Holdout-cut)
         if let tech = occupant {
             let anim = tech.isHappyMoment ? "seated_happy" : "seated_work"
@@ -955,9 +1008,9 @@ public struct SalonFloorView: View {
         }
     }
 
-    /// Renders a warm downward LED beam and desktop light pool beneath the arched lamp on `nail_desk_unit` (SW).
-    private func drawNailDeskLampGlow(context: inout GraphicsContext, deskPos: CGPoint, isOccupied: Bool) {
-        let intensity: Double = isOccupied ? 1.0 : 0.80
+    /// Renders a warm downward LED beam and desktop light pool beneath the arched lamp on `nail_desk_unit` (SW) when occupied.
+    private func drawNailDeskLampGlow(context: inout GraphicsContext, deskPos: CGPoint) {
+        let intensity: Double = 1.0
         let warmLight = Color(red: 1.0, green: 0.93, blue: 0.66)
 
         // 1. Warm isometric light pool on the wooden tabletop around the wrist rest
@@ -1056,9 +1109,9 @@ public struct SalonFloorView: View {
     // MARK: - Single-Tank Isometric Aquarium Interleave (Matched to aquarium_preview.html)
 
     private func drawAquariumSingleTank(context: inout GraphicsContext, at anchor: CGPoint, elapsed: Double) {
-        // Layer 1: fish_tank_cabinet_base (SE) at 1.0x — drawn ONCE
+        // Layer 1: fish_tank_cabinet_base (SE) at 1.2x — drawn ONCE
         guard let baseSprite = furnitureStore?.sprite(id: "fish_tank_cabinet_base", angle: .se) else { return }
-        let tankScale: CGFloat = 1.0
+        let tankScale: CGFloat = 1.2
         let scaledSize = CGSize(width: baseSprite.sizePt.width * tankScale, height: baseSprite.sizePt.height * tankScale)
         let scaledPivot = CGPoint(x: baseSprite.pivotPt.x * tankScale, y: baseSprite.pivotPt.y * tankScale)
         let tankOrigin = CGPoint(x: anchor.x - scaledPivot.x, y: anchor.y - scaledPivot.y)
