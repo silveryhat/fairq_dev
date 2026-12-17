@@ -32,7 +32,7 @@ public final class OwnerHubViewModel: ObservableObject {
     @Published public var lastErrorMessage: String?
     @Published public var nextTechCreationSeq: Int = 0
 
-    public let liveQueue: LiveQueueViewModel
+    public var liveQueue: LiveQueueViewModel
     public let storeAdapter: StoreAdapter
     public let adProvider: any BannerAdProvider
     public let clock: ClockProviding
