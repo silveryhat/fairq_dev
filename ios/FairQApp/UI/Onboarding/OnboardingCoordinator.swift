@@ -159,7 +159,6 @@ public final class OnboardingCoordinator: ObservableObject {
 
         shift.services[nailSvc.id] = nailSvc
         shift.services[pediSvc.id] = pediSvc
-        shift.nextServiceSeq = 3
 
         let stationMap = StationAssignmentMap(seatsByTechId: [
             "demo-2": .nailDesk(index: 0),
