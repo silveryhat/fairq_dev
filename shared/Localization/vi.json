@@ -103,7 +103,7 @@
   "queue.modal.assign.custom_service": "Dịch vụ tùy chỉnh",
   "queue.modal.assign.same_client": "Cùng một khách",
   "queue.modal.assign.no_clocked_in": "Chưa có thợ nào vào ca. Hãy vào ca hoặc quay lại từ giờ nghỉ trước.",
-  "demo.banner.cta": "Chế độ Demo. Tạo tiệm của riêng bạn?",
+  "demo.banner.cta": "Chế độ Demo. Tạo tiệm của riêng bạn",
   "demo.alert.title": "Tạo tiệm của bạn ngay",
   "demo.alert.cta": "Bắt đầu",
   "demo.alert.message": "Quản lý tiệm và Cổng thợ yêu cầu tiệm đã được lưu. Dữ liệu Demo không được lưu lại.",
@@ -132,5 +132,10 @@
   "wall.slats.section": "Nan gỗ tường",
   "wall.slats.warm_oak": "Gỗ sồi ấm",
   "wall.slats.space_gray": "Xám khói",
-  "wall.slats.sage_green": "Xanh rêu"
+  "wall.slats.sage_green": "Xanh rêu",
+  "floor.altar.label": "Bàn thờ Ông Địa",
+  "floor.altar.none": "Ẩn",
+  "floor.altar.rosewood": "Gỗ hương cổ điển",
+  "floor.altar.honey_oak": "Gỗ sồi mật ong",
+  "floor.altar.cream_walnut": "Kem & Óc chó"
 }

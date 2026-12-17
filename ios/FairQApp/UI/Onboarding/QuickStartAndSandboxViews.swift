@@ -136,90 +136,20 @@ public struct QuickStartOverlayContainer: View {
 public struct InteractiveSandboxView: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
     @EnvironmentObject private var localization: LocalizationManager
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shimmerPhase: CGFloat = -1.2
-    @State private var sparklePulse: Bool = false
 
     public init(coordinator: OnboardingCoordinator) {
         self.coordinator = coordinator
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            // Top Demo CTA Banner — centered single-line CTA with gentle sheen & sparkle pulse
-            Button {
-                coordinator.route = .quickStartOverSandbox
-            } label: {
-                ZStack {
-                    LinearGradient(
-                        colors: [
-                            FairQTheme.sageTeal,
-                            Color(red: 92 / 255, green: 134 / 255, blue: 123 / 255)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-
-                    if !reduceMotion {
-                        GeometryReader { geo in
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.0),
-                                    Color.white.opacity(0.22),
-                                    Color.white.opacity(0.0)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            .frame(width: max(90, geo.size.width * 0.35))
-                            .offset(x: shimmerPhase * geo.size.width)
-                        }
-                        .clipped()
-                        .allowsHitTesting(false)
-                    }
-
-                    HStack(spacing: 7) {
-                        Image(systemName: "sparkles")
-                            .font(.caption.weight(.bold))
-                            .foregroundColor(FairQTheme.highlightGlow)
-                            .scaleEffect(reduceMotion ? 1.0 : (sparklePulse ? 1.14 : 0.94))
-
-                        Text(localization.string(for: "demo.banner.cta"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.bold))
-                            .foregroundColor(Color.white.opacity(0.85))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                }
-                .frame(maxWidth: .infinity, minHeight: 38)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                    sparklePulse = true
-                }
-                withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) {
-                    shimmerPhase = 1.6
-                }
-            }
-
-            LiveQueueScreen(
-                viewModel: coordinator.sandboxViewModel,
-                customHeaderTitle: "Lotus Nail & Spa",
-                onOpenOwnerHub: { coordinator.showCreateSalonGateAlert = true },
-                onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true },
-                onOpenDemoSettings: { coordinator.showDemoSettingsSheet = true }
-            )
-        }
+        LiveQueueScreen(
+            viewModel: coordinator.sandboxViewModel,
+            customHeaderTitle: "Lotus Nail & Spa",
+            onOpenOwnerHub: { coordinator.showCreateSalonGateAlert = true },
+            onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true },
+            onOpenDemoSettings: { coordinator.showDemoSettingsSheet = true },
+            onDemoCTA: { coordinator.route = .quickStartOverSandbox }
+        )
         .alert(localization.string(for: "demo.alert.title"), isPresented: $coordinator.showCreateSalonGateAlert) {
             Button(localization.string(for: "demo.alert.cta")) {
                 coordinator.route = .quickSetupWizard
@@ -270,6 +200,13 @@ public struct DemoSettingsModalView: View {
                         Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
                     }
                     .pickerStyle(.segmented)
+
+                    Picker(localization.string(for: "floor.altar.label"), selection: $coordinator.sandboxViewModel.ongDiaAltarStyle) {
+                        Text(localization.string(for: "floor.altar.none")).tag(OngDiaAltarStyle.none)
+                        Text(localization.string(for: "floor.altar.rosewood")).tag(OngDiaAltarStyle.rosewood)
+                        Text(localization.string(for: "floor.altar.honey_oak")).tag(OngDiaAltarStyle.honeyOak)
+                        Text(localization.string(for: "floor.altar.cream_walnut")).tag(OngDiaAltarStyle.creamWalnut)
+                    }
                 }
 
                 Section(header: Text("Seasonal Floor Theme")) {
@@ -278,6 +215,9 @@ public struct DemoSettingsModalView: View {
                         Text("New Year").tag(SeasonalFloorTheme.newYear)
                         Text("Lunar New Year").tag(SeasonalFloorTheme.lunarNewYear)
                         Text("Summer").tag(SeasonalFloorTheme.summer)
+                        Text("Fall").tag(SeasonalFloorTheme.fall)
+                        Text("Halloween").tag(SeasonalFloorTheme.halloween)
+                        Text("Winter").tag(SeasonalFloorTheme.winter)
                     }
                 }
 

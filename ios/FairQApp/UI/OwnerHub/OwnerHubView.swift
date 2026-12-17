@@ -162,6 +162,7 @@ public struct OwnerHubView: View {
                     seasonalTheme: viewModel.liveQueue.seasonalTheme,
                     floorTileStyle: viewModel.liveQueue.floorTileStyle,
                     wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
+                    ongDiaAltarStyle: viewModel.liveQueue.ongDiaAltarStyle,
                     technicians: viewModel.liveQueue.floorTechRenderStates,
                     waitingClientPresetIds: viewModel.liveQueue.waitingClientPresetIds,
                     furnitureStore: viewModel.liveQueue.furnitureStore,
@@ -205,11 +206,21 @@ public struct OwnerHubView: View {
                 }
                 .pickerStyle(.segmented)
 
+                Picker(localization.string(for: "floor.altar.label"), selection: $viewModel.liveQueue.ongDiaAltarStyle) {
+                    Text(localization.string(for: "floor.altar.none")).tag(OngDiaAltarStyle.none)
+                    Text(localization.string(for: "floor.altar.rosewood")).tag(OngDiaAltarStyle.rosewood)
+                    Text(localization.string(for: "floor.altar.honey_oak")).tag(OngDiaAltarStyle.honeyOak)
+                    Text(localization.string(for: "floor.altar.cream_walnut")).tag(OngDiaAltarStyle.creamWalnut)
+                }
+
                 Picker("Seasonal Theme", selection: $viewModel.liveQueue.seasonalTheme) {
                     Text("None").tag(SeasonalFloorTheme.none)
                     Text("New Year").tag(SeasonalFloorTheme.newYear)
                     Text("Lunar New Year").tag(SeasonalFloorTheme.lunarNewYear)
                     Text("Summer").tag(SeasonalFloorTheme.summer)
+                    Text("Fall").tag(SeasonalFloorTheme.fall)
+                    Text("Halloween").tag(SeasonalFloorTheme.halloween)
+                    Text("Winter").tag(SeasonalFloorTheme.winter)
                 }
 
                 Picker("Uniform Mode", selection: $viewModel.uniformMode) {

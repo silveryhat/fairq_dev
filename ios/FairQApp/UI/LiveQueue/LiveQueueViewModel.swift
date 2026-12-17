@@ -92,6 +92,17 @@ public final class LiveQueueViewModel: ObservableObject {
             UserDefaults.standard.set(wallSlatStyle.rawValue, forKey: "fairq.wall_slat_style")
         }
     }
+    @Published public var ongDiaAltarStyle: OngDiaAltarStyle = {
+        if let raw = UserDefaults.standard.string(forKey: "fairq.ong_dia_altar_style"),
+           let saved = OngDiaAltarStyle(rawValue: raw) {
+            return saved
+        }
+        return .honeyOak
+    }() {
+        didSet {
+            UserDefaults.standard.set(ongDiaAltarStyle.rawValue, forKey: "fairq.ong_dia_altar_style")
+        }
+    }
     @Published public var bellChimeEnabled: Bool = true
     @Published public var appointmentReductionPct: Int = 0
     @Published public var eventLog: [LiveQueueEventEntry] = []

@@ -103,7 +103,7 @@
   "queue.modal.assign.custom_service": "Custom / Unlisted Service",
   "queue.modal.assign.same_client": "Same Client",
   "queue.modal.assign.no_clocked_in": "No technicians are clocked in. Clock in or return a technician from break first.",
-  "demo.banner.cta": "Demo Mode. Create your own salon?",
+  "demo.banner.cta": "Demo Mode. Create your own salon",
   "demo.alert.title": "Create Your Salon Now",
   "demo.alert.cta": "Get Started",
   "demo.alert.message": "Salon Portal and Technician Portal require a saved salon. Demo state is not saved.",
@@ -132,5 +132,10 @@
   "wall.slats.section": "Wall Slats",
   "wall.slats.warm_oak": "Warm Oak",
   "wall.slats.space_gray": "Space Gray",
-  "wall.slats.sage_green": "Sage Green"
+  "wall.slats.sage_green": "Sage Green",
+  "floor.altar.label": "Ông Địa Altar",
+  "floor.altar.none": "Hidden",
+  "floor.altar.rosewood": "Classic Rosewood",
+  "floor.altar.honey_oak": "Warm Honey Oak",
+  "floor.altar.cream_walnut": "Cream & Walnut"
 }

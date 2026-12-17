@@ -6,6 +6,9 @@ public enum SeasonalFloorTheme: String, Codable, CaseIterable, Sendable {
     case newYear = "new_year"
     case lunarNewYear = "lunar_new_year"
     case summer
+    case fall
+    case halloween
+    case winter
 }
 
 public enum FloorTileStyle: String, Codable, CaseIterable, Sendable {
@@ -17,6 +20,22 @@ public enum WallSlatStyle: String, Codable, CaseIterable, Sendable {
     case warmOak = "warm_oak"
     case spaceGray = "space_gray"
     case sageGreen = "sage_green"
+}
+
+public enum OngDiaAltarStyle: String, Codable, CaseIterable, Sendable {
+    case none
+    case rosewood
+    case honeyOak = "honey_oak"
+    case creamWalnut = "cream_walnut"
+
+    public var spriteId: String? {
+        switch self {
+        case .none: return nil
+        case .rosewood: return "altar_ong_dia_rosewood"
+        case .honeyOak: return "altar_ong_dia_honey_oak"
+        case .creamWalnut: return "altar_ong_dia_cream_walnut"
+        }
+    }
 }
 
 /// Exact locked `@1x` logical point offsets (half of verified `@2x` Blender 3D Holdout offsets).
@@ -82,6 +101,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
     public let waitingChairs: [FloorStationSlot]
     public let aquariumAnchor: CGPoint
     public let receptionDeskAnchor: CGPoint
+    public let ongDiaAltarAnchor: CGPoint
     public let waitingRugAnchor: CGPoint
     public let cornerPlants: [FloorDecorPlacement]
     public let walkwayWaypoints: [CGPoint]
@@ -111,10 +131,10 @@ public struct SalonFloorLayout: Equatable, Sendable {
         let pediCount = pedicureChairCount(for: nailCount)
 
         // 1. Pedicure Chairs along Right Back Wall wood-slat section
-        // Spaced 2.30 tiles (~294pt > 256pt platform width) so wooden riser slabs never overlap
+        // Offset 3.15 tiles from left back wall (tx = 0) so the first chair & corner plant have comfortable clearance
         let pediPerRow = min(5, pediCount)
         let pediRows = Int(ceil(Double(pediCount) / Double(max(1, pediPerRow))))
-        let pediStartTx: CGFloat = 1.95
+        let pediStartTx: CGFloat = 3.15
         let pediSpacingTx: CGFloat = 2.30
         let pediStartTy: CGFloat = 1.35
         let pediSpacingTy: CGFloat = 2.35
@@ -135,10 +155,10 @@ public struct SalonFloorLayout: Equatable, Sendable {
             }
         }
 
-        // 2. Nail Desks in Left Work Area with generous spacing across columns & rows
+        // 2. Nail Desks in Left Work Area with generous spacing & a walkable aisle along the left back wall (tx = 0..2.2)
         let desksPerCol = nailCount <= 4 ? 2 : (nailCount <= 9 ? 3 : (nailCount <= 16 ? 4 : 5))
         let deskCols = Int(ceil(Double(nailCount) / Double(desksPerCol)))
-        let deskStartTx: CGFloat = 2.25
+        let deskStartTx: CGFloat = 3.15
         let deskSpacingTx: CGFloat = 3.25
         let deskStartTy: CGFloat = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 2.05
         let deskSpacingTy: CGFloat = 3.10
@@ -184,12 +204,14 @@ public struct SalonFloorLayout: Equatable, Sendable {
 
         let roomTilesW = max(16, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 2.2)))
 
-        // Reception desk (1.5x) & circular rug positioned SW in the open oak floor area,
-        // giving generous breathing room in front of the 4 waiting massage chairs while staying cleanly inside the floor
-        let waitingRugTx = waitingStartTx + 2.05
-        let waitingRugTy = min(CGFloat(roomTilesH) - 2.25, 7.65)
+        // Reception desk (1.5x), Ông Địa floor altar (on the right side of the desk), & expanded circular rug
+        // centered on the midline splitting the 4 waiting chairs and shifted toward the SW front edge
+        let waitingChairsMidTx = waitingStartTx + 0.85 + 1.5 * waitingChairSpacingTx
+        let waitingRugTx = waitingChairsMidTx + 0.15
+        let waitingRugTy = max(6.45, CGFloat(roomTilesH) - 2.45)
         let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
-        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 42, y: waitingRugAnchor.y + 27)
+        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 12, y: waitingRugAnchor.y + 18)
+        let ongDiaAltarAnchor = CGPoint(x: receptionDeskAnchor.x + 150, y: receptionDeskAnchor.y + 44)
 
         // 5. Three Corner Potted Plants at 1.5x lush spa scale
         let cornerPlants: [FloorDecorPlacement] = [
@@ -218,7 +240,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
         // Outbound and return legs are offset slightly so technicians passing in opposite directions never collide!
         let northAisleTy = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 0.50
         let southAisleTy = CGFloat(roomTilesH) - 0.85
-        let westAisleTx: CGFloat = 1.95
+        let westAisleTx: CGFloat = 1.65
         let centerAisleTx = max(westAisleTx + 2.5, min(workDeskMaxTx + 0.25, aquariumTx - 2.35))
         let laneSep: CGFloat = 0.36
 
@@ -267,6 +289,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
             waitingChairs: waitingSlots,
             aquariumAnchor: aquariumAnchor,
             receptionDeskAnchor: receptionDeskAnchor,
+            ongDiaAltarAnchor: ongDiaAltarAnchor,
             waitingRugAnchor: waitingRugAnchor,
             cornerPlants: cornerPlants,
             walkwayWaypoints: walkwayWaypoints,

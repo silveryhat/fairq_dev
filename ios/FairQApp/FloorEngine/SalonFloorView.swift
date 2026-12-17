@@ -55,6 +55,7 @@ public struct SalonFloorView: View {
     public let seasonalTheme: SeasonalFloorTheme
     public let floorTileStyle: FloorTileStyle
     public let wallSlatStyle: WallSlatStyle
+    public let ongDiaAltarStyle: OngDiaAltarStyle
     public let technicians: [FloorTechRenderState]
     public let waitingClientPresetIds: [String]
     public let furnitureStore: FurnitureSpriteStore?
@@ -63,10 +64,15 @@ public struct SalonFloorView: View {
     public var onTapAquarium: (() -> Void)?
     public var onTapIdleTechnician: ((String) -> Void)?
 
+    private final class FloorClockBox {
+        var lastElapsed: Double = Date().timeIntervalSinceReferenceDate
+    }
+
     @State private var userScale: CGFloat = 1.0
     @State private var userOffset: CGSize = .zero
     @State private var lastInteractionDate: Date = Date()
     @State private var floorToastMessage: String?
+    @State private var clockBox = FloorClockBox()
 
     public init(
         activeTechnicianCount: Int,
@@ -75,6 +81,7 @@ public struct SalonFloorView: View {
         seasonalTheme: SeasonalFloorTheme = .none,
         floorTileStyle: FloorTileStyle = .oakPlank,
         wallSlatStyle: WallSlatStyle = .warmOak,
+        ongDiaAltarStyle: OngDiaAltarStyle = .honeyOak,
         technicians: [FloorTechRenderState] = [],
         waitingClientPresetIds: [String] = [],
         furnitureStore: FurnitureSpriteStore? = nil,
@@ -89,6 +96,7 @@ public struct SalonFloorView: View {
         self.seasonalTheme = seasonalTheme
         self.floorTileStyle = floorTileStyle
         self.wallSlatStyle = wallSlatStyle
+        self.ongDiaAltarStyle = ongDiaAltarStyle
         self.technicians = technicians
         self.waitingClientPresetIds = waitingClientPresetIds
         self.furnitureStore = furnitureStore
@@ -122,9 +130,15 @@ public struct SalonFloorView: View {
                         with: .color(Color(red: 250 / 255, green: 243 / 255, blue: 232 / 255))
                     )
 
-                    let elapsed = isLiveAnimationActive ? timeline.date.timeIntervalSinceReferenceDate : 0
+                    let elapsed: Double
                     if isLiveAnimationActive {
+                        let now = timeline.date.timeIntervalSinceReferenceDate
+                        clockBox.lastElapsed = now
+                        elapsed = now
                         aquarium.step(at: elapsed)
+                    } else {
+                        // Static mode (0 fps): freeze all characters & fish in their exact current positions
+                        elapsed = clockBox.lastElapsed
                     }
 
                     context.translateBy(x: effectiveOffset.x, y: effectiveOffset.y)
@@ -133,14 +147,17 @@ public struct SalonFloorView: View {
                     // 1. Isometric Room Architecture (Floor Tiles, 3D Slab Rim, Back Walls & Wall Fixtures)
                     drawIsometricRoomArchitecture(context: &context, layout: layout)
 
-                    // 2. Floor-level Circular Waiting Rug (always beneath Reception Desk & feet)
-                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.28)
+                    // 2. Floor-level Circular Waiting Rug (expanded to comfortably frame both Reception Desk & Ông Địa Altar)
+                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.58)
 
                     // 3. Depth-sorted (Painter's Algorithm) Floor Entities
                     drawDepthSortedFloorEntities(context: &context, layout: layout, elapsed: elapsed)
 
                     // 4. Gentle downward-angled sunlight rays streaming from the left-wall sunlit windows
                     drawWindowSunlightRays(context: &context, layout: layout)
+
+                    // 5. Seasonal floor & window accents for Fall, Halloween & Winter
+                    drawSeasonalThemeAccents(context: &context, layout: layout)
                 }
             }
             .overlay(
@@ -210,7 +227,7 @@ public struct SalonFloorView: View {
             x: (screenPoint.x - effectiveOffset.x) / effectiveScale,
             y: (screenPoint.y - effectiveOffset.y) / effectiveScale
         )
-        let elapsed = isLiveAnimationActive ? Date().timeIntervalSinceReferenceDate : 0
+        let elapsed = isLiveAnimationActive ? Date().timeIntervalSinceReferenceDate : clockBox.lastElapsed
 
         // 1. Hit-test Idle Technicians first (front-most depth priority)
         let idleTechs = technicians.filter { $0.queueState == .idle }
@@ -460,6 +477,12 @@ public struct SalonFloorView: View {
         case .summer:
             sconceId = "wall_sconce_classic"
             wallArtId = "wall_art_seasonal_summer"
+        case .fall, .halloween:
+            sconceId = "wall_sconce_classic"
+            wallArtId = "wall_art_seasonal_autumn"
+        case .winter:
+            sconceId = "wall_sconce_classic"
+            wallArtId = "wall_art_seasonal_winter"
         case .none:
             sconceId = "wall_sconce_classic"
             wallArtId = "wall_art_zen"
@@ -487,6 +510,75 @@ public struct SalonFloorView: View {
     private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
         let base = SalonFloorLayout.isoToScreen(tx: tx, ty: ty)
         return CGPoint(x: base.x, y: base.y - liftY)
+    }
+
+    /// Renders cozy procedural seasonal accents for Fall, Halloween, and Winter themes.
+    private func drawSeasonalThemeAccents(context: inout GraphicsContext, layout: SalonFloorLayout) {
+        let h = CGFloat(layout.roomTilesH)
+        let w = CGFloat(layout.roomTilesW)
+        let outline = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255)
+
+        switch seasonalTheme {
+        case .fall:
+            // Scattered warm autumn maple leaves near entrances and plants
+            let leafCoords: [(CGFloat, CGFloat, Color, Double)] = [
+                (1.2, h - 1.5, Color(red: 214 / 255, green: 112 / 255, blue: 52 / 255), 0.3),
+                (2.1, h - 0.9, Color(red: 224 / 255, green: 158 / 255, blue: 56 / 255), -0.4),
+                (w - 2.6, h - 1.2, Color(red: 196 / 255, green: 84 / 255, blue: 48 / 255), 0.6),
+                (w - 1.5, h - 2.1, Color(red: 224 / 255, green: 158 / 255, blue: 56 / 255), -0.2),
+                (layout.woodSlatEndTx + 0.9, 1.4, Color(red: 214 / 255, green: 112 / 255, blue: 52 / 255), 0.8)
+            ]
+            for (tx, ty, color, rot) in leafCoords {
+                let pt = SalonFloorLayout.isoToScreen(tx: tx, ty: ty)
+                context.drawLayer { layer in
+                    layer.translateBy(x: pt.x, y: pt.y)
+                    layer.rotate(by: .radians(rot))
+                    let leaf = Path(ellipseIn: CGRect(x: -9, y: -5, width: 18, height: 10))
+                    layer.fill(leaf, with: .color(color.opacity(0.88)))
+                    layer.stroke(leaf, with: .color(outline.opacity(0.65)), lineWidth: 1)
+                }
+            }
+
+        case .halloween:
+            // Cozy miniature jack-o'-lantern pumpkins by the aquarium & reception entrance
+            let pumpkinPositions: [CGPoint] = [
+                CGPoint(x: layout.aquariumAnchor.x - 102, y: layout.aquariumAnchor.y + 14),
+                CGPoint(x: layout.receptionDeskAnchor.x - 148, y: layout.receptionDeskAnchor.y + 38)
+            ]
+            for pt in pumpkinPositions {
+                let shadow = Path(ellipseIn: CGRect(x: pt.x - 20, y: pt.y - 6, width: 40, height: 14))
+                context.fill(shadow, with: .color(outline.opacity(0.16)))
+                let body = Path(ellipseIn: CGRect(x: pt.x - 18, y: pt.y - 26, width: 36, height: 28))
+                context.fill(body, with: .color(Color(red: 232 / 255, green: 126 / 255, blue: 42 / 255)))
+                context.stroke(body, with: .color(outline), lineWidth: 1.5)
+                var stem = Path()
+                stem.move(to: CGPoint(x: pt.x, y: pt.y - 26))
+                stem.addLine(to: CGPoint(x: pt.x + 3, y: pt.y - 34))
+                context.stroke(stem, with: .color(Color(red: 92 / 255, green: 118 / 255, blue: 62 / 255)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+                // Glowing eyes & cheerful smile
+                let eyeL = Path(ellipseIn: CGRect(x: pt.x - 9, y: pt.y - 18, width: 5, height: 5))
+                let eyeR = Path(ellipseIn: CGRect(x: pt.x + 4, y: pt.y - 18, width: 5, height: 5))
+                context.fill(eyeL, with: .color(Color(red: 255 / 255, green: 236 / 255, blue: 140 / 255)))
+                context.fill(eyeR, with: .color(Color(red: 255 / 255, green: 236 / 255, blue: 140 / 255)))
+            }
+
+        case .winter:
+            // Delicate icy frost shimmer & snowflakes visible in both left-wall windows
+            let snowColor = Color.white.opacity(0.85)
+            for winTy in [h * 0.42, h * 0.14] {
+                let flakes: [(CGFloat, CGFloat, CGFloat)] = [
+                    (-0.22, 220, 3.2), (0.15, 195, 2.6), (-0.08, 150, 3.0),
+                    (0.24, 128, 2.4), (-0.28, 98, 2.8), (0.04, 82, 2.5)
+                ]
+                for (dTy, lift, r) in flakes {
+                    let pt = wallPoint(tx: 0, ty: winTy + dTy, liftY: lift)
+                    context.fill(Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)), with: .color(snowColor))
+                }
+            }
+
+        case .none, .newYear, .lunarNewYear, .summer:
+            break
+        }
     }
 
     /// Renders large-format polished cream-beige marble isometric tiles with natural warm taupe-gold veining,
@@ -718,6 +810,7 @@ public struct SalonFloorView: View {
         case nailStation(FloorStationSlot)
         case waitingChair(index: Int, slot: FloorStationSlot)
         case receptionDesk(CGPoint)
+        case ongDiaAltar(id: String, pos: CGPoint)
         case aquarium(CGPoint)
         case idleTech(tech: FloorTechRenderState, pos: CGPoint, facing: IsometricAngle, anim: String)
         case summerFlowerPot(CGPoint)
@@ -730,6 +823,7 @@ public struct SalonFloorView: View {
             case .nailStation(let s): return s.anchorPos.y
             case .waitingChair(_, let s): return s.anchorPos.y
             case .receptionDesk(let p): return p.y
+            case .ongDiaAltar(_, let p): return p.y
             case .aquarium(let p): return p.y
             case .idleTech(_, let pos, _, _): return pos.y
             case .summerFlowerPot(let p): return p.y
@@ -760,6 +854,9 @@ public struct SalonFloorView: View {
             items.append(.waitingChair(index: idx, slot: slot))
         }
         items.append(.receptionDesk(layout.receptionDeskAnchor))
+        if let altarId = ongDiaAltarStyle.spriteId {
+            items.append(.ongDiaAltar(id: altarId, pos: layout.ongDiaAltarAnchor))
+        }
         items.append(.aquarium(layout.aquariumAnchor))
 
         if seasonalTheme == .summer {
@@ -796,6 +893,13 @@ public struct SalonFloorView: View {
                 drawWaitingChair(context: &context, index: idx, slot: slot, elapsed: elapsed)
             case .receptionDesk(let pos):
                 drawReceptionDesk(context: &context, at: pos)
+            case .ongDiaAltar(let altarId, let pos):
+                let shadowRect = CGRect(x: pos.x - 42, y: pos.y - 10, width: 84, height: 28)
+                context.fill(
+                    Path(ellipseIn: shadowRect),
+                    with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.12))
+                )
+                drawFurniture(&context, id: altarId, angle: .sw, at: pos)
             case .aquarium(let pos):
                 drawAquariumSingleTank(context: &context, at: pos, elapsed: elapsed)
             case .idleTech(let tech, let pos, let facing, let anim):

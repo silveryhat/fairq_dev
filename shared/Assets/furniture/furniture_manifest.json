@@ -834,6 +834,72 @@
           }
         }
       }
+    },
+    "altar_ong_dia_rosewood": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.9,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/altar_ong_dia_rosewood/altar_ong_dia_rosewood_ang_090_SW.png",
+          "w": 128,
+          "h": 128,
+          "pivot_px": {
+            "x": 64,
+            "y": 108
+          }
+        }
+      }
+    },
+    "altar_ong_dia_honey_oak": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.9,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/altar_ong_dia_honey_oak/altar_ong_dia_honey_oak_ang_090_SW.png",
+          "w": 128,
+          "h": 128,
+          "pivot_px": {
+            "x": 64,
+            "y": 108
+          }
+        }
+      }
+    },
+    "altar_ong_dia_cream_walnut": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.9,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/altar_ong_dia_cream_walnut/altar_ong_dia_cream_walnut_ang_090_SW.png",
+          "w": 128,
+          "h": 128,
+          "pivot_px": {
+            "x": 64,
+            "y": 108
+          }
+        }
+      }
     }
   }
 }

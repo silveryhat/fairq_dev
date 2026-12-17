@@ -9,23 +9,28 @@ public struct LiveQueueScreen: View {
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isFloorExpandedInPortrait: Bool = true
+    @State private var demoShimmerPhase: CGFloat = -1.2
+    @State private var demoSparklePulse: Bool = false
     public var customHeaderTitle: String?
     public var onOpenOwnerHub: (() -> Void)?
     public var onOpenTechPortal: (() -> Void)?
     public var onOpenDemoSettings: (() -> Void)?
+    public var onDemoCTA: (() -> Void)?
 
     public init(
         viewModel: LiveQueueViewModel,
         customHeaderTitle: String? = nil,
         onOpenOwnerHub: (() -> Void)? = nil,
         onOpenTechPortal: (() -> Void)? = nil,
-        onOpenDemoSettings: (() -> Void)? = nil
+        onOpenDemoSettings: (() -> Void)? = nil,
+        onDemoCTA: (() -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.customHeaderTitle = customHeaderTitle
         self.onOpenOwnerHub = onOpenOwnerHub
         self.onOpenTechPortal = onOpenTechPortal
         self.onOpenDemoSettings = onOpenDemoSettings
+        self.onDemoCTA = onDemoCTA
     }
 
     public var body: some View {
@@ -235,7 +240,7 @@ public struct LiveQueueScreen: View {
     }
 
     private func smartphonePortraitWorkspace(availableHeight: CGFloat) -> some View {
-        let floorHeight = max(320, availableHeight * 0.62)
+        let floorHeight = max(290, availableHeight * 0.54)
         return ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 // Non-sticky Salon Name Header (scrolls naturally out of view)
@@ -343,6 +348,7 @@ public struct LiveQueueScreen: View {
             seasonalTheme: viewModel.seasonalTheme,
             floorTileStyle: viewModel.floorTileStyle,
             wallSlatStyle: viewModel.wallSlatStyle,
+            ongDiaAltarStyle: viewModel.ongDiaAltarStyle,
             technicians: viewModel.floorTechRenderStates,
             waitingClientPresetIds: viewModel.waitingClientPresetIds,
             furnitureStore: viewModel.furnitureStore,
@@ -355,7 +361,7 @@ public struct LiveQueueScreen: View {
         .overlay(alignment: .bottomLeading) {
             floatingRenderModePill
                 .padding(.leading, 12)
-                .padding(.bottom, 12)
+                .padding(.bottom, 34)
         }
     }
 
@@ -640,24 +646,93 @@ public struct LiveQueueScreen: View {
                 }
             }
 
-            Spacer()
+            if let onDemoCTA {
+                demoBottomCTAPill(action: onDemoCTA)
+            } else {
+                Spacer()
 
-            if let latest = viewModel.eventLog.first {
-                Button {
-                    viewModel.activeModal = .eventLog
-                } label: {
-                    Text(localization.renderEvent(latest.event))
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                if let latest = viewModel.eventLog.first {
+                    Button {
+                        viewModel.activeModal = .eventLog
+                    } label: {
+                        Text(localization.renderEvent(latest.event))
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .background(FairQTheme.cardSurface)
+    }
+
+    private func demoBottomCTAPill(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        FairQTheme.sageTeal,
+                        Color(red: 92 / 255, green: 134 / 255, blue: 123 / 255)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+
+                if !reduceMotion {
+                    GeometryReader { geo in
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.0),
+                                Color.white.opacity(0.22),
+                                Color.white.opacity(0.0)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .frame(width: max(60, geo.size.width * 0.35))
+                        .offset(x: demoShimmerPhase * geo.size.width)
+                    }
+                    .clipped()
+                    .allowsHitTesting(false)
+                }
+
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(FairQTheme.highlightGlow)
+                        .scaleEffect(reduceMotion ? 1.0 : (demoSparklePulse ? 1.14 : 0.94))
+
+                    Text(localization.string(for: "demo.banner.cta"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.88))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 36)
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                demoSparklePulse = true
+            }
+            withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) {
+                demoShimmerPhase = 1.6
+            }
+        }
     }
 
     private func tipBarButton(icon: String, label: String, showLabel: Bool, action: @escaping () -> Void) -> some View {
