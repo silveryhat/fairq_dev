@@ -13,23 +13,31 @@ struct FairQApp: App {
         )
     }
 
+    private var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
-                switch onboardingCoordinator.route {
-                case .quickStartOverSandbox:
-                    QuickStartOverlayContainer(coordinator: onboardingCoordinator)
-                case .interactiveSandbox:
-                    InteractiveSandboxView(coordinator: onboardingCoordinator)
-                case .quickSetupWizard:
-                    QuickSetupWizardView(coordinator: onboardingCoordinator) { config in
-                        liveQueueViewModel.salonName = config.salonName
-                        if let lang = AppLanguage(rawValue: config.appLanguage) {
-                            localization.setLanguage(lang)
+                if isRunningUnitTests {
+                    Color.clear
+                } else {
+                    switch onboardingCoordinator.route {
+                    case .quickStartOverSandbox:
+                        QuickStartOverlayContainer(coordinator: onboardingCoordinator)
+                    case .interactiveSandbox:
+                        InteractiveSandboxView(coordinator: onboardingCoordinator)
+                    case .quickSetupWizard:
+                        QuickSetupWizardView(coordinator: onboardingCoordinator) { config in
+                            liveQueueViewModel.salonName = config.salonName
+                            if let lang = AppLanguage(rawValue: config.appLanguage) {
+                                localization.setLanguage(lang)
+                            }
                         }
+                    case .liveQueue:
+                        LiveQueueScreen(viewModel: liveQueueViewModel)
                     }
-                case .liveQueue:
-                    LiveQueueScreen(viewModel: liveQueueViewModel)
                 }
             }
             .environmentObject(localization)

@@ -233,7 +233,8 @@ final class AuthServiceTests: XCTestCase {
 
     func testInactivityTimerResetsAndPausesForBiometricSheet() {
         let exp = expectation(description: "Inactivity timer fires after resume")
-        let timer = InactivityTimerController(timeoutSeconds: 0.25)
+        let queue = DispatchQueue(label: "com.fairq.tests.inactivity")
+        let timer = InactivityTimerController(timeoutSeconds: 0.15, queue: queue)
         var hasFired = false
 
         timer.start {
@@ -241,9 +242,9 @@ final class AuthServiceTests: XCTestCase {
             exp.fulfill()
         }
 
-        // Pause for OS biometric sheet -> must NOT fire while paused even past 0.25s
+        // Pause for OS biometric sheet -> must NOT fire while paused even past 0.15s
         timer.pauseForBiometricSheet()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        queue.asyncAfter(deadline: .now() + 0.25) {
             XCTAssertFalse(hasFired, "Timer must not fire while paused for biometric sheet")
             timer.resumeAfterBiometricSheet()
         }
