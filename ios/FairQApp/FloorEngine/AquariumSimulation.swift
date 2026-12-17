@@ -29,19 +29,18 @@ public struct AquariumKoi: Identifiable, Equatable, Sendable {
     public var baseSpeed: Double
     public var speed: Double
     public var targetY: Double
+    public var animTime: Double
     public var vx: Double
     public var vy: Double
     public var scale: Double
     public var lane: AquariumDepthLane
     public var hasSpawnedAtMax: Bool
 
-    /// True isometric facing angle derived from projected screen-space velocity
-    /// along the tank's SW->NE isometric axis (`u` goes right & up, `v` goes right & down).
+    /// True isometric facing angle derived from exact projected screen-space velocity
+    /// matching `aquarium_preview.html` (`u` scaled by `tankLen`, `v` scaled by `tankDepth`).
     public var facingAngle: IsometricAngle {
-        // Screen projection of tank velocity (du, dv):
-        // u axis moves (+186, -93.5) in @1x tank coords; v axis moves (+54, +29.5)
-        let du = cos(theta)
-        let dv = sin(theta)
+        let du = (cos(theta) * speed) / 3.6
+        let dv = (sin(theta) * speed) / 1.05
         let screenDx = du * 186.0 + dv * 54.0
         let screenDy = du * -93.5 + dv * 29.5
         if screenDy >= 0 {
@@ -71,9 +70,10 @@ public struct AquariumBubble: Identifiable, Equatable, Sendable {
     public var lane: AquariumDepthLane
 }
 
-/// Interactive Freshwater Aquarium simulation ported directly from `aquarium_preview.html` & Section 5C:
+/// Interactive Freshwater Aquarium simulation ported 1:1 from `aquarium_preview.html` & Section 5C:
 /// - 5 starter koi (`0.26x`) across 3 species at calm `0.6x` pace
-/// - Organic glide/burst swimming rhythm, curved wandering, soft glass-boundary steering, and fish separation
+/// - Organic glide/burst swimming rhythm, curved wandering, soft glass-boundary steering, fish separation,
+///   variable tail-swish speed, and nose pitch tilt
 /// - Tap-to-feed capped at 3 feedings per rolling hour
 /// - Eating pellets grows koi (`+0.07x`) up to `0.70x` (1/4 tank length)
 /// - Reaching max size spawns a baby koi (`0.18x`) up to 20 fish max
@@ -87,7 +87,6 @@ public final class AquariumSimulation: @unchecked Sendable {
     public static let maxFeedingsPerHour = 3
     public static let defaultPaceMultiplier = 0.6
 
-    // Physical aspect ratio of tank interior (length : depth) matching aquarium_preview.html
     private static let tankLen: Double = 3.6
     private static let tankDepth: Double = 1.05
 
@@ -96,6 +95,7 @@ public final class AquariumSimulation: @unchecked Sendable {
     public private(set) var bubbles: [AquariumBubble] = []
     public private(set) var feedingTimestamps: [TimeInterval] = []
     private var nextFishSeq: Int = 1
+    private var lastStepTimestamp: TimeInterval?
 
     public init() {
         resetStarterTank()
@@ -107,6 +107,7 @@ public final class AquariumSimulation: @unchecked Sendable {
         bubbles.removeAll()
         feedingTimestamps.removeAll()
         nextFishSeq = 1
+        lastStepTimestamp = nil
 
         let starterSpecies: [KoiSpecies] = [.gold, .yellow, .blue, .gold, .blue]
         for (i, species) in starterSpecies.enumerated() {
@@ -128,6 +129,7 @@ public final class AquariumSimulation: @unchecked Sendable {
                     baseSpeed: baseSpeed,
                     speed: baseSpeed,
                     targetY: y,
+                    animTime: Double(i) * 0.9,
                     vx: cos(initialTheta) * baseSpeed / Self.tankLen,
                     vy: 0,
                     scale: Self.starterScale,
@@ -138,16 +140,16 @@ public final class AquariumSimulation: @unchecked Sendable {
             nextFishSeq += 1
         }
 
-        for i in 0..<14 {
-            let v = 0.18 + Double(i % 5) * 0.16
+        for i in 0..<18 {
+            let v = 0.16 + Double(i % 5) * 0.17
             bubbles.append(
                 AquariumBubble(
                     id: "bubble-\(i)",
-                    x: 0.12 + Double(i) * 0.056,
-                    y: 0.15 + Double(i % 5) * 0.17,
+                    x: 0.10 + Double(i) * 0.045,
+                    y: 0.12 + Double(i % 6) * 0.14,
                     depthV: v,
                     radius: 1.4 + Double(i % 3) * 0.65,
-                    speed: 0.09 + Double(i % 3) * 0.03,
+                    speed: 0.10 + Double(i % 3) * 0.035,
                     wobblePhase: Double(i) * 0.9,
                     lane: v < 0.5 ? .back : .front
                 )
@@ -185,6 +187,19 @@ public final class AquariumSimulation: @unchecked Sendable {
             )
         }
         return true
+    }
+
+    /// Advances simulation using wall/timeline timestamp without mutating SwiftUI `@State`.
+    public func step(at timestamp: TimeInterval) {
+        if let prev = lastStepTimestamp {
+            let dt = min(0.1, max(0, timestamp - prev))
+            lastStepTimestamp = timestamp
+            if dt > 0 {
+                step(dt: dt)
+            }
+        } else {
+            lastStepTimestamp = timestamp
+        }
     }
 
     public func step(dt: TimeInterval) {
@@ -245,6 +260,7 @@ public final class AquariumSimulation: @unchecked Sendable {
                                 baseSpeed: 0.26 * Self.defaultPaceMultiplier,
                                 speed: 0.26 * Self.defaultPaceMultiplier,
                                 targetY: min(0.75, fishes[i].y + 0.05),
+                                animTime: 0,
                                 vx: cos(babyTheta) * 0.26 * Self.defaultPaceMultiplier / Self.tankLen,
                                 vy: 0,
                                 scale: Self.babyScale,
@@ -261,7 +277,6 @@ public final class AquariumSimulation: @unchecked Sendable {
                     desiredSpeed = fishes[i].baseSpeed * 1.45
                 }
             } else {
-                // Organic curved wandering (deterministic pseudo-variation per fish)
                 if fishes[i].wanderTimer <= 0 {
                     fishes[i].wanderTimer = 1.6 + Double((i * 7 + Int(fishes[i].burstPhase * 10)) % 22) * 0.12
                     let turnSign = sin(fishes[i].burstPhase * 1.7 + Double(i) * 2.1)
@@ -284,7 +299,7 @@ public final class AquariumSimulation: @unchecked Sendable {
             if fishes[i].depthV < marginV { steerV += (marginV - fishes[i].depthV) / marginV * 2.4 }
             if fishes[i].depthV > 1.0 - marginV { steerV -= (fishes[i].depthV - (1.0 - marginV)) / marginV * 2.4 }
 
-            // Soft separation from other koi so they don't stack
+            // Soft separation from other koi
             for other in snapshot where other.id != fishes[i].id {
                 let dx = (fishes[i].x - other.x) * Self.tankLen
                 let dv = (fishes[i].depthV - other.depthV) * Self.tankDepth
@@ -302,22 +317,24 @@ public final class AquariumSimulation: @unchecked Sendable {
             let maxTurn = 1.95 * clampedDt
             fishes[i].theta = normalizeAngle(fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
 
-            // Smooth turn slowdown & speed interpolation
             let turnSlowdown = 1.0 - min(0.35, abs(diff) * 0.25)
             fishes[i].speed += (desiredSpeed * turnSlowdown - fishes[i].speed) * min(1.0, clampedDt * 3.5)
 
             let stepU = (cos(fishes[i].theta) * fishes[i].speed / Self.tankLen) * clampedDt
             let stepV = (sin(fishes[i].theta) * fishes[i].speed / Self.tankDepth) * clampedDt
-            fishes[i].x = min(0.92, max(0.08, fishes[i].x + stepU))
-            fishes[i].depthV = min(0.88, max(0.12, fishes[i].depthV + stepV))
+            fishes[i].x = min(0.90, max(0.10, fishes[i].x + stepU))
+            fishes[i].depthV = min(0.85, max(0.15, fishes[i].depthV + stepV))
             fishes[i].vx = stepU / clampedDt
 
-            // Gentle vertical glide
+            // Smooth vertical spring glide + tail-swish cadence matching aquarium_preview.html
             let yDiff = fishes[i].targetY - fishes[i].y
-            let stepY = yDiff * min(1.0, clampedDt * 1.6)
-            fishes[i].y = min(0.82, max(0.18, fishes[i].y + stepY))
-            fishes[i].vy = stepY / clampedDt
+            let targetVy = yDiff * 1.4
+            fishes[i].vy += (targetVy - fishes[i].vy) * min(1.0, clampedDt * 2.5)
+            fishes[i].y = min(0.84, max(0.28, fishes[i].y + fishes[i].vy * clampedDt))
             fishes[i].lane = fishes[i].depthV < 0.50 ? .back : .front
+
+            let tailFps = 4.5 + (fishes[i].speed / max(0.01, fishes[i].baseSpeed)) * 4.0
+            fishes[i].animTime += clampedDt * tailFps
         }
 
         if !eatenPelletIds.isEmpty {

@@ -124,12 +124,12 @@ public struct SalonFloorLayout: Equatable, Sendable {
             }
         }
 
-        // 2. Nail Desks in Left Work Area with generous walkway clearance below the Pedicure zone
+        // 2. Nail Desks in Left Work Area with a roomier aisle below the Pedicure zone
         let desksPerCol = nailCount <= 4 ? 2 : (nailCount <= 9 ? 3 : (nailCount <= 16 ? 4 : 5))
         let deskCols = Int(ceil(Double(nailCount) / Double(desksPerCol)))
         let deskStartTx: CGFloat = 2.15
         let deskSpacingTx: CGFloat = 2.65
-        let deskStartTy: CGFloat = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 1.55
+        let deskStartTy: CGFloat = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 2.35
         let deskSpacingTy: CGFloat = 2.55
 
         var nailSlots: [FloorStationSlot] = []
@@ -171,34 +171,33 @@ public struct SalonFloorLayout: Equatable, Sendable {
             )
         }
 
-        let roomTilesW = max(15, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 1.8)))
+        let roomTilesW = max(16, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 2.2)))
 
-        // Reception desk & circular rug positioned cleanly toward the SW edge of the Waiting Area.
-        // Compensate for reception_desk pivot_px (143, 157) vs visual center (112.5, 138) so desk sits centered on rug.
-        let waitingRugTx = waitingStartTx + 1.55
-        let waitingRugTy = CGFloat(roomTilesH) - 1.95
+        // Reception desk (1.5x) & circular rug moved EAST & inward so the rug stays cleanly on the oak floor
+        let waitingRugTx = waitingStartTx + 2.65
+        let waitingRugTy = min(CGFloat(roomTilesH) - 2.95, 5.25)
         let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
-        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 28, y: waitingRugAnchor.y + 18)
+        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 42, y: waitingRugAnchor.y + 27)
 
-        // 5. Three Corner Potted Plants (scaled down to 0.76x so they stay crisp & clear of wall sconces)
+        // 5. Three Corner Potted Plants at regular 1.0x size
         let cornerPlants: [FloorDecorPlacement] = [
             FloorDecorPlacement(
                 id: "plant_potted_monstera",
                 angle: .se,
                 anchorPos: isoToScreen(tx: 0.72, ty: 0.72),
-                scale: 0.76
+                scale: 1.0
             ),
             FloorDecorPlacement(
                 id: "plant_potted_tall_leafy",
                 angle: .se,
                 anchorPos: isoToScreen(tx: 0.72, ty: CGFloat(roomTilesH) - 0.95),
-                scale: 0.76
+                scale: 1.0
             ),
             FloorDecorPlacement(
                 id: "plant_potted_broadleaf",
                 angle: .se,
                 anchorPos: isoToScreen(tx: woodSlatEndTx + 0.55, ty: 0.82),
-                scale: 0.76
+                scale: 1.0
             )
         ]
 
@@ -206,9 +205,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
         // down the center aisle west of the Aquarium, and along the open front promenade).
         // Every consecutive pair moves strictly along +tx/-tx (SE/NW) or +ty/-ty (SW/NE) with zero furniture overlap!
         let northAisleTy = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 0.50
-        let southAisleTy = CGFloat(roomTilesH) - 0.95
+        let southAisleTy = CGFloat(roomTilesH) - 0.85
         let westAisleTx: CGFloat = 1.95
-        let centerAisleTx = max(workDeskMaxTx + 0.25, dividerTx - 0.95)
+        let centerAisleTx = max(westAisleTx + 2.5, min(workDeskMaxTx + 0.25, aquariumTx - 2.35))
 
         let walkwayWaypoints: [CGPoint] = [
             isoToScreen(tx: westAisleTx, ty: northAisleTy),      // 0: West end of upper aisle

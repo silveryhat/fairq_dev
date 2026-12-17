@@ -153,7 +153,7 @@ public struct InteractiveSandboxView: View {
                 Spacer()
 
                 Button {
-                    coordinator.route = .quickSetupWizard
+                    coordinator.route = .quickStartOverSandbox
                 } label: {
                     Text("Get Started")
                         .font(.caption.weight(.bold))
@@ -171,7 +171,7 @@ public struct InteractiveSandboxView: View {
 
             LiveQueueScreen(
                 viewModel: coordinator.sandboxViewModel,
-                customHeaderTitle: "Demo Nail & Spa Queue",
+                customHeaderTitle: "Nail & Spa Queue",
                 onOpenOwnerHub: { coordinator.showCreateSalonGateAlert = true },
                 onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true },
                 onOpenDemoSettings: { coordinator.showDemoSettingsSheet = true }

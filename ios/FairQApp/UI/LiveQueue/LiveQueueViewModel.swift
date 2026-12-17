@@ -85,6 +85,9 @@ public final class LiveQueueViewModel: ObservableObject {
     /// Archived historical services across prior shift sessions (for Tab 4 & Technician Portal My Records).
     @Published public var historicalServices: [QueueServiceItem] = []
 
+    private var tapReactionIndexByTechId: [String: Int] = [:]
+    private var tapReactionTokenByTechId: [String: UUID] = [:]
+
     public let furnitureStore: FurnitureSpriteStore?
     public let characterCache: CharacterSpriteSheetCache?
     public let aquarium: AquariumSimulation
@@ -172,6 +175,23 @@ public final class LiveQueueViewModel: ObservableObject {
         FairTurnQueueEngine.unfinishedServices(for: techId, in: shiftState)
             .filter { $0.status == .queued }
             .count
+    }
+
+    /// Triggers an idle tap-reaction animation (`wave`, `air_kiss`, `balloon`, `tickled`, `dodge`)
+    /// and clears it automatically after ~1.8s.
+    public func triggerTapReaction(for techId: String) {
+        let reactions = ["wave", "air_kiss", "balloon", "tickled", "dodge"]
+        let nextIdx = ((tapReactionIndexByTechId[techId] ?? -1) + 1) % reactions.count
+        tapReactionIndexByTechId[techId] = nextIdx
+        let token = UUID()
+        tapReactionTokenByTechId[techId] = token
+        tapReactionByTechId[techId] = reactions[nextIdx]
+
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            guard let self, self.tapReactionTokenByTechId[techId] == token else { return }
+            self.tapReactionByTechId.removeValue(forKey: techId)
+        }
     }
 
     public func activeService(for techId: String) -> QueueServiceItem? {

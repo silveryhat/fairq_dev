@@ -64,7 +64,7 @@ public struct SalonFloorView: View {
     @State private var userScale: CGFloat = 1.0
     @State private var userOffset: CGSize = .zero
     @State private var lastInteractionDate: Date = Date()
-    @State private var lastFrameDate: Date = Date()
+    @State private var floorToastMessage: String?
 
     public init(
         activeTechnicianCount: Int,
@@ -118,8 +118,7 @@ public struct SalonFloorView: View {
 
                     let elapsed = isLiveAnimationActive ? timeline.date.timeIntervalSinceReferenceDate : 0
                     if isLiveAnimationActive {
-                        let dt = min(0.1, max(0, timeline.date.timeIntervalSince(lastFrameDate)))
-                        aquarium.step(dt: dt)
+                        aquarium.step(at: elapsed)
                     }
 
                     context.translateBy(x: effectiveOffset.x, y: effectiveOffset.y)
@@ -129,13 +128,10 @@ public struct SalonFloorView: View {
                     drawIsometricRoomArchitecture(context: &context, layout: layout)
 
                     // 2. Floor-level Circular Waiting Rug (always beneath Reception Desk & feet)
-                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor)
+                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.28)
 
                     // 3. Depth-sorted (Painter's Algorithm) Floor Entities
                     drawDepthSortedFloorEntities(context: &context, layout: layout, elapsed: elapsed)
-                }
-                .onChange(of: timeline.date) { newDate in
-                    lastFrameDate = newDate
                 }
             }
             .overlay(
@@ -160,11 +156,14 @@ public struct SalonFloorView: View {
                             height: newEffY - smartFit.offset.y
                         )
                     },
-                    onSingleTap: {
+                    onSingleTap: { tapPoint in
                         lastInteractionDate = Date()
-                        if aquarium.feed(at: Date().timeIntervalSince1970) {
-                            onTapAquarium?()
-                        }
+                        handleCanvasTap(
+                            at: tapPoint,
+                            layout: layout,
+                            effectiveScale: effectiveScale,
+                            effectiveOffset: effectiveOffset
+                        )
                     },
                     onDoubleTap: {
                         lastInteractionDate = Date()
@@ -175,6 +174,78 @@ public struct SalonFloorView: View {
                     }
                 )
             )
+            .overlay(alignment: .top) {
+                if let toast = floorToastMessage {
+                    Text(toast)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 255 / 255, green: 253 / 255, blue: 249 / 255).opacity(0.95))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color(red: 228 / 255, green: 214 / 255, blue: 195 / 255), lineWidth: 1))
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    private func handleCanvasTap(
+        at screenPoint: CGPoint,
+        layout: SalonFloorLayout,
+        effectiveScale: CGFloat,
+        effectiveOffset: CGPoint
+    ) {
+        let worldPt = CGPoint(
+            x: (screenPoint.x - effectiveOffset.x) / effectiveScale,
+            y: (screenPoint.y - effectiveOffset.y) / effectiveScale
+        )
+        let elapsed = isLiveAnimationActive ? Date().timeIntervalSinceReferenceDate : 0
+
+        // 1. Hit-test Idle Technicians first (front-most depth priority)
+        let idleTechs = technicians.filter { $0.queueState == .idle }
+        var hitTechId: String?
+        var bestDepthY: CGFloat = -.greatestFiniteMagnitude
+        for (idx, tech) in idleTechs.enumerated() {
+            let roam = computeIdleRoamState(
+                techIndex: idx,
+                waypoints: layout.walkwayWaypoints,
+                elapsed: elapsed,
+                tapReactionAnim: tech.activeTapReactionAnim
+            )
+            let hitRect = CGRect(x: roam.pos.x - 44, y: roam.pos.y - 148, width: 88, height: 164)
+            if hitRect.contains(worldPt), roam.pos.y >= bestDepthY {
+                bestDepthY = roam.pos.y
+                hitTechId = tech.id
+            }
+        }
+        if let techId = hitTechId {
+            onTapIdleTechnician?(techId)
+            return
+        }
+
+        // 2. Hit-test Freshwater Aquarium (only feed when tapping the tank!)
+        let aq = layout.aquariumAnchor
+        let aquariumHitRect = CGRect(x: aq.x - 105, y: aq.y - 255, width: 280, height: 265)
+        if aquariumHitRect.contains(worldPt) {
+            let now = Date().timeIntervalSince1970
+            if aquarium.feed(at: now, pelletCount: 6) {
+                let left = aquarium.remainingFeedingsInCurrentHour(now: now)
+                showFloorToast("Dropped fish food (\(left) left this hour)")
+                onTapAquarium?()
+            } else {
+                showFloorToast("Fish are full! Max 3 feedings/hour")
+            }
+        }
+    }
+
+    private func showFloorToast(_ message: String) {
+        floorToastMessage = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            if floorToastMessage == message {
+                floorToastMessage = nil
+            }
         }
     }
 
@@ -276,49 +347,26 @@ public struct SalonFloorView: View {
         context.fill(leftBaseboard, with: .color(baseboardColor))
         context.stroke(leftWall, with: .color(outlineColor), lineWidth: 2)
 
-        // 4. Right Back Wall (NW->SE, Wood Slat Section + Cream Plaster Section)
-        let slatSplit = SalonFloorLayout.isoToScreen(tx: min(w, layout.woodSlatEndTx), ty: 0)
-        let slatSplitTop = CGPoint(x: slatSplit.x, y: slatSplit.y - wallH)
-
-        // 4a. Wood-Slat Wall behind Pedicure Platform
+        // 4. Right Back Wall (NW->SE, full-span Wood Slat wall across entire right back wall)
         var slatWall = Path()
         slatWall.move(to: top)
-        slatWall.addLine(to: slatSplit)
-        slatWall.addLine(to: slatSplitTop)
+        slatWall.addLine(to: right)
+        slatWall.addLine(to: rightTop)
         slatWall.addLine(to: topTop)
         slatWall.closeSubpath()
         context.fill(slatWall, with: .color(woodSlatBase))
 
-        // Draw crisp vertical wooden slats along the wood-slat section
-        let slatCount = max(12, Int(layout.woodSlatEndTx * 6.5))
+        let slatCount = max(24, Int(w * 6.5))
         for i in 1..<slatCount {
             let frac = CGFloat(i) / CGFloat(slatCount)
-            let bx = top.x + (slatSplit.x - top.x) * frac
-            let by = top.y + (slatSplit.y - top.y) * frac
+            let bx = top.x + (right.x - top.x) * frac
+            let by = top.y + (right.y - top.y) * frac
             var groove = Path()
             groove.move(to: CGPoint(x: bx, y: by))
             groove.addLine(to: CGPoint(x: bx, y: by - wallH))
             context.stroke(groove, with: .color(woodSlatGroove.opacity(0.65)), lineWidth: 1.2)
         }
-        context.stroke(slatWall, with: .color(outlineColor), lineWidth: 1.8)
-
-        // 4b. Cream Plaster Section behind Waiting Area
-        var rightCreamWall = Path()
-        rightCreamWall.move(to: slatSplit)
-        rightCreamWall.addLine(to: right)
-        rightCreamWall.addLine(to: rightTop)
-        rightCreamWall.addLine(to: slatSplitTop)
-        rightCreamWall.closeSubpath()
-        context.fill(rightCreamWall, with: .color(wallCream))
-
-        var rightBaseboard = Path()
-        rightBaseboard.move(to: slatSplit)
-        rightBaseboard.addLine(to: right)
-        rightBaseboard.addLine(to: CGPoint(x: right.x, y: right.y - 12))
-        rightBaseboard.addLine(to: CGPoint(x: slatSplit.x, y: slatSplit.y - 12))
-        rightBaseboard.closeSubpath()
-        context.fill(rightBaseboard, with: .color(baseboardColor))
-        context.stroke(rightCreamWall, with: .color(outlineColor), lineWidth: 2)
+        context.stroke(slatWall, with: .color(outlineColor), lineWidth: 2)
 
         // 5. Architectural Top Wall Trim Cap (8pt thickness matching concept_salon.png)
         let capLift: CGFloat = 10
@@ -371,10 +419,10 @@ public struct SalonFloorView: View {
             drawFurniture(&context, id: sconceId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190))
         }
 
-        // Right Back Wall — Zen/Seasonal Art + 20-Color Polish Rack on Cream Section (ty = 0, SW angle)
+        // Right Back Wall — Zen/Seasonal Art (1.3x) + 20-Color Polish Rack (1.2x)
         let creamSpan = max(2.0, w - layout.woodSlatEndTx)
-        drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 74))
-        drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 68))
+        drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 66), scale: 1.3)
+        drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 62), scale: 1.2)
     }
 
     private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
@@ -565,15 +613,15 @@ public struct SalonFloorView: View {
     // MARK: - Single-Tank Isometric Aquarium Interleave (Matched to aquarium_preview.html)
 
     private func drawAquariumSingleTank(context: inout GraphicsContext, at anchor: CGPoint, elapsed: Double) {
-        // Layer 1: fish_tank_cabinet_base (SE) scaled to 1.35x — drawn ONCE (no duplicated offset glass sprite!)
+        // Layer 1: fish_tank_cabinet_base (SE) at 1.0x — drawn ONCE
         guard let baseSprite = furnitureStore?.sprite(id: "fish_tank_cabinet_base", angle: .se) else { return }
-        let tankScale: CGFloat = 1.35
+        let tankScale: CGFloat = 1.0
         let scaledSize = CGSize(width: baseSprite.sizePt.width * tankScale, height: baseSprite.sizePt.height * tankScale)
         let scaledPivot = CGPoint(x: baseSprite.pivotPt.x * tankScale, y: baseSprite.pivotPt.y * tankScale)
         let tankOrigin = CGPoint(x: anchor.x - scaledPivot.x, y: anchor.y - scaledPivot.y)
         drawCGImage(&context, image: baseSprite.image, in: CGRect(origin: tankOrigin, size: scaledSize), flipX: baseSprite.flipX)
 
-        // Exact @1x sand-floor corners inside fish_tank_cabinet_base, scaled by tankScale (1.35x)
+        // Exact @1x sand-floor corners inside fish_tank_cabinet_base (matched to aquarium_preview.html)
         let p00 = CGPoint(x: 12.0 * tankScale, y: 187.5 * tankScale)   // Left-Back
         let p01 = CGPoint(x: 66.0 * tankScale, y: 217.0 * tankScale)   // Left-Front
         let p10 = CGPoint(x: 198.0 * tankScale, y: 94.0 * tankScale)   // Right-Back
@@ -586,21 +634,21 @@ public struct SalonFloorView: View {
             return CGPoint(x: tankOrigin.x + bx, y: tankOrigin.y + by - z * waterH)
         }
 
-        // Exact isometric water volume clip polygon
+        // Exact @1x inner glass clip polygon (half of aquarium_preview.html @2x coordinates)
         var waterClip = Path()
-        waterClip.move(to: tankPoint(u: 0, v: 0, z: 1.0))
-        waterClip.addLine(to: tankPoint(u: 1, v: 0, z: 1.0))
-        waterClip.addLine(to: tankPoint(u: 1, v: 1, z: 1.0))
-        waterClip.addLine(to: tankPoint(u: 1, v: 1, z: 0.0))
-        waterClip.addLine(to: tankPoint(u: 0, v: 1, z: 0.0))
-        waterClip.addLine(to: tankPoint(u: 0, v: 0, z: 0.0))
+        waterClip.move(to: CGPoint(x: tankOrigin.x + 14.5 * tankScale, y: tankOrigin.y + 87.0 * tankScale))
+        waterClip.addLine(to: CGPoint(x: tankOrigin.x + 198.0 * tankScale, y: tankOrigin.y + 6.0 * tankScale))
+        waterClip.addLine(to: CGPoint(x: tankOrigin.x + 249.5 * tankScale, y: tankOrigin.y + 30.5 * tankScale))
+        waterClip.addLine(to: CGPoint(x: tankOrigin.x + 249.5 * tankScale, y: tankOrigin.y + 122.5 * tankScale))
+        waterClip.addLine(to: CGPoint(x: tankOrigin.x + 66.5 * tankScale, y: tankOrigin.y + 215.0 * tankScale))
+        waterClip.addLine(to: CGPoint(x: tankOrigin.x + 14.5 * tankScale, y: tankOrigin.y + 186.0 * tankScale))
         waterClip.closeSubpath()
 
         context.drawLayer { inner in
             inner.clip(to: waterClip)
 
             // Layer 2: Back-lane koi & bubbles
-            drawAquariumLane(&inner, lane: .back, elapsed: elapsed, tankScale: tankScale, tankPoint: tankPoint)
+            drawAquariumLane(&inner, lane: .back, tankScale: tankScale, tankPoint: tankPoint)
 
             // Layer 3: 3 swaying aquarium_plant_cluster sprites on the sandy floor
             for uPos in [CGFloat(0.24), CGFloat(0.54), CGFloat(0.76)] {
@@ -609,28 +657,81 @@ public struct SalonFloorView: View {
             }
 
             // Layer 4: Front-lane koi, food pellets & bubbles
-            drawAquariumLane(&inner, lane: .front, elapsed: elapsed, tankScale: tankScale, tankPoint: tankPoint)
+            drawAquariumLane(&inner, lane: .front, tankScale: tankScale, tankPoint: tankPoint)
             for pellet in aquarium.pellets {
                 let pt = tankPoint(u: pellet.x, v: pellet.depthV, z: max(0.04, 1.0 - pellet.y))
-                let pr = 1.8 * tankScale
-                inner.fill(Path(ellipseIn: CGRect(x: pt.x - pr, y: pt.y - pr, width: pr * 2, height: pr * 2)), with: .color(.brown))
+                let pr = 3.2 * tankScale
+                let pelletRect = CGRect(x: pt.x - pr, y: pt.y - pr, width: pr * 2, height: pr * 2)
+                inner.fill(Path(ellipseIn: pelletRect), with: .color(Color(red: 196 / 255, green: 122 / 255, blue: 56 / 255)))
+                inner.stroke(Path(ellipseIn: pelletRect), with: .color(Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255)), lineWidth: 0.8)
             }
+        }
 
-            // Layer 5: 15% turquoise front-glass tint & subtle sheen
-            var frontGlass = Path()
-            frontGlass.move(to: tankPoint(u: 0, v: 1, z: 1.0))
-            frontGlass.addLine(to: tankPoint(u: 1, v: 1, z: 1.0))
-            frontGlass.addLine(to: tankPoint(u: 1, v: 1, z: 0.0))
-            frontGlass.addLine(to: tankPoint(u: 0, v: 1, z: 0.0))
-            frontGlass.closeSubpath()
-            inner.fill(frontGlass, with: .color(Color(red: 118 / 255, green: 205 / 255, blue: 224 / 255).opacity(0.15)))
+        // Layer 5: Front glass water tint & diagonal sheen clipped to front panes
+        var frontPanesClip = Path()
+        frontPanesClip.move(to: tankPoint(u: 0, v: 0, z: 0))
+        frontPanesClip.addLine(to: tankPoint(u: 0, v: 1, z: 0))
+        frontPanesClip.addLine(to: tankPoint(u: 1, v: 1, z: 0))
+        frontPanesClip.addLine(to: tankPoint(u: 1, v: 1, z: 1.05))
+        frontPanesClip.addLine(to: tankPoint(u: 0, v: 1, z: 1.05))
+        frontPanesClip.addLine(to: tankPoint(u: 0, v: 0, z: 1.05))
+        frontPanesClip.closeSubpath()
+
+        context.drawLayer { glassLayer in
+            glassLayer.clip(to: frontPanesClip)
+            glassLayer.fill(
+                Path(CGRect(origin: tankOrigin, size: CGSize(width: 265 * tankScale, height: 250 * tankScale))),
+                with: .color(Color(red: 175 / 255, green: 226 / 255, blue: 238 / 255).opacity(0.10))
+            )
+            // Soft diagonal glass reflections
+            var sheen1 = Path()
+            sheen1.move(to: CGPoint(x: tankOrigin.x + 140 * tankScale, y: tankOrigin.y + 60 * tankScale))
+            sheen1.addLine(to: CGPoint(x: tankOrigin.x + 167.5 * tankScale, y: tankOrigin.y + 60 * tankScale))
+            sheen1.addLine(to: CGPoint(x: tankOrigin.x + 102.5 * tankScale, y: tankOrigin.y + 230 * tankScale))
+            sheen1.addLine(to: CGPoint(x: tankOrigin.x + 75 * tankScale, y: tankOrigin.y + 230 * tankScale))
+            sheen1.closeSubpath()
+            glassLayer.fill(sheen1, with: .color(Color.white.opacity(0.07)))
+        }
+
+        // Layer 6: Redraw front tank bezels (top rims, vertical corner posts, bottom rim) from baseSprite
+        // so fish & plants are strictly contained behind the front glass frame (matches aquarium_preview.html)
+        var bezelClip = Path()
+        bezelClip.addRect(CGRect(x: tankOrigin.x + 10 * tankScale, y: tankOrigin.y + 81 * tankScale, width: 6 * tankScale, height: 110 * tankScale))
+        bezelClip.addRect(CGRect(x: tankOrigin.x + 63 * tankScale, y: tankOrigin.y + 105 * tankScale, width: 7 * tankScale, height: 116 * tankScale))
+        bezelClip.addRect(CGRect(x: tankOrigin.x + 248 * tankScale, y: tankOrigin.y + 25 * tankScale, width: 6.5 * tankScale, height: 102 * tankScale))
+
+        // Front-top left bezel
+        bezelClip.move(to: CGPoint(x: tankOrigin.x + 10 * tankScale, y: tankOrigin.y + 81 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 67.5 * tankScale, y: tankOrigin.y + 105 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 67.5 * tankScale, y: tankOrigin.y + 114 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 10 * tankScale, y: tankOrigin.y + 90 * tankScale))
+        bezelClip.closeSubpath()
+
+        // Front-top right bezel
+        bezelClip.move(to: CGPoint(x: tankOrigin.x + 65 * tankScale, y: tankOrigin.y + 105 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 254 * tankScale, y: tankOrigin.y + 25 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 254 * tankScale, y: tankOrigin.y + 34.5 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 65 * tankScale, y: tankOrigin.y + 114 * tankScale))
+        bezelClip.closeSubpath()
+
+        // Bottom-front bezel
+        bezelClip.move(to: CGPoint(x: tankOrigin.x + 10 * tankScale, y: tankOrigin.y + 185 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 66.5 * tankScale, y: tankOrigin.y + 214.5 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 254 * tankScale, y: tankOrigin.y + 121.5 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 254 * tankScale, y: tankOrigin.y + 129 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 66.5 * tankScale, y: tankOrigin.y + 222 * tankScale))
+        bezelClip.addLine(to: CGPoint(x: tankOrigin.x + 10 * tankScale, y: tankOrigin.y + 192.5 * tankScale))
+        bezelClip.closeSubpath()
+
+        context.drawLayer { bezelLayer in
+            bezelLayer.clip(to: bezelClip)
+            drawCGImage(&bezelLayer, image: baseSprite.image, in: CGRect(origin: tankOrigin, size: scaledSize), flipX: baseSprite.flipX)
         }
     }
 
     private func drawAquariumLane(
         _ context: inout GraphicsContext,
         lane: AquariumDepthLane,
-        elapsed: Double,
         tankScale: CGFloat,
         tankPoint: (CGFloat, CGFloat, CGFloat) -> CGPoint
     ) {
@@ -651,26 +752,47 @@ public struct SalonFloorView: View {
             .sorted { $0.depthV < $1.depthV }
 
         for fish in laneFish {
-            let pt = tankPoint(fish.x, fish.depthV, max(0.15, min(0.85, 1.0 - fish.y)))
+            let pt = tankPoint(fish.x, fish.depthV, max(0.16, min(0.84, 1.0 - fish.y)))
             if let sheet = characterCache?.fishSheet(fishId: fish.species.rawValue, angle: fish.facingAngle) {
-                let frameIdx = Int(elapsed * Double(sheet.fps)) % max(1, sheet.frameCount)
+                let frameIdx = Int(fish.animTime) % max(1, sheet.frameCount)
                 if let frame = sheet.croppedFrame(at: frameIdx) {
-                    let w = sheet.frameSizePt.width * fish.scale * 0.85 * tankScale
-                    let h = sheet.frameSizePt.height * fish.scale * 0.85 * tankScale
-                    let drawRect = CGRect(x: pt.x - w / 2, y: pt.y - h / 2, width: w, height: h)
-                    drawCGImage(&context, image: frame, in: drawRect, flipX: sheet.flipX)
+                    let depthScale = (0.88 + fish.depthV * 0.14) * fish.scale * tankScale
+                    let w = sheet.frameSizePt.width * depthScale
+                    let h = sheet.frameSizePt.height * depthScale
+                    let tilt = max(-0.14, min(0.14, fish.vy * 0.25)) * (sheet.flipX ? -1 : 1)
+                    let drawRect = CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
+                    context.drawLayer { layer in
+                        layer.translateBy(x: pt.x, y: pt.y)
+                        layer.rotate(by: .radians(tilt))
+                        if sheet.flipX {
+                            layer.scaleBy(x: -1, y: 1)
+                        }
+                        layer.draw(Image(decorative: frame, scale: 1.0), in: drawRect)
+                    }
                 }
             }
         }
     }
 
-    // MARK: - Waiting Area: Reception Desk (with Flower Vase & POS Tablet) & 4 Massage Chairs
+    // MARK: - Waiting Area: Reception Desk 1.5x (with Flower Vase & POS Tablet) & 4 Massage Chairs
 
     private func drawReceptionDesk(context: inout GraphicsContext, at anchor: CGPoint) {
-        drawFurniture(&context, id: "reception_desk", angle: .sw, at: anchor)
-        // Flower vase & POS tablet seated squarely on the brown top wooden counter surface
-        drawFurniture(&context, id: "reception_flower_vase", angle: .se, at: CGPoint(x: anchor.x - 42, y: anchor.y - 72), scale: 0.88)
-        drawFurniture(&context, id: "reception_pos_tablet", angle: .sw, at: CGPoint(x: anchor.x + 12, y: anchor.y - 50), scale: 0.90)
+        let deskScale: CGFloat = 1.5
+        drawFurniture(&context, id: "reception_desk", angle: .sw, at: anchor, scale: deskScale)
+        drawFurniture(
+            &context,
+            id: "reception_flower_vase",
+            angle: .se,
+            at: CGPoint(x: anchor.x - 42 * deskScale, y: anchor.y - 72 * deskScale),
+            scale: 0.88 * deskScale
+        )
+        drawFurniture(
+            &context,
+            id: "reception_pos_tablet",
+            angle: .sw,
+            at: CGPoint(x: anchor.x + 12 * deskScale, y: anchor.y - 50 * deskScale),
+            scale: 0.90 * deskScale
+        )
     }
 
     private func drawWaitingChair(
@@ -708,10 +830,10 @@ public struct SalonFloorView: View {
             return (pt, (techIndex % 2 == 0) ? .se : .sw, tapReactionAnim ?? "idle")
         }
 
-        // Constant natural walking speed (~46 pt/sec) along strictly axis-aligned isometric segments
-        // so legs never skate/moonwalk, with calm 3.0s idle pauses keeping the arrival facing direction.
-        let walkSpeedPtPerSec: Double = 46.0
-        let pauseDur: Double = 3.0
+        // Constant natural walking speed (~72 pt/sec) paired with 5.5 fps walk playback (~2.75 steps/sec,
+        // ~26 pt per step matching the sprite's shoe-to-shoe stride length) so feet plant cleanly on the oak planks.
+        let walkSpeedPtPerSec: Double = 72.0
+        let pauseDur: Double = 3.2
         let count = waypoints.count
 
         // Small deterministic lane offset so idle technicians don't overlap when sharing the loop
@@ -757,18 +879,23 @@ public struct SalonFloorView: View {
         let facing = isometricFacing(dx: dx, dy: dy)
         let walkDur = max(0.5, segmentDurations[activeSeg] - pauseDur)
 
+        let currentPos: CGPoint
+        if localT < walkDur {
+            let t = CGFloat(localT / walkDur)
+            currentPos = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
+        } else {
+            currentPos = end
+        }
+
         if let tapAnim = tapReactionAnim {
-            return (start, facing, tapAnim)
+            return (currentPos, .se, tapAnim)
         }
 
         if localT < walkDur {
-            // Linear constant-speed stride matching walk cycle cadence (no skating/moonwalking)
-            let t = CGFloat(localT / walkDur)
-            let pos = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
-            return (pos, facing, "walk")
+            return (currentPos, facing, "walk")
         } else {
             // Keep arrival facing cleanly during idle pause (no sudden direction snap)
-            return (end, facing, "idle")
+            return (currentPos, facing, "idle")
         }
     }
 
@@ -823,7 +950,8 @@ public struct SalonFloorView: View {
         elapsed: Double
     ) {
         guard let sheet = characterCache?.techSheet(presetId: presetId, anim: anim, angle: angle) else { return }
-        let frameIdx = Int(elapsed * Double(sheet.fps)) % max(1, sheet.frameCount)
+        let playbackFPS: Double = (anim == "walk") ? 5.5 : Double(sheet.fps)
+        let frameIdx = Int(elapsed * playbackFPS) % max(1, sheet.frameCount)
         guard let frame = sheet.croppedFrame(at: frameIdx) else { return }
         let origin = CGPoint(x: anchor.x - sheet.pivotPt.x, y: anchor.y - sheet.pivotPt.y)
         let rect = CGRect(origin: origin, size: sheet.frameSizePt)
@@ -865,7 +993,7 @@ public struct SalonFloorView: View {
 private struct FloorPinchPanOverlay: UIViewRepresentable {
     var onPanDelta: (CGSize) -> Void
     var onPinchDelta: (CGFloat, CGPoint) -> Void
-    var onSingleTap: () -> Void
+    var onSingleTap: (CGPoint) -> Void
     var onDoubleTap: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -927,8 +1055,8 @@ private struct FloorPinchPanOverlay: UIViewRepresentable {
         }
 
         @objc func handleSingleTap(_ gesture: UITapGestureRecognizer) {
-            if gesture.state == .ended {
-                parent.onSingleTap()
+            if gesture.state == .ended, let view = gesture.view {
+                parent.onSingleTap(gesture.location(in: view))
             }
         }
 
