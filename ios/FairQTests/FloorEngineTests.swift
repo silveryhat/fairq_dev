@@ -21,6 +21,31 @@ final class FloorEngineTests: XCTestCase {
             XCTAssertGreaterThan(sprite?.image.width ?? 0, 0)
             XCTAssertGreaterThan(sprite?.sizePt.width ?? 0, 0)
         }
+
+        // Verify all room architecture, wall fixture, plant, reception, and aquarium IDs resolve cleanly
+        let decorIds: [(String, IsometricAngle)] = [
+            ("floor_tile_oak_plank", .se),
+            ("waiting_rug_circular", .se),
+            ("reception_desk", .sw),
+            ("reception_flower_vase", .se),
+            ("reception_pos_tablet", .sw),
+            ("wall_mirror_oval", .se),
+            ("wall_window_sunlit", .se),
+            ("wall_frame_botanical_small", .se),
+            ("wall_sconce_classic", .se),
+            ("wall_sconce_classic", .sw),
+            ("wall_art_zen", .sw),
+            ("wall_polish_rack", .sw),
+            ("plant_potted_monstera", .se),
+            ("plant_potted_tall_leafy", .se),
+            ("plant_potted_broadleaf", .se),
+            ("pedicure_side_caddy", .sw),
+            ("fish_tank_cabinet_base", .se),
+            ("aquarium_plant_cluster", .se)
+        ]
+        for (id, angle) in decorIds {
+            XCTAssertNotNil(store.sprite(id: id, angle: angle), "Expected decor sprite \(id) (\(angle.rawValue)) to load")
+        }
     }
 
     func testCharacterSpriteSheetCacheMirroringLRUEvictionAndPooling() throws {

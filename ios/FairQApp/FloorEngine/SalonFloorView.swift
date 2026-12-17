@@ -36,10 +36,14 @@ public struct FloorTechRenderState: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Hardware-accelerated 2.5D Isometric Salon Floor Canvas:
+/// Hardware-accelerated 2.5D Isometric Salon Floor Canvas matching `shared/concept_salon.png`:
+/// - True 2:1 dimetric diamond room with oak plank floor, 3D wooden slab edge, Left Cream Wall
+///   (oval mirror, sconces, sunlit windows, botanical frame), and Right Wood-Slat + Cream Wall
+///   (3 sconces, Zen/seasonal art, polish rack)
 /// - 60 fps pan & pinch zoom + Smart Default Camera auto-fit
 /// - Live `<= 24 fps`, Static `0 fps`, 30-minute Auto-Idle Power Saver, and `0 fps` pause when obscured
-/// - Locked 5-layer Nail Desk, 5-layer Pedicure, 2-layer Waiting Chair, and 6-layer Aquarium draw orders
+/// - Locked 5-layer Nail Desk, 5-layer Pedicure, 2-layer Waiting Chair, single-tank Aquarium interleave,
+///   depth-sorted floor entities, and smooth walkway roaming for Idle technicians
 public struct SalonFloorView: View {
     public static let maxLiveFPS: Double = 24.0
     public static let autoIdlePowerSaverSeconds: TimeInterval = 30 * 60
@@ -122,12 +126,14 @@ public struct SalonFloorView: View {
                     context.translateBy(x: effectiveOffset.x, y: effectiveOffset.y)
                     context.scaleBy(x: effectiveScale, y: effectiveScale)
 
-                    drawRoomFloorAndWalls(context: &context, layout: layout)
-                    drawPedicureStations(context: &context, layout: layout, elapsed: elapsed)
-                    drawNailDeskStations(context: &context, layout: layout, elapsed: elapsed)
-                    drawIdleTechnicians(context: &context, layout: layout, elapsed: elapsed)
-                    drawAquariumSixLayers(context: &context, layout: layout, elapsed: elapsed)
-                    drawWaitingArea(context: &context, layout: layout, elapsed: elapsed)
+                    // 1. Isometric Room Architecture (Floor Tiles, 3D Slab Rim, Back Walls & Wall Fixtures)
+                    drawIsometricRoomArchitecture(context: &context, layout: layout)
+
+                    // 2. Floor-level Circular Waiting Rug (always beneath Reception Desk & feet)
+                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor)
+
+                    // 3. Depth-sorted (Painter's Algorithm) Floor Entities
+                    drawDepthSortedFloorEntities(context: &context, layout: layout, elapsed: elapsed)
                 }
                 .onChange(of: timeline.date) { newDate in
                     lastFrameDate = newDate
@@ -173,222 +179,593 @@ public struct SalonFloorView: View {
         }
     }
 
-    // MARK: - Room Floor & Back Walls
+    // MARK: - Isometric Room Architecture (Floor Tiles, 3D Slab Edge, Left & Right Back Walls)
 
-    private func drawRoomFloorAndWalls(context: inout GraphicsContext, layout: SalonFloorLayout) {
-        let bounds = layout.roomBounds.insetBy(dx: 40, dy: 40)
-        let floorPath = Path(roundedRect: bounds, cornerRadius: 18)
-        context.fill(floorPath, with: .color(Color(red: 236 / 255, green: 215 / 255, blue: 184 / 255)))
-        context.stroke(
-            floorPath,
-            with: .color(Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255)),
-            lineWidth: 2.5
-        )
+    private func drawIsometricRoomArchitecture(context: inout GraphicsContext, layout: SalonFloorLayout) {
+        let outlineColor = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255) // #4A3528
+        let wallCream = Color(red: 249 / 255, green: 242 / 255, blue: 229 / 255)
+        let wallCapCream = Color(red: 240 / 255, green: 230 / 255, blue: 214 / 255)
+        let floorBaseOak = Color(red: 223 / 255, green: 192 / 255, blue: 151 / 255)
+        let slabFrontLeft = Color(red: 196 / 255, green: 154 / 255, blue: 108 / 255)
+        let slabFrontRight = Color(red: 168 / 255, green: 125 / 255, blue: 82 / 255)
+        let woodSlatBase = Color(red: 204 / 255, green: 156 / 255, blue: 108 / 255)
+        let woodSlatGroove = Color(red: 148 / 255, green: 104 / 255, blue: 64 / 255)
+        let baseboardColor = Color(red: 230 / 255, green: 216 / 255, blue: 196 / 255)
 
-        // Draw seasonal/standard wall fixtures if sprites are loaded
-        let sconceId: String
-        switch seasonalTheme {
-        case .newYear: sconceId = "wall_sconce_newyear"
-        case .lunarNewYear: sconceId = "wall_lantern_lunar"
-        case .none, .summer: sconceId = "wall_light_fixture"
+        let w = CGFloat(layout.roomTilesW)
+        let h = CGFloat(layout.roomTilesH)
+        let wallH = layout.wallHeightPt
+        let slabH: CGFloat = 18
+
+        let top = SalonFloorLayout.isoToScreen(tx: 0, ty: 0)
+        let right = SalonFloorLayout.isoToScreen(tx: w, ty: 0)
+        let left = SalonFloorLayout.isoToScreen(tx: 0, ty: h)
+        let bottom = SalonFloorLayout.isoToScreen(tx: w, ty: h)
+
+        let topTop = CGPoint(x: top.x, y: top.y - wallH)
+        let leftTop = CGPoint(x: left.x, y: left.y - wallH)
+        let rightTop = CGPoint(x: right.x, y: right.y - wallH)
+
+        // 1. Floor Diamond clipped & tiled with oak planks
+        var floorDiamond = Path()
+        floorDiamond.move(to: top)
+        floorDiamond.addLine(to: right)
+        floorDiamond.addLine(to: bottom)
+        floorDiamond.addLine(to: left)
+        floorDiamond.closeSubpath()
+
+        context.fill(floorDiamond, with: .color(floorBaseOak))
+
+        context.drawLayer { floorLayer in
+            floorLayer.clip(to: floorDiamond)
+            // Tile floor_tile_oak_plank at 128x73 per 1x1 isometric tile (matching 128x64 iso grid)
+            if let tileSprite = furnitureStore?.sprite(id: "floor_tile_oak_plank", angle: .se) {
+                let tileW: CGFloat = 128
+                let tileH: CGFloat = 73
+                for tx in 0..<layout.roomTilesW {
+                    for ty in 0..<layout.roomTilesH {
+                        let center = SalonFloorLayout.isoToScreen(tx: CGFloat(tx) + 0.5, ty: CGFloat(ty) + 0.5)
+                        let rect = CGRect(x: center.x - tileW / 2, y: center.y - tileH / 2, width: tileW, height: tileH)
+                        drawCGImage(&floorLayer, image: tileSprite.image, in: rect, flipX: false)
+                    }
+                }
+            }
+            // Subtle warm plank seam lines along the SE axis for crispness
+            for tyStep in stride(from: CGFloat(0.5), to: h, by: 0.5) {
+                var seam = Path()
+                seam.move(to: SalonFloorLayout.isoToScreen(tx: 0, ty: tyStep))
+                seam.addLine(to: SalonFloorLayout.isoToScreen(tx: w, ty: tyStep))
+                floorLayer.stroke(seam, with: .color(outlineColor.opacity(0.10)), lineWidth: 1)
+            }
         }
-        drawFurniture(&context, id: sconceId, angle: .se, at: CGPoint(x: bounds.minX + 120, y: bounds.minY + 36))
-        drawFurniture(&context, id: "wall_oval_mirror", angle: .se, at: CGPoint(x: bounds.minX + 210, y: bounds.minY + 42))
-        drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: CGPoint(x: bounds.maxX - 160, y: bounds.minY + 42))
-        drawFurniture(&context, id: "corner_plant_pot", angle: .se, at: CGPoint(x: bounds.minX + 56, y: bounds.maxY - 80))
+
+        // 2. 3D Wooden Floor Slab Front Edges (Left-Front & Right-Front)
+        var leftSlab = Path()
+        leftSlab.move(to: left)
+        leftSlab.addLine(to: bottom)
+        leftSlab.addLine(to: CGPoint(x: bottom.x, y: bottom.y + slabH))
+        leftSlab.addLine(to: CGPoint(x: left.x, y: left.y + slabH))
+        leftSlab.closeSubpath()
+        context.fill(leftSlab, with: .color(slabFrontLeft))
+        context.stroke(leftSlab, with: .color(outlineColor), lineWidth: 1.8)
+
+        var rightSlab = Path()
+        rightSlab.move(to: bottom)
+        rightSlab.addLine(to: right)
+        rightSlab.addLine(to: CGPoint(x: right.x, y: right.y + slabH))
+        rightSlab.addLine(to: CGPoint(x: bottom.x, y: bottom.y + slabH))
+        rightSlab.closeSubpath()
+        context.fill(rightSlab, with: .color(slabFrontRight))
+        context.stroke(rightSlab, with: .color(outlineColor), lineWidth: 1.8)
+
+        // 3. Left Back Wall (SW->NE, Cream Plaster)
+        var leftWall = Path()
+        leftWall.move(to: left)
+        leftWall.addLine(to: top)
+        leftWall.addLine(to: topTop)
+        leftWall.addLine(to: leftTop)
+        leftWall.closeSubpath()
+        context.fill(leftWall, with: .color(wallCream))
+
+        // Baseboard along Left Back Wall
+        var leftBaseboard = Path()
+        leftBaseboard.move(to: left)
+        leftBaseboard.addLine(to: top)
+        leftBaseboard.addLine(to: CGPoint(x: top.x, y: top.y - 12))
+        leftBaseboard.addLine(to: CGPoint(x: left.x, y: left.y - 12))
+        leftBaseboard.closeSubpath()
+        context.fill(leftBaseboard, with: .color(baseboardColor))
+        context.stroke(leftWall, with: .color(outlineColor), lineWidth: 2)
+
+        // 4. Right Back Wall (NW->SE, Wood Slat Section + Cream Plaster Section)
+        let slatSplit = SalonFloorLayout.isoToScreen(tx: min(w, layout.woodSlatEndTx), ty: 0)
+        let slatSplitTop = CGPoint(x: slatSplit.x, y: slatSplit.y - wallH)
+
+        // 4a. Wood-Slat Wall behind Pedicure Platform
+        var slatWall = Path()
+        slatWall.move(to: top)
+        slatWall.addLine(to: slatSplit)
+        slatWall.addLine(to: slatSplitTop)
+        slatWall.addLine(to: topTop)
+        slatWall.closeSubpath()
+        context.fill(slatWall, with: .color(woodSlatBase))
+
+        // Draw crisp vertical wooden slats along the wood-slat section
+        let slatCount = max(12, Int(layout.woodSlatEndTx * 6.5))
+        for i in 1..<slatCount {
+            let frac = CGFloat(i) / CGFloat(slatCount)
+            let bx = top.x + (slatSplit.x - top.x) * frac
+            let by = top.y + (slatSplit.y - top.y) * frac
+            var groove = Path()
+            groove.move(to: CGPoint(x: bx, y: by))
+            groove.addLine(to: CGPoint(x: bx, y: by - wallH))
+            context.stroke(groove, with: .color(woodSlatGroove.opacity(0.65)), lineWidth: 1.2)
+        }
+        context.stroke(slatWall, with: .color(outlineColor), lineWidth: 1.8)
+
+        // 4b. Cream Plaster Section behind Waiting Area
+        var rightCreamWall = Path()
+        rightCreamWall.move(to: slatSplit)
+        rightCreamWall.addLine(to: right)
+        rightCreamWall.addLine(to: rightTop)
+        rightCreamWall.addLine(to: slatSplitTop)
+        rightCreamWall.closeSubpath()
+        context.fill(rightCreamWall, with: .color(wallCream))
+
+        var rightBaseboard = Path()
+        rightBaseboard.move(to: slatSplit)
+        rightBaseboard.addLine(to: right)
+        rightBaseboard.addLine(to: CGPoint(x: right.x, y: right.y - 12))
+        rightBaseboard.addLine(to: CGPoint(x: slatSplit.x, y: slatSplit.y - 12))
+        rightBaseboard.closeSubpath()
+        context.fill(rightBaseboard, with: .color(baseboardColor))
+        context.stroke(rightCreamWall, with: .color(outlineColor), lineWidth: 2)
+
+        // 5. Architectural Top Wall Trim Cap (8pt thickness matching concept_salon.png)
+        let capLift: CGFloat = 10
+        var leftCap = Path()
+        leftCap.move(to: leftTop)
+        leftCap.addLine(to: topTop)
+        leftCap.addLine(to: CGPoint(x: topTop.x, y: topTop.y - capLift))
+        leftCap.addLine(to: CGPoint(x: leftTop.x - 10, y: leftTop.y - capLift + 5))
+        leftCap.closeSubpath()
+        context.fill(leftCap, with: .color(wallCapCream))
+        context.stroke(leftCap, with: .color(outlineColor), lineWidth: 1.6)
+
+        var rightCap = Path()
+        rightCap.move(to: topTop)
+        rightCap.addLine(to: rightTop)
+        rightCap.addLine(to: CGPoint(x: rightTop.x + 10, y: rightTop.y - capLift + 5))
+        rightCap.addLine(to: CGPoint(x: topTop.x, y: topTop.y - capLift))
+        rightCap.closeSubpath()
+        context.fill(rightCap, with: .color(wallCapCream))
+        context.stroke(rightCap, with: .color(outlineColor), lineWidth: 1.6)
+
+        // 6. Wall Fixtures (exact manifest IDs matching concept_salon.png + Seasonal Swaps)
+        let sconceId: String
+        let wallArtId: String
+        switch seasonalTheme {
+        case .newYear:
+            sconceId = "wall_sconce_firework"
+            wallArtId = "wall_art_seasonal_winter"
+        case .lunarNewYear:
+            sconceId = "wall_lantern_lunar"
+            wallArtId = "wall_art_seasonal_spring"
+        case .summer:
+            sconceId = "wall_sconce_classic"
+            wallArtId = "wall_art_seasonal_summer"
+        case .none:
+            sconceId = "wall_sconce_classic"
+            wallArtId = "wall_art_zen"
+        }
+
+        // Left Back Wall fixtures (tx = 0, SE angle)
+        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.80, liftY: 82))
+        drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 34))
+        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.56, liftY: 82))
+        drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.40, liftY: 16))
+        drawFurniture(&context, id: "wall_frame_botanical_small", angle: .se, at: wallPoint(tx: 0, ty: h * 0.28, liftY: 64))
+        drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.16, liftY: 16))
+
+        // Right Back Wall — 3 Sconces on Wood Slats (ty = 0, SW angle)
+        for frac in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)] {
+            drawFurniture(&context, id: sconceId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 86))
+        }
+
+        // Right Back Wall — Zen/Seasonal Art + 20-Color Polish Rack on Cream Section (ty = 0, SW angle)
+        let creamSpan = max(2.0, w - layout.woodSlatEndTx)
+        drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 36))
+        drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 32))
+    }
+
+    private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
+        let base = SalonFloorLayout.isoToScreen(tx: tx, ty: ty)
+        return CGPoint(x: base.x, y: base.y - liftY)
+    }
+
+    // MARK: - Depth-Sorted Floor Entities (Painter's Algorithm)
+
+    private enum DrawableFloorItem {
+        case cornerPlant(FloorDecorPlacement)
+        case pedicureStation(FloorStationSlot)
+        case pedicureCaddy(CGPoint)
+        case nailStation(FloorStationSlot)
+        case waitingChair(index: Int, slot: FloorStationSlot)
+        case receptionDesk(CGPoint)
+        case aquarium(CGPoint)
+        case idleTech(tech: FloorTechRenderState, pos: CGPoint, facing: IsometricAngle, anim: String)
+        case summerFlowerPot(CGPoint)
+
+        var depthY: CGFloat {
+            switch self {
+            case .cornerPlant(let p): return p.anchorPos.y
+            case .pedicureStation(let s): return s.anchorPos.y
+            case .pedicureCaddy(let p): return p.y
+            case .nailStation(let s): return s.anchorPos.y
+            case .waitingChair(_, let s): return s.anchorPos.y
+            case .receptionDesk(let p): return p.y
+            case .aquarium(let p): return p.y
+            case .idleTech(_, let pos, _, _): return pos.y
+            case .summerFlowerPot(let p): return p.y
+            }
+        }
+    }
+
+    private func drawDepthSortedFloorEntities(
+        context: inout GraphicsContext,
+        layout: SalonFloorLayout,
+        elapsed: Double
+    ) {
+        var items: [DrawableFloorItem] = []
+
+        for plant in layout.cornerPlants {
+            items.append(.cornerPlant(plant))
+        }
+        for slot in layout.pedicureStations {
+            items.append(.pedicureStation(slot))
+        }
+        for caddy in layout.pedicureCaddies {
+            items.append(.pedicureCaddy(caddy))
+        }
+        for slot in layout.nailStations {
+            items.append(.nailStation(slot))
+        }
+        for (idx, slot) in layout.waitingChairs.enumerated() {
+            items.append(.waitingChair(index: idx, slot: slot))
+        }
+        items.append(.receptionDesk(layout.receptionDeskAnchor))
+        items.append(.aquarium(layout.aquariumAnchor))
 
         if seasonalTheme == .summer {
-            drawFurniture(&context, id: "decor_flower_pot_summer", angle: .se, at: CGPoint(x: bounds.midX - 40, y: bounds.maxY - 64))
+            let potPos = CGPoint(x: layout.aquariumAnchor.x - 108, y: layout.aquariumAnchor.y + 12)
+            items.append(.summerFlowerPot(potPos))
         }
-    }
 
-    // MARK: - 5-Layer Nail Desk Stations (Blender 3D Holdout)
+        // Compute smooth waypoint roaming state for every Idle technician
+        let idleTechs = technicians.filter { $0.queueState == .idle }
+        for (idx, tech) in idleTechs.enumerated() {
+            let roam = computeIdleRoamState(
+                techIndex: idx,
+                waypoints: layout.walkwayWaypoints,
+                elapsed: elapsed,
+                tapReactionAnim: tech.activeTapReactionAnim
+            )
+            items.append(.idleTech(tech: tech, pos: roam.pos, facing: roam.facing, anim: roam.anim))
+        }
 
-    private func drawNailDeskStations(context: inout GraphicsContext, layout: SalonFloorLayout, elapsed: Double) {
-        for slot in layout.nailStations {
-            let deskPos = slot.anchorPos
-            let techPos = CGPoint(
-                x: deskPos.x + StationCompositeOffsets.nailTechFromDesk.x,
-                y: deskPos.y + StationCompositeOffsets.nailTechFromDesk.y
-            )
-            let stoolPos = CGPoint(
-                x: techPos.x + StationCompositeOffsets.nailTechStoolFromTech.x,
-                y: techPos.y + StationCompositeOffsets.nailTechStoolFromTech.y
-            )
-            let clientPos = CGPoint(
-                x: deskPos.x + StationCompositeOffsets.nailClientFromDesk.x,
-                y: deskPos.y + StationCompositeOffsets.nailClientFromDesk.y
-            )
-            let chairPos = CGPoint(
-                x: clientPos.x + StationCompositeOffsets.nailClientChairFromClient.x,
-                y: clientPos.y + StationCompositeOffsets.nailClientChairFromClient.y
-            )
+        // Painter's Algorithm sort by screen Y (back-to-front)
+        items.sort { $0.depthY < $1.depthY }
 
-            let occupant = technicians.first {
-                $0.occupiedSeat == .nailDesk(index: slot.index) ||
-                $0.occupiedSeat == .pedicureOverflowOnNailDesk(index: slot.index)
-            }
-
-            // Layer 1: nail_tech_stool (SW)
-            drawFurniture(&context, id: "nail_tech_stool", angle: .sw, at: stoolPos)
-            // Layer 2: nail_desk_unit (SW)
-            drawFurniture(&context, id: "nail_desk_unit", angle: .sw, at: deskPos)
-            // Layer 3: tech (SW, Holdout-cut)
-            if let tech = occupant {
-                let anim = tech.isHappyMoment ? "seated_happy" : "seated_work"
-                drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: .sw, at: techPos, elapsed: elapsed)
-            }
-            // Layer 4: nail_client_chair (NE)
-            drawFurniture(&context, id: "nail_client_chair", angle: .ne, at: chairPos)
-            // Layer 5: client (NE, seated_nail, Holdout-cut)
-            if let tech = occupant, let clientPreset = tech.activeClientPresetId {
-                drawClientSprite(&context, presetId: clientPreset, anim: "seated_nail", angle: .ne, at: clientPos, elapsed: elapsed)
+        for item in items {
+            switch item {
+            case .cornerPlant(let p):
+                drawFurniture(&context, id: p.id, angle: p.angle, at: p.anchorPos)
+            case .pedicureStation(let slot):
+                drawPedicureStation(context: &context, slot: slot, elapsed: elapsed)
+            case .pedicureCaddy(let pos):
+                drawFurniture(&context, id: "pedicure_side_caddy", angle: .sw, at: pos)
+            case .nailStation(let slot):
+                drawNailDeskStation(context: &context, slot: slot, elapsed: elapsed)
+            case .waitingChair(let idx, let slot):
+                drawWaitingChair(context: &context, index: idx, slot: slot, elapsed: elapsed)
+            case .receptionDesk(let pos):
+                drawReceptionDesk(context: &context, at: pos)
+            case .aquarium(let pos):
+                drawAquariumSingleTank(context: &context, at: pos, elapsed: elapsed)
+            case .idleTech(let tech, let pos, let facing, let anim):
+                drawIdleTechnician(context: &context, tech: tech, at: pos, facing: facing, anim: anim, elapsed: elapsed)
+            case .summerFlowerPot(let pos):
+                drawFurniture(&context, id: "decor_flower_pot_summer", angle: .se, at: pos)
             }
         }
     }
 
-    // MARK: - 5-Layer Pedicure Stations (Blender 3D Holdout + Submerged Feet)
+    // MARK: - 5-Layer Nail Desk Station (Blender 3D Holdout)
 
-    private func drawPedicureStations(context: inout GraphicsContext, layout: SalonFloorLayout, elapsed: Double) {
-        for slot in layout.pedicureStations {
-            let pediPos = slot.anchorPos
-            let platformPos = CGPoint(
-                x: pediPos.x + StationCompositeOffsets.pediPlatformFromPedi.x,
-                y: pediPos.y + StationCompositeOffsets.pediPlatformFromPedi.y
-            )
-            let clientPos = CGPoint(
-                x: pediPos.x + StationCompositeOffsets.pediClientFromPedi.x,
-                y: pediPos.y + StationCompositeOffsets.pediClientFromPedi.y
-            )
-            let techPos = CGPoint(
-                x: pediPos.x + StationCompositeOffsets.pediTechFromPedi.x,
-                y: pediPos.y + StationCompositeOffsets.pediTechFromPedi.y
-            )
-            let stoolPos = CGPoint(
-                x: techPos.x + StationCompositeOffsets.pediTechStoolFromTech.x,
-                y: techPos.y + StationCompositeOffsets.pediTechStoolFromTech.y
-            )
+    private func drawNailDeskStation(context: inout GraphicsContext, slot: FloorStationSlot, elapsed: Double) {
+        let deskPos = slot.anchorPos
+        let techPos = CGPoint(
+            x: deskPos.x + StationCompositeOffsets.nailTechFromDesk.x,
+            y: deskPos.y + StationCompositeOffsets.nailTechFromDesk.y
+        )
+        let stoolPos = CGPoint(
+            x: techPos.x + StationCompositeOffsets.nailTechStoolFromTech.x,
+            y: techPos.y + StationCompositeOffsets.nailTechStoolFromTech.y
+        )
+        let clientPos = CGPoint(
+            x: deskPos.x + StationCompositeOffsets.nailClientFromDesk.x,
+            y: deskPos.y + StationCompositeOffsets.nailClientFromDesk.y
+        )
+        let chairPos = CGPoint(
+            x: clientPos.x + StationCompositeOffsets.nailClientChairFromClient.x,
+            y: clientPos.y + StationCompositeOffsets.nailClientChairFromClient.y
+        )
 
-            let occupant = technicians.first { $0.occupiedSeat == .pedicureChair(index: slot.index) }
+        let occupant = technicians.first {
+            $0.occupiedSeat == .nailDesk(index: slot.index) ||
+            $0.occupiedSeat == .pedicureOverflowOnNailDesk(index: slot.index)
+        }
 
-            // Layer 1: pedicure_platform_module (SW)
-            drawFurniture(&context, id: "pedicure_platform_module", angle: .sw, at: platformPos)
-            // Layer 2: pedicure_chair_basin (SW, with 3D spa water)
-            drawFurniture(&context, id: "pedicure_chair_basin", angle: .sw, at: pediPos)
-            // Layer 3: client (SW, seated_pedi, Holdout-cut)
-            if let tech = occupant, let clientPreset = tech.activeClientPresetId {
-                drawClientSprite(&context, presetId: clientPreset, anim: "seated_pedi", angle: .sw, at: clientPos, elapsed: elapsed)
-            }
-            // Layer 4: pedicure_tech_stool (SW)
-            drawFurniture(&context, id: "pedicure_tech_stool", angle: .sw, at: stoolPos)
-            // Layer 5: tech (NE, Holdout-cut)
-            if let tech = occupant {
-                let anim = tech.isHappyMoment ? "seated_happy" : "seated_work"
-                drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: .ne, at: techPos, elapsed: elapsed)
-            }
+        // Layer 1: nail_tech_stool (SW)
+        drawFurniture(&context, id: "nail_tech_stool", angle: .sw, at: stoolPos)
+        // Layer 2: nail_desk_unit (SW)
+        drawFurniture(&context, id: "nail_desk_unit", angle: .sw, at: deskPos)
+        // Layer 3: tech (SW, Holdout-cut)
+        if let tech = occupant {
+            let anim = tech.isHappyMoment ? "seated_happy" : "seated_work"
+            drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: .sw, at: techPos, elapsed: elapsed)
+        }
+        // Layer 4: nail_client_chair (NE)
+        drawFurniture(&context, id: "nail_client_chair", angle: .ne, at: chairPos)
+        // Layer 5: client (NE, seated_nail, Holdout-cut)
+        if let tech = occupant, let clientPreset = tech.activeClientPresetId {
+            drawClientSprite(&context, presetId: clientPreset, anim: "seated_nail", angle: .ne, at: clientPos, elapsed: elapsed)
         }
     }
 
-    // MARK: - 6-Layer Freshwater Aquarium Interleave
+    // MARK: - 5-Layer Pedicure Station (Blender 3D Holdout + Submerged Feet)
 
-    private func drawAquariumSixLayers(context: inout GraphicsContext, layout: SalonFloorLayout, elapsed: Double) {
-        let pos = layout.aquariumAnchor
-        // Layer 1: fish_tank_cabinet_base (SE)
-        drawFurniture(&context, id: "fish_tank_cabinet_base", angle: .se, at: pos)
+    private func drawPedicureStation(context: inout GraphicsContext, slot: FloorStationSlot, elapsed: Double) {
+        let pediPos = slot.anchorPos
+        let platformPos = CGPoint(
+            x: pediPos.x + StationCompositeOffsets.pediPlatformFromPedi.x,
+            y: pediPos.y + StationCompositeOffsets.pediPlatformFromPedi.y
+        )
+        let clientPos = CGPoint(
+            x: pediPos.x + StationCompositeOffsets.pediClientFromPedi.x,
+            y: pediPos.y + StationCompositeOffsets.pediClientFromPedi.y
+        )
+        let techPos = CGPoint(
+            x: pediPos.x + StationCompositeOffsets.pediTechFromPedi.x,
+            y: pediPos.y + StationCompositeOffsets.pediTechFromPedi.y
+        )
+        let stoolPos = CGPoint(
+            x: techPos.x + StationCompositeOffsets.pediTechStoolFromTech.x,
+            y: techPos.y + StationCompositeOffsets.pediTechStoolFromTech.y
+        )
 
-        // Inner glass clip region relative to tank anchor
-        let glassRect = CGRect(x: pos.x - 56, y: pos.y - 160, width: 148, height: 82)
+        let occupant = technicians.first { $0.occupiedSeat == .pedicureChair(index: slot.index) }
+
+        // Layer 1: pedicure_platform_module (SW)
+        drawFurniture(&context, id: "pedicure_platform_module", angle: .sw, at: platformPos)
+        // Layer 2: pedicure_chair_basin (SW, with 3D spa water)
+        drawFurniture(&context, id: "pedicure_chair_basin", angle: .sw, at: pediPos)
+        // Layer 3: client (SW, seated_pedi, Holdout-cut)
+        if let tech = occupant, let clientPreset = tech.activeClientPresetId {
+            drawClientSprite(&context, presetId: clientPreset, anim: "seated_pedi", angle: .sw, at: clientPos, elapsed: elapsed)
+        }
+        // Layer 4: pedicure_tech_stool (SW)
+        drawFurniture(&context, id: "pedicure_tech_stool", angle: .sw, at: stoolPos)
+        // Layer 5: tech (NE, Holdout-cut)
+        if let tech = occupant {
+            let anim = tech.isHappyMoment ? "seated_happy" : "seated_work"
+            drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: .ne, at: techPos, elapsed: elapsed)
+        }
+    }
+
+    // MARK: - Single-Tank Isometric Aquarium Interleave (Matched to aquarium_preview.html)
+
+    private func drawAquariumSingleTank(context: inout GraphicsContext, at anchor: CGPoint, elapsed: Double) {
+        // Layer 1: fish_tank_cabinet_base (SE) — drawn ONCE (no duplicated offset glass sprite!)
+        guard let baseSprite = furnitureStore?.sprite(id: "fish_tank_cabinet_base", angle: .se) else { return }
+        let tankOrigin = CGPoint(x: anchor.x - baseSprite.pivotPt.x, y: anchor.y - baseSprite.pivotPt.y)
+        drawCGImage(&context, image: baseSprite.image, in: CGRect(origin: tankOrigin, size: baseSprite.sizePt), flipX: baseSprite.flipX)
+
+        // Exact @1x sand-floor corners inside fish_tank_cabinet_base (half of aquarium_preview.html @2x corners)
+        let p00 = CGPoint(x: 12.0, y: 187.5)   // Left-Back
+        let p01 = CGPoint(x: 66.0, y: 217.0)   // Left-Front
+        let p10 = CGPoint(x: 198.0, y: 94.0)   // Right-Back
+        let p11 = CGPoint(x: 252.5, y: 124.0)  // Right-Front
+        let waterH: CGFloat = 74.0
+
+        func tankPoint(u: CGFloat, v: CGFloat, z: CGFloat) -> CGPoint {
+            let bx = (1 - u) * (1 - v) * p00.x + (1 - u) * v * p01.x + u * (1 - v) * p10.x + u * v * p11.x
+            let by = (1 - u) * (1 - v) * p00.y + (1 - u) * v * p01.y + u * (1 - v) * p10.y + u * v * p11.y
+            return CGPoint(x: tankOrigin.x + bx, y: tankOrigin.y + by - z * waterH)
+        }
+
+        // Exact isometric water volume clip polygon
+        var waterClip = Path()
+        waterClip.move(to: tankPoint(u: 0, v: 0, z: 1.0))
+        waterClip.addLine(to: tankPoint(u: 1, v: 0, z: 1.0))
+        waterClip.addLine(to: tankPoint(u: 1, v: 1, z: 1.0))
+        waterClip.addLine(to: tankPoint(u: 1, v: 1, z: 0.0))
+        waterClip.addLine(to: tankPoint(u: 0, v: 1, z: 0.0))
+        waterClip.addLine(to: tankPoint(u: 0, v: 0, z: 0.0))
+        waterClip.closeSubpath()
+
         context.drawLayer { inner in
-            inner.clip(to: Path(glassRect))
+            inner.clip(to: waterClip)
 
-            // Layer 2: back-lane koi & bubbles
-            drawAquariumLane(&inner, lane: .back, in: glassRect, elapsed: elapsed)
-            // Layer 3: aquarium_plant_cluster
-            drawFurniture(&inner, id: "aquarium_plant_cluster", angle: .se, at: CGPoint(x: glassRect.midX, y: glassRect.maxY - 6))
-            // Layer 4: front-lane koi, pellets & bubbles
-            drawAquariumLane(&inner, lane: .front, in: glassRect, elapsed: elapsed)
-            for pellet in aquarium.pellets {
-                let px = glassRect.minX + pellet.x * glassRect.width
-                let py = glassRect.minY + pellet.y * glassRect.height
-                inner.fill(Path(ellipseIn: CGRect(x: px - 2, y: py - 2, width: 4, height: 4)), with: .color(.brown))
+            // Layer 2: Back-lane koi & bubbles
+            drawAquariumLane(&inner, lane: .back, elapsed: elapsed, tankPoint: tankPoint)
+
+            // Layer 3: 3 swaying aquarium_plant_cluster sprites on the sandy floor
+            for uPos in [CGFloat(0.24), CGFloat(0.54), CGFloat(0.76)] {
+                let pt = tankPoint(u: uPos, v: 0.46, z: 0.0)
+                drawFurniture(&inner, id: "aquarium_plant_cluster", angle: .se, at: pt)
             }
-            // Layer 5: 15% front-glass tint & sheen
-            inner.fill(Path(glassRect), with: .color(Color.cyan.opacity(0.15)))
-        }
 
-        // Layer 6: fish_tank_glass_front bezels on top
-        drawFurniture(&context, id: "fish_tank_glass_front", angle: .se, at: pos)
+            // Layer 4: Front-lane koi, food pellets & bubbles
+            drawAquariumLane(&inner, lane: .front, elapsed: elapsed, tankPoint: tankPoint)
+            for pellet in aquarium.pellets {
+                let pt = tankPoint(u: pellet.x, v: 0.55, z: 1.0 - pellet.y)
+                inner.fill(Path(ellipseIn: CGRect(x: pt.x - 1.8, y: pt.y - 1.8, width: 3.6, height: 3.6)), with: .color(.brown))
+            }
+
+            // Layer 5: 15% turquoise front-glass tint & subtle sheen
+            var frontGlass = Path()
+            frontGlass.move(to: tankPoint(u: 0, v: 1, z: 1.0))
+            frontGlass.addLine(to: tankPoint(u: 1, v: 1, z: 1.0))
+            frontGlass.addLine(to: tankPoint(u: 1, v: 1, z: 0.0))
+            frontGlass.addLine(to: tankPoint(u: 0, v: 1, z: 0.0))
+            frontGlass.closeSubpath()
+            inner.fill(frontGlass, with: .color(Color(red: 118 / 255, green: 205 / 255, blue: 224 / 255).opacity(0.15)))
+        }
     }
 
-    private func drawAquariumLane(_ context: inout GraphicsContext, lane: AquariumDepthLane, in rect: CGRect, elapsed: Double) {
+    private func drawAquariumLane(
+        _ context: inout GraphicsContext,
+        lane: AquariumDepthLane,
+        elapsed: Double,
+        tankPoint: (CGFloat, CGFloat, CGFloat) -> CGPoint
+    ) {
+        let laneV: CGFloat = (lane == .back) ? 0.28 : 0.72
+
         for bubble in aquarium.bubbles where bubble.lane == lane {
-            let bx = rect.minX + bubble.x * rect.width
-            let by = rect.minY + bubble.y * rect.height
-            let r = bubble.radius
+            let pt = tankPoint(bubble.x, laneV, 1.0 - bubble.y)
+            let r = max(1.0, bubble.radius * 0.65)
             context.stroke(
-                Path(ellipseIn: CGRect(x: bx - r, y: by - r, width: r * 2, height: r * 2)),
+                Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)),
                 with: .color(Color.white.opacity(0.65)),
-                lineWidth: 1
+                lineWidth: 0.9
             )
         }
 
         for fish in aquarium.fishes where fish.lane == lane {
-            let fx = rect.minX + fish.x * rect.width
-            let fy = rect.minY + fish.y * rect.height
+            let pt = tankPoint(fish.x, laneV, max(0.15, min(0.85, 1.0 - fish.y)))
             if let sheet = characterCache?.fishSheet(fishId: fish.species.rawValue, angle: fish.facingAngle) {
                 let frameIdx = Int(elapsed * Double(sheet.fps)) % max(1, sheet.frameCount)
                 if let frame = sheet.croppedFrame(at: frameIdx) {
-                    let w = sheet.frameSizePt.width * fish.scale
-                    let h = sheet.frameSizePt.height * fish.scale
-                    let drawRect = CGRect(x: fx - w / 2, y: fy - h / 2, width: w, height: h)
+                    let w = sheet.frameSizePt.width * fish.scale * 0.85
+                    let h = sheet.frameSizePt.height * fish.scale * 0.85
+                    let drawRect = CGRect(x: pt.x - w / 2, y: pt.y - h / 2, width: w, height: h)
                     drawCGImage(&context, image: frame, in: drawRect, flipX: sheet.flipX)
                 }
             }
         }
     }
 
-    // MARK: - Waiting Area (Rug, Reception Desk, 4 Zero-Gravity Massage Chairs)
+    // MARK: - Waiting Area: Reception Desk (with Flower Vase & POS Tablet) & 4 Massage Chairs
 
-    private func drawWaitingArea(context: inout GraphicsContext, layout: SalonFloorLayout, elapsed: Double) {
-        drawFurniture(&context, id: "waiting_circular_rug", angle: .se, at: layout.waitingRugAnchor)
-        drawFurniture(&context, id: "reception_desk_curved", angle: .se, at: layout.receptionDeskAnchor)
+    private func drawReceptionDesk(context: inout GraphicsContext, at anchor: CGPoint) {
+        drawFurniture(&context, id: "reception_desk", angle: .sw, at: anchor)
+        // Flower vase on left counter corner & POS tablet on center-right counter
+        drawFurniture(&context, id: "reception_flower_vase", angle: .se, at: CGPoint(x: anchor.x - 56, y: anchor.y - 52))
+        drawFurniture(&context, id: "reception_pos_tablet", angle: .sw, at: CGPoint(x: anchor.x + 12, y: anchor.y - 34))
+    }
 
-        for (idx, slot) in layout.waitingChairs.enumerated() {
-            let wchairPos = slot.anchorPos
-            // Layer 1: waiting_massage_chair (SW)
-            drawFurniture(&context, id: "waiting_massage_chair", angle: .sw, at: wchairPos)
-            // Layer 2: client (SW, seated_waiting, Holdout-cut)
-            if idx < waitingClientPresetIds.count {
-                let clientPos = CGPoint(
-                    x: wchairPos.x + StationCompositeOffsets.waitingClientFromChair.x,
-                    y: wchairPos.y + StationCompositeOffsets.waitingClientFromChair.y
-                )
-                drawClientSprite(&context, presetId: waitingClientPresetIds[idx], anim: "seated_waiting", angle: .sw, at: clientPos, elapsed: elapsed)
-            }
+    private func drawWaitingChair(
+        context: inout GraphicsContext,
+        index: Int,
+        slot: FloorStationSlot,
+        elapsed: Double
+    ) {
+        let wchairPos = slot.anchorPos
+        // Layer 1: waiting_massage_chair (SW)
+        drawFurniture(&context, id: "waiting_massage_chair", angle: .sw, at: wchairPos)
+        // Layer 2: client (SW, seated_waiting, Holdout-cut)
+        if index < waitingClientPresetIds.count {
+            let clientPos = CGPoint(
+                x: wchairPos.x + StationCompositeOffsets.waitingClientFromChair.x,
+                y: wchairPos.y + StationCompositeOffsets.waitingClientFromChair.y
+            )
+            drawClientSprite(&context, presetId: waitingClientPresetIds[index], anim: "seated_waiting", angle: .sw, at: clientPos, elapsed: elapsed)
         }
     }
 
-    // MARK: - Idle Roaming Technicians
+    // MARK: - Smooth Waypoint Roaming for Idle Technicians
 
-    private func drawIdleTechnicians(context: inout GraphicsContext, layout: SalonFloorLayout, elapsed: Double) {
-        let idleTechs = technicians.filter { $0.queueState == .idle }
-        let bounds = layout.idleRoamingBounds
-        for (idx, tech) in idleTechs.enumerated() {
-            let frac = Double(idx + 1) / Double(idleTechs.count + 1)
-            let roamX = bounds.minX + bounds.width * frac + sin(elapsed * 0.4 + Double(idx)) * 12
-            let roamY = bounds.midY + cos(elapsed * 0.3 + Double(idx)) * 10
-            let pos = CGPoint(x: roamX, y: roamY)
-
-            // Ground shadow ellipse (#3D2B1F at 15% opacity)
-            let shadowRect = CGRect(x: pos.x - 18, y: pos.y - 6, width: 36, height: 12)
-            context.fill(
-                Path(ellipseIn: shadowRect),
-                with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.15))
-            )
-
-            let anim = tech.activeTapReactionAnim ?? "idle"
-            drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: .se, at: pos, elapsed: elapsed)
+    private func computeIdleRoamState(
+        techIndex: Int,
+        waypoints: [CGPoint],
+        elapsed: Double,
+        tapReactionAnim: String?
+    ) -> (pos: CGPoint, facing: IsometricAngle, anim: String) {
+        guard !waypoints.isEmpty else {
+            return (.zero, .se, tapReactionAnim ?? "idle")
         }
+        if waypoints.count == 1 || elapsed <= 0 {
+            let pt = waypoints[techIndex % waypoints.count]
+            return (pt, (techIndex % 2 == 0) ? .se : .sw, tapReactionAnim ?? "idle")
+        }
+
+        // Deterministic staggered cycle: 4.0s walking between waypoints + 3.2s calm idle pause
+        let walkDur: Double = 4.0
+        let pauseDur: Double = 3.2
+        let segmentDur = walkDur + pauseDur
+        let staggered = elapsed + Double(techIndex) * 5.7
+        let segmentIdx = Int(floor(staggered / segmentDur))
+        let localT = staggered - Double(segmentIdx) * segmentDur
+
+        // Offset each technician's route order so idle techs don't walk on top of each other
+        let stepStride = (techIndex % 2 == 0) ? 1 : 2
+        let fromIdx = (techIndex * 2 + segmentIdx * stepStride) % waypoints.count
+        let toIdx = (fromIdx + stepStride) % waypoints.count
+
+        let fromPt = waypoints[fromIdx]
+        let toPt = waypoints[toIdx]
+
+        // Small deterministic lateral offset so two techs visiting the same waypoint never overlap
+        let laneJitter = CGPoint(
+            x: CGFloat((techIndex % 3) - 1) * 18.0,
+            y: CGFloat(((techIndex / 3) % 2) * 14 - 7)
+        )
+        let start = CGPoint(x: fromPt.x + laneJitter.x, y: fromPt.y + laneJitter.y)
+        let end = CGPoint(x: toPt.x + laneJitter.x, y: toPt.y + laneJitter.y)
+
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let facing = isometricFacing(dx: dx, dy: dy)
+
+        if let tapAnim = tapReactionAnim {
+            return (start, .se, tapAnim)
+        }
+
+        if localT < walkDur {
+            let t = CGFloat(localT / walkDur)
+            // Smoothstep easing for natural start/stop stride
+            let smooth = t * t * (3 - 2 * t)
+            let pos = CGPoint(x: start.x + dx * smooth, y: start.y + dy * smooth)
+            return (pos, facing, "walk")
+        } else {
+            return (end, (techIndex % 2 == 0) ? .se : .sw, "idle")
+        }
+    }
+
+    private func isometricFacing(dx: CGFloat, dy: CGFloat) -> IsometricAngle {
+        if dy >= 0 {
+            return dx >= 0 ? .se : .sw
+        } else {
+            return dx >= 0 ? .ne : .nw
+        }
+    }
+
+    private func drawIdleTechnician(
+        context: inout GraphicsContext,
+        tech: FloorTechRenderState,
+        at pos: CGPoint,
+        facing: IsometricAngle,
+        anim: String,
+        elapsed: Double
+    ) {
+        // Ground shadow ellipse (#3D2B1F at 15% opacity)
+        let shadowRect = CGRect(x: pos.x - 18, y: pos.y - 6, width: 36, height: 12)
+        context.fill(
+            Path(ellipseIn: shadowRect),
+            with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.15))
+        )
+        drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: facing, at: pos, elapsed: elapsed)
     }
 
     // MARK: - Sprite Drawing Primitives
