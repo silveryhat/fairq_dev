@@ -131,6 +131,26 @@ Because initial iOS development and asset generation occur on Windows before com
   - Interactive Tap-to-Feed, Growth, Cooldown & Spawning: Moving micro-bubbles rise continuously from the sand floor; tapping anywhere on the fish tank in Live mode drops sinking fish-food pellets that nearby koi curve toward and eat. Feeding is capped at **3 feedings per hour** (rolling `3600s` window, persisted) to prevent spam. The tank starts with **5 small koi** (`0.26x` of `256x192`); each pellet eaten grows the koi smoothly (`+0.07x`) up to a maximum of **1/4th of the tank length** (`0.70x` of `256x192`, `~104px @2x`). When a koi reaches max length, it spawns **1 tiny baby koi** (`0.18x` of `256x192`, same species) up to a maximum tank capacity of **20 fishes**.
 - Idle Floor Behavior: Roaming technicians avoid furniture/other-tech collision bounds inside the Work Area, pause at 0 fps in Static mode, Full Roster mode, Lock/Gate overlays, and after 30m inactivity (Auto-Idle Power Saver).
 
+### 2.4 Implementation Gotchas & Engineering Guardrails (Learned from Phase 1 QA)
+Future agents rebuilding iOS or porting Phase 2 Android MUST follow these verified rules to avoid regressions:
+1. **Use Exact Manifest Sprite IDs & Single-Tank Bezel Clipping (`furniture_manifest.json`):**
+   - Never guess asset IDs; verify exact keys (`waiting_rug_circular`, `reception_desk`, `wall_sconce_classic`, `wall_mirror_oval`, `wall_frame_botanical_small` mirrored `.sw` on the left wall, `plant_potted_monstera`/`tall_leafy`/`broadleaf`).
+   - Do **NOT** draw `fish_tank_glass_front` separately (its `pivot_px` differs from `fish_tank_cabinet_base`, causing a duplicated offset tank). Draw `fish_tank_cabinet_base` once, clip water/fish/plants to the exact inner glass polygon, and draw Layer 6 front bezels by clipping `fish_tank_cabinet_base` itself (matching `aquarium_preview.html`).
+2. **Calibrated Room Proportions & Aisle Clearances:**
+   - Render a true 2:1 dimetric room (`wallHeightPt >= 330pt` so `277pt` sunlit windows fit comfortably and sconces mount high at `liftY: 165–190` clear of chairs/plants), full-span right wood-slat wall, oak plank tiling (`128x73` per `1x1` tile), and 3D floor slab edge.
+   - Space Pedicure Chairs `>= 2.30` tiles apart (`~294pt > 256pt` riser slab width) so wooden platforms never overlap; keep a roomy central aisle between Pedicure and Nail Desks; space Waiting Massage Chairs `>= 1.85` tiles apart; scale Reception Desk (`1.5x`, with `1.28x` rug shifted east away from the floor edge and vase/tablet seated on the brown counter), Zen Art (`1.3x`), and Polish Rack (`1.2x`).
+3. **Zero `@State` Frame Churn, Natural Walk & Swim Cadence:**
+   - Never mutate SwiftUI `@State` (`lastFrameDate`) inside a `24 fps` `TimelineView` / `.onChange` loop; track elapsed time inside `AquariumSimulation.step(at:)` instead.
+   - Scale aquarium `(du, dv)` velocity by `tankLen = 3.6` and `tankDepth = 1.05` before computing 4-way isometric `facingAngle`, and drive per-fish tail-swish `animTime` + `depthScale` + nose pitch `tilt`.
+   - `walk_SE@2x.png` contains 3 walk cycles (6 steps) per 12 frames: play `"walk"` at **`5.5 fps`** paired with **`72 pt/sec`** constant linear movement along strictly isometric-axis open walkway segments (avoiding `smoothstep` easing or furniture overlap) to prevent foot-sliding.
+4. **Finger-Anchored Pinch-to-Zoom & Tap Hit-Testing:**
+   - SwiftUI `MagnificationGesture` on iOS 15+ scales around `(0,0)` instead of the fingers. Use a `UIViewRepresentable` (`UIPinchGestureRecognizer` + `UIPanGestureRecognizer` + single/double tap) reading `gesture.location(in: view)` for true finger-anchored zoom, and convert single-tap coordinates to world space to hit-test idle technicians (playing reactions at `currentPos` without teleporting) or the aquarium tank specifically (drawing visible `3.2pt` outlined pellets + toast feedback).
+5. **SwiftUI, iPadOS, Localization & CI Guardrails:**
+   - **iPad Sheets & `Form` Buttons:** Always attach `.navigationViewStyle(.stack)` to modal `NavigationView`s (prevents collapsed split-view sidebars on iPadOS) and `.buttonStyle(.borderless)` to inline buttons inside `Form`/`List` rows (prevents one tap firing every button in the row).
+   - **iPhone Portrait Ergonomics:** Put the top header/stats inside the vertical `ScrollView` (non-sticky), pin `Assign / Clock-In` via `LazyVStack(pinnedViews: [.sectionHeaders])`, provide a collapsible `"Salon Floor"` toggle, and keep the bottom tip bar minimal in height.
+   - **CI Signing & XCTest Host:** Do **NOT** pass `CODE_SIGNING_ALLOWED=NO` to Simulator `xcodebuild test` (breaks Keychain `SecItemAdd` `-34018`; retain it only for `build-unsigned-ipa`). Check `XCTestConfigurationFilePath` in `FairQApp.swift` to render `Color.clear` during unit tests so live `24 fps` canvas timers do not starve `.main` test expectations.
+   - **100% Localization Parity:** Route all modal titles, buttons, status labels, and tip bar labels—not just event log entries—through `LocalizationManager` (`en.json` / `vi.json`).
+
 
 3. STEP-BY-STEP BUILD MILESTONES (EXECUTE SEQUENTIALLY IN ANTIGRAVITY / CODEX)
 --------------------------------------------------------------------------------
