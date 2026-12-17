@@ -4,6 +4,7 @@ import SwiftUI
 
 public struct ClockInModalView: View {
     @ObservedObject var viewModel: LiveQueueViewModel
+    @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
     public var body: some View {
@@ -11,12 +12,12 @@ public struct ClockInModalView: View {
         NavigationView {
             Group {
                 if viewModel.shiftState.technicians.values.filter({ $0.activeStatus == .active }).isEmpty {
-                    Text("No active technicians yet. Add technicians in Salon Portal → My Technicians.")
+                    Text(localization.string(for: "queue.modal.clock_in.none"))
                         .foregroundColor(FairQTheme.espressoSecondary)
                         .multilineTextAlignment(.center)
                         .padding()
                 } else if unclocked.isEmpty {
-                    Text("All active technicians are already clocked in.")
+                    Text(localization.string(for: "queue.modal.clock_in.all_in"))
                         .foregroundColor(FairQTheme.espressoSecondary)
                         .padding()
                 } else {
@@ -31,7 +32,7 @@ public struct ClockInModalView: View {
                                     .font(.headline)
                                     .foregroundColor(FairQTheme.espresso)
                                 Spacer()
-                                Text("Clock In")
+                                Text(localization.string(for: "queue.action.clock_in"))
                                     .font(.subheadline.bold())
                                     .foregroundColor(FairQTheme.sageTeal)
                             }
@@ -39,10 +40,10 @@ public struct ClockInModalView: View {
                     }
                 }
             }
-            .navigationTitle("Clock In")
+            .navigationTitle(localization.string(for: "queue.action.clock_in"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(localization.string(for: "common.close")) { dismiss() }
                 }
             }
         }
@@ -54,6 +55,7 @@ public struct ClockInModalView: View {
 
 public struct AssignServiceModalView: View {
     @ObservedObject var viewModel: LiveQueueViewModel
+    @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedTechId: String = ""
@@ -77,16 +79,16 @@ public struct AssignServiceModalView: View {
         NavigationView {
             Form {
                 if eligibleTechs.isEmpty {
-                    Text("No technicians are clocked in. Clock in or return a technician from break first.")
+                    Text(localization.string(for: "queue.modal.assign.no_clocked_in"))
                         .foregroundColor(FairQTheme.espressoSecondary)
                 } else {
-                    Section(header: Text("Technician")) {
+                    Section(header: Text(localization.string(for: "queue.modal.assign.technician"))) {
                         if snap.idle.isEmpty {
                             Text("All technicians currently busy — service will be queued")
                                 .font(.caption)
                                 .foregroundColor(FairQTheme.upNextCoralText)
                         }
-                        Picker("Assign To", selection: $selectedTechId) {
+                        Picker(localization.string(for: "queue.modal.assign.assign_to"), selection: $selectedTechId) {
                             ForEach(eligibleTechs, id: \.id) { tech in
                                 Text("\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) pts)")
                                     .tag(tech.id)
@@ -94,10 +96,10 @@ public struct AssignServiceModalView: View {
                         }
                     }
 
-                    Section(header: Text("Visit Type")) {
-                        Picker("Type", selection: $isAppointment) {
-                            Text("Walk-In").tag(false)
-                            Text("Appointment").tag(true)
+                    Section(header: Text(localization.string(for: "queue.modal.assign.visit_type"))) {
+                        Picker(localization.string(for: "queue.modal.assign.visit_type"), selection: $isAppointment) {
+                            Text(localization.string(for: "queue.modal.assign.walk_in")).tag(false)
+                            Text(localization.string(for: "queue.modal.assign.appointment")).tag(true)
                         }
                         .pickerStyle(.segmented)
                         if isAppointment && viewModel.appointmentReductionPct > 0 {
@@ -107,8 +109,8 @@ public struct AssignServiceModalView: View {
                         }
                     }
 
-                    Section(header: Text("Service Selection")) {
-                        Toggle("Custom / Unlisted Service", isOn: $useCustomService)
+                    Section(header: Text(localization.string(for: "queue.modal.assign.service_selection"))) {
+                        Toggle(localization.string(for: "queue.modal.assign.custom_service"), isOn: $useCustomService)
                         if useCustomService {
                             TextField("Service Name", text: $customName)
                             TextField("Price ($)", text: $customPriceDollars)
@@ -136,7 +138,7 @@ public struct AssignServiceModalView: View {
                                 }
                             }
                             if selectedCatalogIds.count >= 2 {
-                                Toggle("Same Client", isOn: $sameClient)
+                                Toggle(localization.string(for: "queue.modal.assign.same_client"), isOn: $sameClient)
                             }
                         }
                     }
@@ -158,13 +160,13 @@ public struct AssignServiceModalView: View {
                     }
                 }
             }
-            .navigationTitle("Assign Service")
+            .navigationTitle(localization.string(for: "queue.action.assign"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(localization.string(for: "common.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Confirm") { submit() }
+                    Button(localization.string(for: "common.confirm")) { submit() }
                         .disabled(!canSubmit)
                 }
             }
@@ -239,6 +241,7 @@ public struct AssignServiceModalView: View {
 public struct FinishServiceModalView: View {
     @ObservedObject var viewModel: LiveQueueViewModel
     public let techId: String
+    @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
     public var body: some View {
@@ -246,7 +249,7 @@ public struct FinishServiceModalView: View {
         let active = viewModel.activeService(for: techId)
         NavigationView {
             VStack(spacing: 16) {
-                Text("Finish Active Service?")
+                Text(localization.string(for: "queue.modal.finish.prompt"))
                     .font(.headline)
                     .foregroundColor(FairQTheme.espresso)
                 if let tech, let active {
@@ -258,7 +261,7 @@ public struct FinishServiceModalView: View {
                     viewModel.finishActiveService(for: techId)
                     dismiss()
                 } label: {
-                    Text("Confirm Finish")
+                    Text(localization.string(for: "queue.modal.finish.confirm"))
                         .font(.headline)
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -270,10 +273,10 @@ public struct FinishServiceModalView: View {
                 Spacer()
             }
             .padding(.top, 24)
-            .navigationTitle("Finish")
+            .navigationTitle(localization.string(for: "queue.modal.finish.title"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(localization.string(for: "common.cancel")) { dismiss() }
                 }
             }
         }
@@ -286,6 +289,7 @@ public struct FinishServiceModalView: View {
 public struct ModifyServiceModalView: View {
     @ObservedObject var viewModel: LiveQueueViewModel
     public let techId: String
+    @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
     public var body: some View {
@@ -297,7 +301,9 @@ public struct ModifyServiceModalView: View {
                         HStack {
                             Text(svc.serviceName).font(.headline).foregroundColor(FairQTheme.espresso)
                             Spacer()
-                            Text(svc.status == .active ? "Active" : "Queued")
+                            Text(svc.status == .active
+                                 ? localization.string(for: "queue.modal.modify.active")
+                                 : localization.string(for: "queue.modal.modify.queued"))
                                 .font(.caption.bold())
                                 .foregroundColor(FairQTheme.sageTeal)
                         }
@@ -305,7 +311,7 @@ public struct ModifyServiceModalView: View {
                             .font(.caption)
                             .foregroundColor(FairQTheme.espressoSecondary)
                         HStack(spacing: 10) {
-                            Button("Void Service", role: .destructive) {
+                            Button(localization.string(for: "queue.modal.modify.void"), role: .destructive) {
                                 viewModel.modifyVoid(serviceId: svc.id)
                                 dismiss()
                             }
@@ -315,10 +321,10 @@ public struct ModifyServiceModalView: View {
                     .padding(.vertical, 4)
                 }
             }
-            .navigationTitle("Modify Services")
+            .navigationTitle(localization.string(for: "queue.modal.modify.title"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(localization.string(for: "common.close")) { dismiss() }
                 }
             }
         }
@@ -331,6 +337,7 @@ public struct ModifyServiceModalView: View {
 public struct TransferServiceModalView: View {
     @ObservedObject var viewModel: LiveQueueViewModel
     public let sourceTechId: String
+    @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var recipientTechId: String = ""
@@ -347,7 +354,7 @@ public struct TransferServiceModalView: View {
         NavigationView {
             Form {
                 if recipients.isEmpty {
-                    Text("No other clocked-in technicians available to receive a transfer.")
+                    Text(localization.string(for: "queue.modal.transfer.no_recipients"))
                         .foregroundColor(FairQTheme.espressoSecondary)
                 } else {
                     Section(header: Text("Transfer To")) {
@@ -394,13 +401,13 @@ public struct TransferServiceModalView: View {
                     }
                 }
             }
-            .navigationTitle("Transfer")
+            .navigationTitle(localization.string(for: "queue.modal.transfer.title"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(localization.string(for: "common.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Transfer") {
+                    Button(localization.string(for: "queue.action.transfer")) {
                         let keptMap = selectedServiceIds.reduce(into: [String: Int]()) { dict, id in
                             dict[id] = Int((keptTenthsByServiceId[id] ?? 0).rounded())
                         }
@@ -433,6 +440,7 @@ public struct TransferServiceModalView: View {
 public struct BreakPromptModalView: View {
     @ObservedObject var viewModel: LiveQueueViewModel
     public let techId: String
+    @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
     public var body: some View {
@@ -442,7 +450,7 @@ public struct BreakPromptModalView: View {
                     viewModel.goOnBreak(techId: techId, remark: .onBreak)
                     dismiss()
                 } label: {
-                    Text("On Break")
+                    Text(localization.string(for: "queue.status.on_break"))
                         .font(.headline)
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -455,7 +463,7 @@ public struct BreakPromptModalView: View {
                     viewModel.goOnBreak(techId: techId, remark: .doneForTheDay)
                     dismiss()
                 } label: {
-                    Text("Done for the Day")
+                    Text(localization.string(for: "queue.status.done_for_day"))
                         .font(.headline)
                         .foregroundColor(FairQTheme.espresso)
                         .frame(maxWidth: .infinity)
@@ -466,10 +474,10 @@ public struct BreakPromptModalView: View {
                 Spacer()
             }
             .padding(20)
-            .navigationTitle("Step Away")
+            .navigationTitle(localization.string(for: "queue.modal.step_away.title"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(localization.string(for: "common.cancel")) { dismiss() }
                 }
             }
         }
@@ -496,10 +504,10 @@ public struct EventLogModalView: View {
                         .foregroundColor(FairQTheme.espressoSecondary)
                 }
             }
-            .navigationTitle("Event Log")
+            .navigationTitle(localization.string(for: "queue.tip.event_log"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(localization.string(for: "common.close")) { dismiss() }
                 }
             }
         }

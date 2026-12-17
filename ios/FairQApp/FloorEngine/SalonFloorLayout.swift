@@ -36,6 +36,14 @@ public struct FloorDecorPlacement: Equatable, Sendable {
     public let id: String
     public let angle: IsometricAngle
     public let anchorPos: CGPoint
+    public let scale: CGFloat
+
+    public init(id: String, angle: IsometricAngle, anchorPos: CGPoint, scale: CGFloat = 1.0) {
+        self.id = id
+        self.angle = angle
+        self.anchorPos = anchorPos
+        self.scale = scale
+    }
 }
 
 public struct FloorCameraFit: Equatable, Sendable {
@@ -44,12 +52,13 @@ public struct FloorCameraFit: Equatable, Sendable {
 }
 
 /// Procedural 2.5D dimetric (`2:1`) salon floor layout matching `shared/concept_salon.png`:
-/// - True isometric diamond room with Left Cream Wall (windows, oval mirror, sconces, botanical frame),
-///   Right Wood-Slat + Cream Wall (3 sconces, Zen/seasonal art, polish rack), oak plank floor, and 3D wooden slab rim
-/// - Left Work Area: 1–25 Nail Desks + `ceil(2/3 * N)` capped at 10 Pedicure Chairs on raised platform
-/// - Center Divider: Freshwater Aquarium shifting proportionally with Work Area
-/// - Right Waiting Area: Circular white rug + curved Reception Desk (flower vase + POS tablet) + 4 Zero-Gravity Massage Chairs
-/// - Open collision-free walkway waypoints for smooth idle technician roaming
+/// - Airy 330pt walls (windows fit comfortably inside; sconces mounted high above chairs/plants)
+/// - Spacious Left Work Area: Pedicure chairs spaced 2.30 tiles (zero wooden slab overlap) +
+///   wide central aisle + Nail Desks spaced 2.65×2.55 tiles
+/// - Center Divider: Freshwater Aquarium centered between the two long room edges (shifted NE)
+/// - Spacious Right Waiting Area: 4 Zero-Gravity Massage Chairs spaced 1.85 tiles apart +
+///   Reception Desk & Circular Rug positioned toward the SW front edge
+/// - Strictly isometric-axis open walkway loop for natural, collision-free idle technician roaming
 public struct SalonFloorLayout: Equatable, Sendable {
     public let activeTechnicianCount: Int
     public let roomTilesW: Int
@@ -90,111 +99,128 @@ public struct SalonFloorLayout: Equatable, Sendable {
         let nailCount = nailStationCount(for: activeTechnicianCount)
         let pediCount = pedicureChairCount(for: nailCount)
 
-        // 1. Nail Desk grid in Left Work Area (along +ty rows and +tx columns)
-        let desksPerCol = nailCount <= 4 ? 2 : (nailCount <= 9 ? 3 : (nailCount <= 16 ? 4 : 5))
-        let deskCols = Int(ceil(Double(nailCount) / Double(desksPerCol)))
-
-        var nailSlots: [FloorStationSlot] = []
-        nailSlots.reserveCapacity(nailCount)
-        for i in 0..<nailCount {
-            let col = i / desksPerCol
-            let row = i % desksPerCol
-            let tx = 1.85 + CGFloat(col) * 2.35
-            let ty = 3.1 + CGFloat(row) * 2.25
-            nailSlots.append(
-                FloorStationSlot(index: i, stationType: .nailDesk, anchorPos: isoToScreen(tx: tx, ty: ty))
-            )
-        }
-
-        // 2. Pedicure Chairs on raised platform along Right Back Wall wood-slat section
+        // 1. Pedicure Chairs along Right Back Wall wood-slat section
+        // Spaced 2.30 tiles (~294pt > 256pt platform width) so wooden riser slabs never overlap
         let pediPerRow = min(5, pediCount)
         let pediRows = Int(ceil(Double(pediCount) / Double(max(1, pediPerRow))))
-        let pediStartTx: CGFloat = 1.55
+        let pediStartTx: CGFloat = 1.95
+        let pediSpacingTx: CGFloat = 2.30
+        let pediStartTy: CGFloat = 1.35
+        let pediSpacingTy: CGFloat = 2.35
+
         var pediSlots: [FloorStationSlot] = []
         var caddies: [CGPoint] = []
         pediSlots.reserveCapacity(pediCount)
         for i in 0..<pediCount {
             let row = i / max(1, pediPerRow)
             let col = i % max(1, pediPerRow)
-            let tx = pediStartTx + CGFloat(col) * 1.55
-            let ty = 1.15 + CGFloat(row) * 1.95
+            let tx = pediStartTx + CGFloat(col) * pediSpacingTx
+            let ty = pediStartTy + CGFloat(row) * pediSpacingTy
             pediSlots.append(
                 FloorStationSlot(index: i, stationType: .pedicure, anchorPos: isoToScreen(tx: tx, ty: ty))
             )
-            // Place a side caddy between adjacent chairs in the same row
             if col > 0 {
-                caddies.append(isoToScreen(tx: tx - 0.78, ty: ty - 0.15))
+                caddies.append(isoToScreen(tx: tx - pediSpacingTx * 0.5, ty: ty - 0.15))
             }
         }
 
-        let workDeskMaxTx = 1.85 + CGFloat(max(1, deskCols) - 1) * 2.35 + 1.8
-        let pediEndTx = pediStartTx + CGFloat(max(1, pediPerRow)) * 1.55 + 0.55
-        let woodSlatEndTx = max(pediEndTx, 4.6)
+        // 2. Nail Desks in Left Work Area with generous walkway clearance below the Pedicure zone
+        let desksPerCol = nailCount <= 4 ? 2 : (nailCount <= 9 ? 3 : (nailCount <= 16 ? 4 : 5))
+        let deskCols = Int(ceil(Double(nailCount) / Double(desksPerCol)))
+        let deskStartTx: CGFloat = 2.15
+        let deskSpacingTx: CGFloat = 2.65
+        let deskStartTy: CGFloat = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 1.55
+        let deskSpacingTy: CGFloat = 2.55
 
-        // Room depth (ty) accommodates all nail desk rows + front walkway + aquarium clearance
-        let deskMaxTy = 3.1 + CGFloat(max(1, desksPerCol) - 1) * 2.25 + 1.95
-        let pediClearTy = 1.15 + CGFloat(pediRows) * 1.95 + 2.0
-        let roomTilesH = max(8, Int(ceil(max(deskMaxTy, pediClearTy))))
+        var nailSlots: [FloorStationSlot] = []
+        nailSlots.reserveCapacity(nailCount)
+        for i in 0..<nailCount {
+            let col = i / desksPerCol
+            let row = i % desksPerCol
+            let tx = deskStartTx + CGFloat(col) * deskSpacingTx
+            let ty = deskStartTy + CGFloat(row) * deskSpacingTy
+            nailSlots.append(
+                FloorStationSlot(index: i, stationType: .nailDesk, anchorPos: isoToScreen(tx: tx, ty: ty))
+            )
+        }
 
-        // 3. Center Divider Aquarium + Right Waiting Area
-        let dividerTx = max(workDeskMaxTx, woodSlatEndTx) + 0.5
-        let waitingStartTx = dividerTx + 1.05
-        let roomTilesW = max(11, Int(ceil(waitingStartTx + 4.9)))
+        let workDeskMaxTx = deskStartTx + CGFloat(max(1, deskCols) - 1) * deskSpacingTx + 1.9
+        let pediEndTx = pediStartTx + CGFloat(max(1, pediPerRow) - 1) * pediSpacingTx + 1.65
+        let woodSlatEndTx = max(pediEndTx, 6.2)
 
-        // Aquarium sits near the front-center dividing Work Area & Waiting Area (matching concept_salon.png)
-        let aquariumTx = dividerTx - 0.25
-        let aquariumTy = CGFloat(roomTilesH) - 1.35
+        // Room depth (+ty) accommodates all nail desk rows + spacious front promenade
+        let deskMaxTy = deskStartTy + CGFloat(max(1, desksPerCol) - 1) * deskSpacingTy + 2.25
+        let roomTilesH = max(10, Int(ceil(deskMaxTy)))
+
+        // 3. Center Divider Aquarium (shifted NE into the open center between the two long room sides)
+        let dividerTx = max(workDeskMaxTx, woodSlatEndTx) + 1.15
+        let aquariumTx = dividerTx + 0.15
+        let aquariumTy = CGFloat(roomTilesH) * 0.50
         let aquariumAnchor = isoToScreen(tx: aquariumTx, ty: aquariumTy)
 
-        // Waiting Area: Circular Rug + Curved Reception Desk + 4 Zero-Gravity Massage Chairs
-        let waitingRugTx = waitingStartTx + 1.85
-        let waitingRugTy = min(CGFloat(roomTilesH) - 2.3, 4.65)
-        let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
-        let receptionDeskAnchor = isoToScreen(tx: waitingRugTx - 0.05, ty: waitingRugTy - 0.05)
-
+        // 4. Right Waiting Area: 4 spacious Zero-Gravity Massage Chairs (1.85-tile spacing)
+        // + Circular Rug & Reception Desk shifted toward the SW front edge
+        let waitingStartTx = dividerTx + 1.55
+        let waitingChairSpacingTx: CGFloat = 1.85
         var waitingSlots: [FloorStationSlot] = []
         for i in 0..<4 {
-            let tx = waitingStartTx + 0.65 + CGFloat(i) * 1.08
-            let ty: CGFloat = 1.65
+            let tx = waitingStartTx + 0.85 + CGFloat(i) * waitingChairSpacingTx
+            let ty: CGFloat = 1.75
             waitingSlots.append(
                 FloorStationSlot(index: i, stationType: .nailDesk, anchorPos: isoToScreen(tx: tx, ty: ty))
             )
         }
 
-        // 4. Three Corner Plants matching concept_salon.png
+        let roomTilesW = max(15, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 1.8)))
+
+        // Reception desk & circular rug positioned cleanly toward the SW edge of the Waiting Area.
+        // Compensate for reception_desk pivot_px (143, 157) vs visual center (112.5, 138) so desk sits centered on rug.
+        let waitingRugTx = waitingStartTx + 1.55
+        let waitingRugTy = CGFloat(roomTilesH) - 1.95
+        let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
+        let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 28, y: waitingRugAnchor.y + 18)
+
+        // 5. Three Corner Potted Plants (scaled down to 0.76x so they stay crisp & clear of wall sconces)
         let cornerPlants: [FloorDecorPlacement] = [
             FloorDecorPlacement(
                 id: "plant_potted_monstera",
                 angle: .se,
-                anchorPos: isoToScreen(tx: 0.65, ty: 0.65)
+                anchorPos: isoToScreen(tx: 0.72, ty: 0.72),
+                scale: 0.76
             ),
             FloorDecorPlacement(
                 id: "plant_potted_tall_leafy",
                 angle: .se,
-                anchorPos: isoToScreen(tx: 0.65, ty: CGFloat(roomTilesH) - 1.05)
+                anchorPos: isoToScreen(tx: 0.72, ty: CGFloat(roomTilesH) - 0.95),
+                scale: 0.76
             ),
             FloorDecorPlacement(
                 id: "plant_potted_broadleaf",
                 angle: .se,
-                anchorPos: isoToScreen(tx: woodSlatEndTx + 0.35, ty: 0.72)
+                anchorPos: isoToScreen(tx: woodSlatEndTx + 0.55, ty: 0.82),
+                scale: 0.76
             )
         ]
 
-        // 5. Open collision-free Walkway Waypoints (central promenade between desks, pedi, aquarium, and rug)
-        let aisleTx = max(workDeskMaxTx - 0.55, 2.6)
-        let midTy = CGFloat(roomTilesH) * 0.52
+        // 6. Strictly Isometric-Axis Open Walkway Path (between Pedicure row & Nail Desks,
+        // down the center aisle west of the Aquarium, and along the open front promenade).
+        // Every consecutive pair moves strictly along +tx/-tx (SE/NW) or +ty/-ty (SW/NE) with zero furniture overlap!
+        let northAisleTy = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 0.50
+        let southAisleTy = CGFloat(roomTilesH) - 0.95
+        let westAisleTx: CGFloat = 1.95
+        let centerAisleTx = max(workDeskMaxTx + 0.25, dividerTx - 0.95)
+
         let walkwayWaypoints: [CGPoint] = [
-            isoToScreen(tx: aisleTx, ty: max(2.8, midTy - 1.4)),
-            isoToScreen(tx: aisleTx + 0.9, ty: midTy - 0.4),
-            isoToScreen(tx: aisleTx + 0.3, ty: midTy + 0.8),
-            isoToScreen(tx: max(1.4, aisleTx - 1.1), ty: CGFloat(roomTilesH) - 1.1),
-            isoToScreen(tx: dividerTx + 0.2, ty: max(3.2, midTy - 0.8)),
-            isoToScreen(tx: waitingRugTx - 1.1, ty: waitingRugTy + 0.9),
-            isoToScreen(tx: aisleTx + 1.2, ty: max(3.0, midTy + 0.2))
+            isoToScreen(tx: westAisleTx, ty: northAisleTy),      // 0: West end of upper aisle
+            isoToScreen(tx: centerAisleTx, ty: northAisleTy),    // 1: East end of upper aisle (SE)
+            isoToScreen(tx: centerAisleTx, ty: southAisleTy),    // 2: South end of center aisle (SW)
+            isoToScreen(tx: westAisleTx, ty: southAisleTy),      // 3: West end of front promenade (NW)
+            isoToScreen(tx: centerAisleTx, ty: southAisleTy),    // 4: Return to center front (SE)
+            isoToScreen(tx: centerAisleTx, ty: northAisleTy)     // 5: Return up center aisle (NE -> 0 is NW)
         ]
 
-        // 6. Compute exact isometric room bounds (including back wall height & front floor slab drop)
-        let wallHeightPt: CGFloat = 210
+        // 7. Airy 330pt wall height so 277pt sunlit windows sit comfortably inside the cream wall
+        let wallHeightPt: CGFloat = 330
         let topCorner = isoToScreen(tx: 0, ty: 0)
         let rightCorner = isoToScreen(tx: CGFloat(roomTilesW), ty: 0)
         let leftCorner = isoToScreen(tx: 0, ty: CGFloat(roomTilesH))

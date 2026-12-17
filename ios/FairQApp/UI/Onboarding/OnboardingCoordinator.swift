@@ -79,7 +79,11 @@ public final class OnboardingCoordinator: ObservableObject {
         }) ?? false
     }
 
-    /// Creates a 100% ephemeral in-memory Demo Salon (never touches SQLite or Keychain).
+    /// Creates a 100% ephemeral in-memory Demo Salon (never touches SQLite or Keychain):
+    /// - `tech_f_03` (Idle), `tech_m_01` (Idle)
+    /// - `tech_f_04` (Busy at Nail Desk 0 with client)
+    /// - `tech_m_06` (Busy at Pedicure Chair 0 with `client_f_02`)
+    /// - `demo-5` (Unclocked for Clock-In demo)
     public static func makeEphemeralSandboxViewModel() -> LiveQueueViewModel {
         var shift = ShiftState(
             shiftSessionId: "sandbox-shift",
@@ -87,12 +91,12 @@ public final class OnboardingCoordinator: ObservableObject {
             lastResetDate: "2026-12-16",
             lastUnlockedDate: "2026-12-16"
         )
-        let demoTechs: [(String, String, String, Bool, Int)] = [
-            ("demo-1", "Bebe", "tech_f_01", true, 45),
-            ("demo-2", "Sally", "tech_f_02", true, 20),
-            ("demo-3", "Johnny", "tech_m_01", true, 65),
-            ("demo-4", "Tina", "tech_f_03", true, 50),
-            ("demo-5", "Lynn", "tech_f_04", false, 0)
+        let demoTechs: [(String, String, String, Bool, TechnicianQueueState, Int)] = [
+            ("demo-1", "Bebe", "tech_f_03", true, .idle, 20),
+            ("demo-2", "Tina", "tech_f_04", true, .busy, 40),
+            ("demo-3", "Johnny", "tech_m_01", true, .idle, 35),
+            ("demo-4", "Kevin", "tech_m_06", true, .busy, 55),
+            ("demo-5", "Lynn", "tech_f_01", false, .idle, 0)
         ]
         for (idx, item) in demoTechs.enumerated() {
             shift.technicians[item.0] = QueuedTechnician(
@@ -101,15 +105,71 @@ public final class OnboardingCoordinator: ObservableObject {
                 presetId: item.2,
                 activeStatus: .active,
                 isClockedIn: item.3,
-                queueState: .idle,
-                turnPointsTenths: item.4,
+                queueState: item.4,
+                turnPointsTenths: item.5,
                 clockInTimeMs: Int64(1_000 + idx * 100),
                 sequenceId: idx + 1
             )
         }
+
+        // Active Nail Desk service for tech_f_04 (demo-2)
+        let nailSvc = QueueServiceItem(
+            id: "demo-svc-nail",
+            shiftSessionId: shift.shiftSessionId,
+            assignedTechId: "demo-2",
+            clientGroupId: "demo-nail-client-2",
+            rootClientGroupId: "demo-nail-client-2",
+            serviceName: "Gel Manicure",
+            priceCents: 4000,
+            stationType: .nailDesk,
+            baseTenths: 40,
+            reductionPct: 0,
+            finalTenths: 40,
+            isAppointment: false,
+            status: .active,
+            queueOrder: 0,
+            createdAtMs: 2_000,
+            serviceSequenceId: 1,
+            finishedAtMs: nil,
+            splitLedger: [SplitLedgerEntry(techId: "demo-2", creditedTenths: 40)]
+        )
+
+        // Active Pedicure Chair service for tech_m_06 (demo-4) with client_f_02
+        // ("demo-pedi-client-3" hashes deterministically to "client_f_02" in CharacterSpriteSheetCache)
+        let pediSvc = QueueServiceItem(
+            id: "demo-svc-pedi",
+            shiftSessionId: shift.shiftSessionId,
+            assignedTechId: "demo-4",
+            clientGroupId: "demo-pedi-client-3",
+            rootClientGroupId: "demo-pedi-client-3",
+            serviceName: "Deluxe Spa Pedicure",
+            priceCents: 5500,
+            stationType: .pedicure,
+            baseTenths: 55,
+            reductionPct: 0,
+            finalTenths: 55,
+            isAppointment: false,
+            status: .active,
+            queueOrder: 0,
+            createdAtMs: 2_100,
+            serviceSequenceId: 2,
+            finishedAtMs: nil,
+            splitLedger: [SplitLedgerEntry(techId: "demo-4", creditedTenths: 55)]
+        )
+
+        shift.services[nailSvc.id] = nailSvc
+        shift.services[pediSvc.id] = pediSvc
+        shift.nextServiceSeq = 3
+
+        let stationMap = StationAssignmentMap(seatsByTechId: [
+            "demo-2": .nailDesk(index: 0),
+            "demo-4": .pedicureChair(index: 0)
+        ])
+
         let vm = LiveQueueViewModel(
             salonName: "Demo Nail & Spa",
-            shiftState: shift
+            shiftState: shift,
+            stationMap: stationMap
         )
         vm.bellChimeEnabled = false
         return vm

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 public enum FloorRenderMode: String, Codable, Equatable, Sendable {
     case live
@@ -61,9 +62,7 @@ public struct SalonFloorView: View {
     public var onTapIdleTechnician: ((String) -> Void)?
 
     @State private var userScale: CGFloat = 1.0
-    @State private var gestureScale: CGFloat = 1.0
     @State private var userOffset: CGSize = .zero
-    @State private var gestureOffset: CGSize = .zero
     @State private var lastInteractionDate: Date = Date()
     @State private var lastFrameDate: Date = Date()
 
@@ -103,10 +102,10 @@ public struct SalonFloorView: View {
 
         GeometryReader { geo in
             let smartFit = layout.smartDefaultCamera(for: geo.size)
-            let effectiveScale = min(max(smartFit.scale * userScale * gestureScale, 0.25), 3.0)
+            let effectiveScale = smartFit.scale * userScale
             let effectiveOffset = CGPoint(
-                x: smartFit.offset.x + userOffset.width + gestureOffset.width,
-                y: smartFit.offset.y + userOffset.height + gestureOffset.height
+                x: smartFit.offset.x + userOffset.width,
+                y: smartFit.offset.y + userOffset.height
             )
 
             TimelineView(.periodic(from: .now, by: isLiveAnimationActive ? (1.0 / Self.maxLiveFPS) : 3600)) { timeline in
@@ -139,43 +138,43 @@ public struct SalonFloorView: View {
                     lastFrameDate = newDate
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
+            .overlay(
+                FloorPinchPanOverlay(
+                    onPanDelta: { delta in
                         lastInteractionDate = Date()
-                        gestureOffset = value.translation
-                    }
-                    .onEnded { value in
-                        userOffset.width += value.translation.width
-                        userOffset.height += value.translation.height
-                        gestureOffset = .zero
-                    }
-            )
-            .simultaneousGesture(
-                MagnificationGesture()
-                    .onChanged { value in
+                        userOffset.width += delta.width
+                        userOffset.height += delta.height
+                    },
+                    onPinchDelta: { scaleDelta, anchor in
                         lastInteractionDate = Date()
-                        gestureScale = value
+                        let oldScale = userScale
+                        let newScale = min(max(oldScale * scaleDelta, 0.4), 3.5)
+                        let ratio = newScale / oldScale
+                        let oldEffX = smartFit.offset.x + userOffset.width
+                        let oldEffY = smartFit.offset.y + userOffset.height
+                        let newEffX = anchor.x - (anchor.x - oldEffX) * ratio
+                        let newEffY = anchor.y - (anchor.y - oldEffY) * ratio
+                        userScale = newScale
+                        userOffset = CGSize(
+                            width: newEffX - smartFit.offset.x,
+                            height: newEffY - smartFit.offset.y
+                        )
+                    },
+                    onSingleTap: {
+                        lastInteractionDate = Date()
+                        if aquarium.feed(at: Date().timeIntervalSince1970) {
+                            onTapAquarium?()
+                        }
+                    },
+                    onDoubleTap: {
+                        lastInteractionDate = Date()
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            userScale = 1.0
+                            userOffset = .zero
+                        }
                     }
-                    .onEnded { value in
-                        userScale = min(max(userScale * value, 0.4), 3.0)
-                        gestureScale = 1.0
-                    }
+                )
             )
-            .onTapGesture(count: 2) {
-                lastInteractionDate = Date()
-                withAnimation(.easeOut(duration: 0.2)) {
-                    userScale = 1.0
-                    userOffset = .zero
-                }
-            }
-            .onTapGesture(count: 1) {
-                lastInteractionDate = Date()
-                if aquarium.feed(at: Date().timeIntervalSince1970) {
-                    onTapAquarium?()
-                }
-            }
         }
     }
 
@@ -359,23 +358,23 @@ public struct SalonFloorView: View {
             wallArtId = "wall_art_zen"
         }
 
-        // Left Back Wall fixtures (tx = 0, SE angle)
-        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.80, liftY: 82))
-        drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 34))
-        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.56, liftY: 82))
-        drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.40, liftY: 16))
-        drawFurniture(&context, id: "wall_frame_botanical_small", angle: .se, at: wallPoint(tx: 0, ty: h * 0.28, liftY: 64))
-        drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.16, liftY: 16))
+        // Left Back Wall fixtures (tx = 0; sconces mounted high above plants; botanical frame mirrored to .sw flush with left wall)
+        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.80, liftY: 165))
+        drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 62))
+        drawFurniture(&context, id: sconceId, angle: .se, at: wallPoint(tx: 0, ty: h * 0.56, liftY: 165))
+        drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.42, liftY: 32))
+        drawFurniture(&context, id: "wall_frame_botanical_small", angle: .sw, at: wallPoint(tx: 0, ty: h * 0.28, liftY: 112))
+        drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.14, liftY: 32))
 
-        // Right Back Wall — 3 Sconces on Wood Slats (ty = 0, SW angle)
+        // Right Back Wall — 3 Sconces mounted high above Pedicure chairs on Wood Slats (ty = 0, SW angle)
         for frac in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)] {
-            drawFurniture(&context, id: sconceId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 86))
+            drawFurniture(&context, id: sconceId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190))
         }
 
         // Right Back Wall — Zen/Seasonal Art + 20-Color Polish Rack on Cream Section (ty = 0, SW angle)
         let creamSpan = max(2.0, w - layout.woodSlatEndTx)
-        drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 36))
-        drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 32))
+        drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 74))
+        drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 68))
     }
 
     private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
@@ -459,7 +458,7 @@ public struct SalonFloorView: View {
         for item in items {
             switch item {
             case .cornerPlant(let p):
-                drawFurniture(&context, id: p.id, angle: p.angle, at: p.anchorPos)
+                drawFurniture(&context, id: p.id, angle: p.angle, at: p.anchorPos, scale: p.scale)
             case .pedicureStation(let slot):
                 drawPedicureStation(context: &context, slot: slot, elapsed: elapsed)
             case .pedicureCaddy(let pos):
@@ -566,17 +565,20 @@ public struct SalonFloorView: View {
     // MARK: - Single-Tank Isometric Aquarium Interleave (Matched to aquarium_preview.html)
 
     private func drawAquariumSingleTank(context: inout GraphicsContext, at anchor: CGPoint, elapsed: Double) {
-        // Layer 1: fish_tank_cabinet_base (SE) — drawn ONCE (no duplicated offset glass sprite!)
+        // Layer 1: fish_tank_cabinet_base (SE) scaled to 1.35x — drawn ONCE (no duplicated offset glass sprite!)
         guard let baseSprite = furnitureStore?.sprite(id: "fish_tank_cabinet_base", angle: .se) else { return }
-        let tankOrigin = CGPoint(x: anchor.x - baseSprite.pivotPt.x, y: anchor.y - baseSprite.pivotPt.y)
-        drawCGImage(&context, image: baseSprite.image, in: CGRect(origin: tankOrigin, size: baseSprite.sizePt), flipX: baseSprite.flipX)
+        let tankScale: CGFloat = 1.35
+        let scaledSize = CGSize(width: baseSprite.sizePt.width * tankScale, height: baseSprite.sizePt.height * tankScale)
+        let scaledPivot = CGPoint(x: baseSprite.pivotPt.x * tankScale, y: baseSprite.pivotPt.y * tankScale)
+        let tankOrigin = CGPoint(x: anchor.x - scaledPivot.x, y: anchor.y - scaledPivot.y)
+        drawCGImage(&context, image: baseSprite.image, in: CGRect(origin: tankOrigin, size: scaledSize), flipX: baseSprite.flipX)
 
-        // Exact @1x sand-floor corners inside fish_tank_cabinet_base (half of aquarium_preview.html @2x corners)
-        let p00 = CGPoint(x: 12.0, y: 187.5)   // Left-Back
-        let p01 = CGPoint(x: 66.0, y: 217.0)   // Left-Front
-        let p10 = CGPoint(x: 198.0, y: 94.0)   // Right-Back
-        let p11 = CGPoint(x: 252.5, y: 124.0)  // Right-Front
-        let waterH: CGFloat = 74.0
+        // Exact @1x sand-floor corners inside fish_tank_cabinet_base, scaled by tankScale (1.35x)
+        let p00 = CGPoint(x: 12.0 * tankScale, y: 187.5 * tankScale)   // Left-Back
+        let p01 = CGPoint(x: 66.0 * tankScale, y: 217.0 * tankScale)   // Left-Front
+        let p10 = CGPoint(x: 198.0 * tankScale, y: 94.0 * tankScale)   // Right-Back
+        let p11 = CGPoint(x: 252.5 * tankScale, y: 124.0 * tankScale)  // Right-Front
+        let waterH: CGFloat = 74.0 * tankScale
 
         func tankPoint(u: CGFloat, v: CGFloat, z: CGFloat) -> CGPoint {
             let bx = (1 - u) * (1 - v) * p00.x + (1 - u) * v * p01.x + u * (1 - v) * p10.x + u * v * p11.x
@@ -598,19 +600,20 @@ public struct SalonFloorView: View {
             inner.clip(to: waterClip)
 
             // Layer 2: Back-lane koi & bubbles
-            drawAquariumLane(&inner, lane: .back, elapsed: elapsed, tankPoint: tankPoint)
+            drawAquariumLane(&inner, lane: .back, elapsed: elapsed, tankScale: tankScale, tankPoint: tankPoint)
 
             // Layer 3: 3 swaying aquarium_plant_cluster sprites on the sandy floor
             for uPos in [CGFloat(0.24), CGFloat(0.54), CGFloat(0.76)] {
                 let pt = tankPoint(u: uPos, v: 0.46, z: 0.0)
-                drawFurniture(&inner, id: "aquarium_plant_cluster", angle: .se, at: pt)
+                drawFurniture(&inner, id: "aquarium_plant_cluster", angle: .se, at: pt, scale: tankScale)
             }
 
             // Layer 4: Front-lane koi, food pellets & bubbles
-            drawAquariumLane(&inner, lane: .front, elapsed: elapsed, tankPoint: tankPoint)
+            drawAquariumLane(&inner, lane: .front, elapsed: elapsed, tankScale: tankScale, tankPoint: tankPoint)
             for pellet in aquarium.pellets {
-                let pt = tankPoint(u: pellet.x, v: 0.55, z: 1.0 - pellet.y)
-                inner.fill(Path(ellipseIn: CGRect(x: pt.x - 1.8, y: pt.y - 1.8, width: 3.6, height: 3.6)), with: .color(.brown))
+                let pt = tankPoint(u: pellet.x, v: pellet.depthV, z: max(0.04, 1.0 - pellet.y))
+                let pr = 1.8 * tankScale
+                inner.fill(Path(ellipseIn: CGRect(x: pt.x - pr, y: pt.y - pr, width: pr * 2, height: pr * 2)), with: .color(.brown))
             }
 
             // Layer 5: 15% turquoise front-glass tint & subtle sheen
@@ -628,13 +631,13 @@ public struct SalonFloorView: View {
         _ context: inout GraphicsContext,
         lane: AquariumDepthLane,
         elapsed: Double,
+        tankScale: CGFloat,
         tankPoint: (CGFloat, CGFloat, CGFloat) -> CGPoint
     ) {
-        let laneV: CGFloat = (lane == .back) ? 0.28 : 0.72
-
         for bubble in aquarium.bubbles where bubble.lane == lane {
-            let pt = tankPoint(bubble.x, laneV, 1.0 - bubble.y)
-            let r = max(1.0, bubble.radius * 0.65)
+            let wobbleU = sin(bubble.wobblePhase) * 0.012
+            let pt = tankPoint(bubble.x + wobbleU, bubble.depthV, max(0.05, min(0.95, 1.0 - bubble.y)))
+            let r = max(1.0, bubble.radius * 0.65 * tankScale)
             context.stroke(
                 Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)),
                 with: .color(Color.white.opacity(0.65)),
@@ -642,13 +645,18 @@ public struct SalonFloorView: View {
             )
         }
 
-        for fish in aquarium.fishes where fish.lane == lane {
-            let pt = tankPoint(fish.x, laneV, max(0.15, min(0.85, 1.0 - fish.y)))
+        // Depth-sort fish within lane by depthV so front-most fish draw cleanly on top
+        let laneFish = aquarium.fishes
+            .filter { $0.lane == lane }
+            .sorted { $0.depthV < $1.depthV }
+
+        for fish in laneFish {
+            let pt = tankPoint(fish.x, fish.depthV, max(0.15, min(0.85, 1.0 - fish.y)))
             if let sheet = characterCache?.fishSheet(fishId: fish.species.rawValue, angle: fish.facingAngle) {
                 let frameIdx = Int(elapsed * Double(sheet.fps)) % max(1, sheet.frameCount)
                 if let frame = sheet.croppedFrame(at: frameIdx) {
-                    let w = sheet.frameSizePt.width * fish.scale * 0.85
-                    let h = sheet.frameSizePt.height * fish.scale * 0.85
+                    let w = sheet.frameSizePt.width * fish.scale * 0.85 * tankScale
+                    let h = sheet.frameSizePt.height * fish.scale * 0.85 * tankScale
                     let drawRect = CGRect(x: pt.x - w / 2, y: pt.y - h / 2, width: w, height: h)
                     drawCGImage(&context, image: frame, in: drawRect, flipX: sheet.flipX)
                 }
@@ -660,9 +668,9 @@ public struct SalonFloorView: View {
 
     private func drawReceptionDesk(context: inout GraphicsContext, at anchor: CGPoint) {
         drawFurniture(&context, id: "reception_desk", angle: .sw, at: anchor)
-        // Flower vase on left counter corner & POS tablet on center-right counter
-        drawFurniture(&context, id: "reception_flower_vase", angle: .se, at: CGPoint(x: anchor.x - 56, y: anchor.y - 52))
-        drawFurniture(&context, id: "reception_pos_tablet", angle: .sw, at: CGPoint(x: anchor.x + 12, y: anchor.y - 34))
+        // Flower vase & POS tablet seated squarely on the brown top wooden counter surface
+        drawFurniture(&context, id: "reception_flower_vase", angle: .se, at: CGPoint(x: anchor.x - 42, y: anchor.y - 72), scale: 0.88)
+        drawFurniture(&context, id: "reception_pos_tablet", angle: .sw, at: CGPoint(x: anchor.x + 12, y: anchor.y - 50), scale: 0.90)
     }
 
     private func drawWaitingChair(
@@ -684,7 +692,7 @@ public struct SalonFloorView: View {
         }
     }
 
-    // MARK: - Smooth Waypoint Roaming for Idle Technicians
+    // MARK: - Natural Constant-Speed Isometric-Axis Roaming for Idle Technicians
 
     private func computeIdleRoamState(
         techIndex: Int,
@@ -700,46 +708,67 @@ public struct SalonFloorView: View {
             return (pt, (techIndex % 2 == 0) ? .se : .sw, tapReactionAnim ?? "idle")
         }
 
-        // Deterministic staggered cycle: 4.0s walking between waypoints + 3.2s calm idle pause
-        let walkDur: Double = 4.0
-        let pauseDur: Double = 3.2
-        let segmentDur = walkDur + pauseDur
-        let staggered = elapsed + Double(techIndex) * 5.7
-        let segmentIdx = Int(floor(staggered / segmentDur))
-        let localT = staggered - Double(segmentIdx) * segmentDur
+        // Constant natural walking speed (~46 pt/sec) along strictly axis-aligned isometric segments
+        // so legs never skate/moonwalk, with calm 3.0s idle pauses keeping the arrival facing direction.
+        let walkSpeedPtPerSec: Double = 46.0
+        let pauseDur: Double = 3.0
+        let count = waypoints.count
 
-        // Offset each technician's route order so idle techs don't walk on top of each other
-        let stepStride = (techIndex % 2 == 0) ? 1 : 2
-        let fromIdx = (techIndex * 2 + segmentIdx * stepStride) % waypoints.count
-        let toIdx = (fromIdx + stepStride) % waypoints.count
-
-        let fromPt = waypoints[fromIdx]
-        let toPt = waypoints[toIdx]
-
-        // Small deterministic lateral offset so two techs visiting the same waypoint never overlap
-        let laneJitter = CGPoint(
-            x: CGFloat((techIndex % 3) - 1) * 18.0,
-            y: CGFloat(((techIndex / 3) % 2) * 14 - 7)
+        // Small deterministic lane offset so idle technicians don't overlap when sharing the loop
+        let laneOffset = CGPoint(
+            x: CGFloat((techIndex % 3) - 1) * 16.0,
+            y: CGFloat(((techIndex / 3) % 2) * 12 - 6)
         )
-        let start = CGPoint(x: fromPt.x + laneJitter.x, y: fromPt.y + laneJitter.y)
-        let end = CGPoint(x: toPt.x + laneJitter.x, y: toPt.y + laneJitter.y)
+        let route: [CGPoint] = (0..<count).map { idx in
+            let wIdx = (idx + techIndex) % count
+            let wp = waypoints[wIdx]
+            return CGPoint(x: wp.x + laneOffset.x, y: wp.y + laneOffset.y)
+        }
 
+        // Precompute exact duration of each segment = (distance / walkSpeed) + pauseDur
+        var segmentDurations: [Double] = []
+        var totalCycle: Double = 0
+        for i in 0..<count {
+            let a = route[i]
+            let b = route[(i + 1) % count]
+            let dist = hypot(Double(b.x - a.x), Double(b.y - a.y))
+            let dur = max(0.5, dist / walkSpeedPtPerSec) + pauseDur
+            segmentDurations.append(dur)
+            totalCycle += dur
+        }
+
+        let staggered = (elapsed + Double(techIndex) * 4.3).truncatingRemainder(dividingBy: max(1.0, totalCycle))
+        var cursor: Double = 0
+        var activeSeg = 0
+        var localT: Double = 0
+        for i in 0..<count {
+            if staggered < cursor + segmentDurations[i] {
+                activeSeg = i
+                localT = staggered - cursor
+                break
+            }
+            cursor += segmentDurations[i]
+        }
+
+        let start = route[activeSeg]
+        let end = route[(activeSeg + 1) % count]
         let dx = end.x - start.x
         let dy = end.y - start.y
         let facing = isometricFacing(dx: dx, dy: dy)
+        let walkDur = max(0.5, segmentDurations[activeSeg] - pauseDur)
 
         if let tapAnim = tapReactionAnim {
-            return (start, .se, tapAnim)
+            return (start, facing, tapAnim)
         }
 
         if localT < walkDur {
+            // Linear constant-speed stride matching walk cycle cadence (no skating/moonwalking)
             let t = CGFloat(localT / walkDur)
-            // Smoothstep easing for natural start/stop stride
-            let smooth = t * t * (3 - 2 * t)
-            let pos = CGPoint(x: start.x + dx * smooth, y: start.y + dy * smooth)
+            let pos = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
             return (pos, facing, "walk")
         } else {
-            return (end, (techIndex % 2 == 0) ? .se : .sw, "idle")
+            // Keep arrival facing cleanly during idle pause (no sudden direction snap)
+            return (end, facing, "idle")
         }
     }
 
@@ -770,10 +799,18 @@ public struct SalonFloorView: View {
 
     // MARK: - Sprite Drawing Primitives
 
-    private func drawFurniture(_ context: inout GraphicsContext, id: String, angle: IsometricAngle, at anchor: CGPoint) {
+    private func drawFurniture(
+        _ context: inout GraphicsContext,
+        id: String,
+        angle: IsometricAngle,
+        at anchor: CGPoint,
+        scale: CGFloat = 1.0
+    ) {
         guard let sprite = furnitureStore?.sprite(id: id, angle: angle) else { return }
-        let origin = CGPoint(x: anchor.x - sprite.pivotPt.x, y: anchor.y - sprite.pivotPt.y)
-        let rect = CGRect(origin: origin, size: sprite.sizePt)
+        let scaledSize = CGSize(width: sprite.sizePt.width * scale, height: sprite.sizePt.height * scale)
+        let scaledPivot = CGPoint(x: sprite.pivotPt.x * scale, y: sprite.pivotPt.y * scale)
+        let origin = CGPoint(x: anchor.x - scaledPivot.x, y: anchor.y - scaledPivot.y)
+        let rect = CGRect(origin: origin, size: scaledSize)
         drawCGImage(&context, image: sprite.image, in: rect, flipX: sprite.flipX)
     }
 
@@ -819,6 +856,94 @@ public struct SalonFloorView: View {
             }
         } else {
             context.draw(swiftUIImage, in: rect)
+        }
+    }
+}
+
+/// Native UIKit gesture overlay providing true finger-anchored pinch-to-zoom (`UIPinchGestureRecognizer.location`)
+/// + simultaneous pan + double-tap reset + single-tap aquarium feed on iOS 15+.
+private struct FloorPinchPanOverlay: UIViewRepresentable {
+    var onPanDelta: (CGSize) -> Void
+    var onPinchDelta: (CGFloat, CGPoint) -> Void
+    var onSingleTap: () -> Void
+    var onDoubleTap: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = true
+
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.delegate = context.coordinator
+
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePinch(_:)))
+        pinch.delegate = context.coordinator
+
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+
+        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
+        singleTap.numberOfTapsRequired = 1
+        singleTap.require(toFail: doubleTap)
+
+        view.addGestureRecognizer(pan)
+        view.addGestureRecognizer(pinch)
+        view.addGestureRecognizer(doubleTap)
+        view.addGestureRecognizer(singleTap)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: FloorPinchPanOverlay
+
+        init(parent: FloorPinchPanOverlay) {
+            self.parent = parent
+        }
+
+        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            let delta = gesture.translation(in: view)
+            if gesture.state == .changed {
+                parent.onPanDelta(CGSize(width: delta.x, height: delta.y))
+                gesture.setTranslation(.zero, in: view)
+            }
+        }
+
+        @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            if gesture.state == .changed {
+                let anchor = gesture.location(in: view)
+                parent.onPinchDelta(gesture.scale, anchor)
+                gesture.scale = 1.0
+            }
+        }
+
+        @objc func handleSingleTap(_ gesture: UITapGestureRecognizer) {
+            if gesture.state == .ended {
+                parent.onSingleTap()
+            }
+        }
+
+        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+            if gesture.state == .ended {
+                parent.onDoubleTap()
+            }
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            (gestureRecognizer is UIPinchGestureRecognizer && otherGestureRecognizer is UIPanGestureRecognizer) ||
+            (gestureRecognizer is UIPanGestureRecognizer && otherGestureRecognizer is UIPinchGestureRecognizer)
         }
     }
 }

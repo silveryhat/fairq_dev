@@ -8,17 +8,23 @@ public struct LiveQueueScreen: View {
     @ObservedObject public var viewModel: LiveQueueViewModel
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    public var customHeaderTitle: String?
     public var onOpenOwnerHub: (() -> Void)?
     public var onOpenTechPortal: (() -> Void)?
+    public var onOpenDemoSettings: (() -> Void)?
 
     public init(
         viewModel: LiveQueueViewModel,
+        customHeaderTitle: String? = nil,
         onOpenOwnerHub: (() -> Void)? = nil,
-        onOpenTechPortal: (() -> Void)? = nil
+        onOpenTechPortal: (() -> Void)? = nil,
+        onOpenDemoSettings: (() -> Void)? = nil
     ) {
         self.viewModel = viewModel
+        self.customHeaderTitle = customHeaderTitle
         self.onOpenOwnerHub = onOpenOwnerHub
         self.onOpenTechPortal = onOpenTechPortal
+        self.onOpenDemoSettings = onOpenDemoSettings
     }
 
     public var body: some View {
@@ -64,8 +70,9 @@ public struct LiveQueueScreen: View {
     // MARK: - Top Quick Control Bar
 
     private func topQuickControlBar(isTablet: Bool) -> some View {
-        HStack(spacing: 12) {
-            Text("\(viewModel.salonName) | \(localization.string(for: "queue.title"))")
+        let headerText = customHeaderTitle ?? "\(viewModel.salonName) | \(localization.string(for: "queue.title"))"
+        return HStack(spacing: 12) {
+            Text(headerText)
                 .font(.system(size: isTablet ? 18 : 15, weight: .semibold))
                 .foregroundColor(FairQTheme.espresso)
                 .lineLimit(1)
@@ -114,11 +121,10 @@ public struct LiveQueueScreen: View {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundColor(isSelected ? .white : FairQTheme.espresso)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(isSelected ? FairQTheme.sageTeal : Color.clear)
                 .clipShape(Capsule())
-                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -133,19 +139,14 @@ public struct LiveQueueScreen: View {
 
         return Group {
             if isSmartphonePortrait {
-                VStack(spacing: 6) {
-                    HStack(spacing: 8) {
-                        statChip("Served: \(snap.totalServedClients)")
-                        statChip("Busy: \(snap.busy.count)")
-                        statChip("Idle: \(snap.idle.count)")
-                        statChip("Late: \(lateCount)")
-                        Spacer()
-                    }
-                    HStack {
-                        upNextPill
-                        Spacer()
-                        bellToggleButton
-                    }
+                // On small portrait screens, hide the redundant UP NEXT pill (already shown on the top roster card)
+                HStack(spacing: 6) {
+                    statChip("Served: \(snap.totalServedClients)")
+                    statChip("Busy: \(snap.busy.count)")
+                    statChip("Idle: \(snap.idle.count)")
+                    statChip("Late: \(lateCount)")
+                    Spacer()
+                    bellToggleButton
                 }
             } else {
                 HStack(spacing: 8) {
@@ -221,23 +222,38 @@ public struct LiveQueueScreen: View {
     }
 
     private func smartphonePortraitWorkspace(availableHeight: CGFloat) -> some View {
-        let floorHeight = max(240, availableHeight * 0.56)
-        return VStack(spacing: 0) {
-            rosterPanel(isCompactAvatar: true)
-                .frame(maxHeight: .infinity)
-            Divider().background(FairQTheme.borderWarm)
-            floorCanvas
-                .frame(height: floorHeight)
+        let rosterViewportHeight = max(420, availableHeight)
+        let floorHeight = max(340, availableHeight * 0.68)
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(spacing: 0) {
+                rosterPanel(isCompactAvatar: true)
+                    .frame(height: rosterViewportHeight)
+
+                HStack(spacing: 8) {
+                    Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
+                    Label("Salon Floor", systemImage: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                    Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(FairQTheme.ivoryBackground)
+
+                floorCanvas
+                    .frame(height: floorHeight)
+            }
         }
     }
 
     private func smartphoneLandscapeWorkspace(size: CGSize) -> some View {
+        // Floor canvas on the LEFT, Roster on the RIGHT (consistent with iPad & concept_salon.png)
         HStack(spacing: 0) {
-            rosterPanel(isCompactAvatar: true)
-                .frame(width: max(260, size.width * 0.42))
-            Divider().background(FairQTheme.borderWarm)
             floorCanvas
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider().background(FairQTheme.borderWarm)
+            rosterPanel(isCompactAvatar: true)
+                .frame(width: max(260, size.width * 0.42))
         }
     }
 
@@ -297,7 +313,7 @@ public struct LiveQueueScreen: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         if !snap.idle.isEmpty {
-                            sectionHeader("Idle")
+                            sectionHeader(localization.string(for: "queue.status.available"))
                             ForEach(Array(snap.idle.enumerated()), id: \.element.id) { idx, tech in
                                 idleCard(tech: tech, isUpNext: idx == 0, avatarSize: isCompactAvatar ? 36 : 44)
                                     .id(tech.id)
@@ -305,7 +321,7 @@ public struct LiveQueueScreen: View {
                         }
 
                         if !snap.busy.isEmpty {
-                            sectionHeader("Busy")
+                            sectionHeader(localization.string(for: "queue.status.busy"))
                             ForEach(snap.busy, id: \.id) { tech in
                                 busyCard(tech: tech, avatarSize: isCompactAvatar ? 36 : 44)
                                     .id(tech.id)
@@ -313,7 +329,7 @@ public struct LiveQueueScreen: View {
                         }
 
                         if !snap.onBreak.isEmpty {
-                            sectionHeader("On Break")
+                            sectionHeader(localization.string(for: "queue.status.on_break"))
                             ForEach(snap.onBreak, id: \.id) { tech in
                                 onBreakCard(tech: tech, avatarSize: isCompactAvatar ? 36 : 44)
                                     .id(tech.id)
@@ -462,9 +478,9 @@ public struct LiveQueueScreen: View {
             }
 
             HStack(spacing: 8) {
-                compactActionButton("Finish") { viewModel.activeModal = .finish(techId: tech.id) }
-                compactActionButton("Modify") { viewModel.activeModal = .modify(techId: tech.id) }
-                compactActionButton("Transfer") { viewModel.activeModal = .transfer(techId: tech.id) }
+                compactActionButton(localization.string(for: "queue.action.finish")) { viewModel.activeModal = .finish(techId: tech.id) }
+                compactActionButton(localization.string(for: "queue.action.modify")) { viewModel.activeModal = .modify(techId: tech.id) }
+                compactActionButton(localization.string(for: "queue.action.transfer")) { viewModel.activeModal = .transfer(techId: tech.id) }
             }
         }
         .padding(10)
@@ -486,7 +502,9 @@ public struct LiveQueueScreen: View {
                 Text(tech.displayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espressoSecondary)
-                Text(tech.breakRemark == .doneForTheDay ? "Done for the Day" : "On Break")
+                Text(tech.breakRemark == .doneForTheDay
+                     ? localization.string(for: "queue.status.done_for_day")
+                     : localization.string(for: "queue.status.on_break"))
                     .font(.caption.weight(.medium))
                     .foregroundColor(FairQTheme.espressoSecondary)
             }
@@ -494,7 +512,7 @@ public struct LiveQueueScreen: View {
             Button {
                 viewModel.returnFromBreak(techId: tech.id)
             } label: {
-                Text("Return")
+                Text(localization.string(for: "queue.action.return"))
                     .font(.caption.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
                     .padding(.horizontal, 12)
@@ -529,14 +547,19 @@ public struct LiveQueueScreen: View {
 
     private func bottomTipBar(isTablet: Bool) -> some View {
         HStack(spacing: 10) {
-            tipBarButton(icon: "building.2", label: "Salon Portal", showLabel: isTablet) {
+            tipBarButton(icon: "building.2", label: localization.string(for: "queue.tip.salon_portal"), showLabel: isTablet) {
                 onOpenOwnerHub?()
             }
-            tipBarButton(icon: "person.crop.circle", label: "Technician Portal", showLabel: isTablet) {
+            tipBarButton(icon: "person.crop.circle", label: localization.string(for: "queue.tip.tech_portal"), showLabel: isTablet) {
                 onOpenTechPortal?()
             }
-            tipBarButton(icon: "list.bullet.rectangle", label: "Event Log", showLabel: isTablet) {
+            tipBarButton(icon: "list.bullet.rectangle", label: localization.string(for: "queue.tip.event_log"), showLabel: isTablet) {
                 viewModel.activeModal = .eventLog
+            }
+            if let onOpenDemoSettings {
+                tipBarButton(icon: "slider.horizontal.3", label: localization.string(for: "queue.tip.demo_settings"), showLabel: isTablet) {
+                    onOpenDemoSettings()
+                }
             }
 
             Spacer()

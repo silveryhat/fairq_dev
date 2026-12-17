@@ -145,34 +145,21 @@ public struct InteractiveSandboxView: View {
         VStack(spacing: 0) {
             // Top Demo CTA Banner
             HStack(spacing: 10) {
-                Label("Demo Mode (Ephemeral)", systemImage: "sparkles")
-                    .font(.system(size: 12, weight: .semibold))
+                Label("Demo Mode", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
                     .lineLimit(1)
 
                 Spacer()
 
                 Button {
-                    coordinator.showDemoSettingsSheet = true
-                } label: {
-                    Label("Demo Settings", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(FairQTheme.espresso)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(FairQTheme.cardSurface)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button {
                     coordinator.route = .quickSetupWizard
                 } label: {
                     Text("Get Started")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.caption.weight(.bold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 6)
                         .background(FairQTheme.sageTeal)
                         .clipShape(Capsule())
                 }
@@ -184,8 +171,10 @@ public struct InteractiveSandboxView: View {
 
             LiveQueueScreen(
                 viewModel: coordinator.sandboxViewModel,
+                customHeaderTitle: "Demo Nail & Spa Queue",
                 onOpenOwnerHub: { coordinator.showCreateSalonGateAlert = true },
-                onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true }
+                onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true },
+                onOpenDemoSettings: { coordinator.showDemoSettingsSheet = true }
             )
         }
         .alert("Create Your Salon Now", isPresented: $coordinator.showCreateSalonGateAlert) {
