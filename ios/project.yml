@@ -43,6 +43,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fairq.nailsalon
         INFOPLIST_KEY_CFBundleDisplayName: FairQ
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
     info:
       path: FairQApp/Info.plist
