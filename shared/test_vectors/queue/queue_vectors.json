@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "math_vectors": [
+    { "label": "zero_price", "price_cents": 0, "custom_base_tenths": null, "reduction_pct": 0, "is_appointment": false, "expected_base_tenths": 0, "expected_final_tenths": 0, "expected_formatted": "0.0" },
+    { "label": "exact_45_dollars", "price_cents": 4500, "custom_base_tenths": null, "reduction_pct": 0, "is_appointment": false, "expected_base_tenths": 45, "expected_final_tenths": 45, "expected_formatted": "4.5" },
+    { "label": "half_up_45_50", "price_cents": 4550, "custom_base_tenths": null, "reduction_pct": 0, "is_appointment": false, "expected_base_tenths": 46, "expected_final_tenths": 46, "expected_formatted": "4.6" },
+    { "label": "round_down_45_49", "price_cents": 4549, "custom_base_tenths": null, "reduction_pct": 0, "is_appointment": false, "expected_base_tenths": 45, "expected_final_tenths": 45, "expected_formatted": "4.5" },
+    { "label": "walkin_ignores_reduction", "price_cents": 5000, "custom_base_tenths": null, "reduction_pct": 20, "is_appointment": false, "expected_base_tenths": 50, "expected_final_tenths": 50, "expected_formatted": "5.0" },
+    { "label": "appt_20pct_of_50", "price_cents": 5000, "custom_base_tenths": null, "reduction_pct": 20, "is_appointment": true, "expected_base_tenths": 50, "expected_final_tenths": 40, "expected_formatted": "4.0" },
+    { "label": "appt_15pct_half_up_45", "price_cents": 4500, "custom_base_tenths": null, "reduction_pct": 15, "is_appointment": true, "expected_base_tenths": 45, "expected_final_tenths": 38, "expected_formatted": "3.8" },
+    { "label": "appt_25pct_half_up_35", "price_cents": 3500, "custom_base_tenths": null, "reduction_pct": 25, "is_appointment": true, "expected_base_tenths": 35, "expected_final_tenths": 26, "expected_formatted": "2.6" },
+    { "label": "appt_10pct_half_up_25", "price_cents": 2500, "custom_base_tenths": null, "reduction_pct": 10, "is_appointment": true, "expected_base_tenths": 25, "expected_final_tenths": 23, "expected_formatted": "2.3" },
+    { "label": "appt_40pct_custom_override", "price_cents": 6000, "custom_base_tenths": 55, "reduction_pct": 40, "is_appointment": true, "expected_base_tenths": 55, "expected_final_tenths": 33, "expected_formatted": "3.3" },
+    { "label": "appt_5pct_half_up_10", "price_cents": 1000, "custom_base_tenths": null, "reduction_pct": 5, "is_appointment": true, "expected_base_tenths": 10, "expected_final_tenths": 10, "expected_formatted": "1.0" },
+    { "label": "appt_zero_custom_override", "price_cents": 4000, "custom_base_tenths": 0, "reduction_pct": 30, "is_appointment": true, "expected_base_tenths": 0, "expected_final_tenths": 0, "expected_formatted": "0.0" }
+  ],
+  "roster_sorting_vector": {
+    "technicians": [
+      { "id": "t_late_zero", "queue_state": "idle", "is_late_active": true, "turn_points_tenths": 0, "clock_in_time_ms": 100, "sequence_id": 1 },
+      { "id": "t_early_high", "queue_state": "idle", "is_late_active": false, "turn_points_tenths": 45, "clock_in_time_ms": 100, "sequence_id": 2 },
+      { "id": "t_tie_seq_2", "queue_state": "idle", "is_late_active": false, "turn_points_tenths": 20, "clock_in_time_ms": 200, "sequence_id": 5 },
+      { "id": "t_tie_seq_1", "queue_state": "idle", "is_late_active": false, "turn_points_tenths": 20, "clock_in_time_ms": 200, "sequence_id": 3 },
+      { "id": "t_tie_earlier_ms", "queue_state": "idle", "is_late_active": false, "turn_points_tenths": 20, "clock_in_time_ms": 150, "sequence_id": 6 },
+      { "id": "t_busy_late", "queue_state": "busy", "is_late_active": true, "turn_points_tenths": 10, "clock_in_time_ms": 100, "sequence_id": 4 },
+      { "id": "t_busy_normal", "queue_state": "busy", "is_late_active": false, "turn_points_tenths": 80, "clock_in_time_ms": 120, "sequence_id": 7 },
+      { "id": "t_break_later", "queue_state": "on_break", "is_late_active": false, "turn_points_tenths": 0, "clock_in_time_ms": 100, "sequence_id": 8, "break_started_at_ms": 5000 },
+      { "id": "t_break_earlier", "queue_state": "on_break", "is_late_active": true, "turn_points_tenths": 90, "clock_in_time_ms": 300, "sequence_id": 9, "break_started_at_ms": 4000 }
+    ],
+    "expected_idle_ids": ["t_tie_earlier_ms", "t_tie_seq_1", "t_tie_seq_2", "t_early_high", "t_late_zero"],
+    "expected_busy_ids": ["t_busy_normal", "t_busy_late"],
+    "expected_on_break_ids": ["t_break_earlier", "t_break_later"],
+    "expected_up_next_id": "t_tie_earlier_ms"
+  }
+}
