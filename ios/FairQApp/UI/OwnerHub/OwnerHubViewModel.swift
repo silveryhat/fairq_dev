@@ -8,6 +8,7 @@ public enum OwnerHubTab: String, CaseIterable, Identifiable {
     case services
     case history
     case membership
+    case backupAndReset
 
     public var id: String { rawValue }
 }

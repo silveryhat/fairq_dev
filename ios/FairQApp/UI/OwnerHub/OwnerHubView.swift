@@ -60,6 +60,7 @@ public struct OwnerHubView: View {
                     tabButton(.services, title: localization.string(for: "hub.tab.services"))
                     tabButton(.history, title: localization.string(for: "hub.tab.history"))
                     tabButton(.membership, title: localization.string(for: "hub.tab.membership"))
+                    tabButton(.backupAndReset, title: localization.string(for: "hub.tab.backup"))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -77,6 +78,7 @@ public struct OwnerHubView: View {
                 case .services: servicesTab
                 case .history: historyTab
                 case .membership: membershipTab
+                case .backupAndReset: Tab6BackupAndResetView(viewModel: viewModel)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
