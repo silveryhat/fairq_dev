@@ -80,6 +80,10 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var catalogServices: [CatalogServiceOption]
     @Published public var tapReactionByTechId: [String: String] = [:]
     @Published public var isExternallyObscured: Bool = false
+    /// Category (A) PBKDF2-HMAC-SHA256 hashes keyed by `techId` (never stores plaintext PINs).
+    @Published public var pinHashesByTechId: [String: String] = [:]
+    /// Archived historical services across prior shift sessions (for Tab 4 & Technician Portal My Records).
+    @Published public var historicalServices: [QueueServiceItem] = []
 
     public let furnitureStore: FurnitureSpriteStore?
     public let characterCache: CharacterSpriteSheetCache?

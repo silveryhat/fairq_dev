@@ -3,11 +3,40 @@ import SwiftUI
 @main
 struct FairQApp: App {
     @StateObject private var localization = LocalizationManager()
-    @StateObject private var liveQueueViewModel = LiveQueueViewModel()
+    @StateObject private var liveQueueViewModel: LiveQueueViewModel
+    @StateObject private var ownerHubViewModel: OwnerHubViewModel
+    @StateObject private var techPortalViewModel: TechnicianPortalViewModel
     @StateObject private var onboardingCoordinator: OnboardingCoordinator
+
+    @State private var activePortal: ActivePortalOverlay?
+
+    private enum ActivePortalOverlay: Identifiable {
+        case ownerHub
+        case technicianPortal
+
+        var id: String {
+            switch self {
+            case .ownerHub: return "ownerHub"
+            case .technicianPortal: return "technicianPortal"
+            }
+        }
+    }
 
     init() {
         let dbManager = try? PersistenceBootstrap.launch(keychainStore: KeychainStore()).databaseManager
+        let liveQueue = LiveQueueViewModel()
+        let ownerHub = OwnerHubViewModel(liveQueue: liveQueue)
+        let techPortal = TechnicianPortalViewModel(
+            liveQueue: liveQueue,
+            databaseManager: dbManager,
+            currentTierProvider: { ownerHub.entitlementState.currentTier },
+            uniformModeProvider: { ownerHub.uniformMode },
+            uniformColorHexProvider: { ownerHub.uniformColorHex }
+        )
+
+        _liveQueueViewModel = StateObject(wrappedValue: liveQueue)
+        _ownerHubViewModel = StateObject(wrappedValue: ownerHub)
+        _techPortalViewModel = StateObject(wrappedValue: techPortal)
         _onboardingCoordinator = StateObject(
             wrappedValue: OnboardingCoordinator(databaseManager: dbManager)
         )
@@ -36,7 +65,33 @@ struct FairQApp: App {
                             }
                         }
                     case .liveQueue:
-                        LiveQueueScreen(viewModel: liveQueueViewModel)
+                        LiveQueueScreen(
+                            viewModel: liveQueueViewModel,
+                            onOpenOwnerHub: {
+                                liveQueueViewModel.isExternallyObscured = true
+                                activePortal = .ownerHub
+                            },
+                            onOpenTechPortal: {
+                                liveQueueViewModel.isExternallyObscured = true
+                                activePortal = .technicianPortal
+                            }
+                        )
+                        .fullScreenCover(item: $activePortal, onDismiss: {
+                            liveQueueViewModel.isExternallyObscured = false
+                        }) { overlay in
+                            switch overlay {
+                            case .ownerHub:
+                                OwnerHubView(viewModel: ownerHubViewModel) {
+                                    activePortal = nil
+                                }
+                                .environmentObject(localization)
+                            case .technicianPortal:
+                                TechnicianPortalFlowView(viewModel: techPortalViewModel) {
+                                    activePortal = nil
+                                }
+                                .environmentObject(localization)
+                            }
+                        }
                     }
                 }
             }

@@ -120,6 +120,9 @@ public final class OwnerHubViewModel: ObservableObject {
             activeStatus: .active
         )
         liveQueue.shiftState.technicians[tech.id] = tech
+        if let pinHash = try? CryptoEngine.hashCredential(pin4) {
+            liveQueue.pinHashesByTechId[tech.id] = pinHash
+        }
         syncEntitlementTechnicians()
         lastErrorMessage = nil
         return tech
@@ -172,6 +175,9 @@ public final class OwnerHubViewModel: ObservableObject {
 
     public func regenerateTechPin(techId: String) -> String {
         let pin = String(format: "%04d", Int.random(in: 0...9999))
+        if let pinHash = try? CryptoEngine.hashCredential(pin) {
+            liveQueue.pinHashesByTechId[techId] = pinHash
+        }
         liveQueue.authService.resetTechLockout(techId: techId)
         return pin
     }
