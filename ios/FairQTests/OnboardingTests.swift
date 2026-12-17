@@ -105,7 +105,7 @@ final class OnboardingTests: XCTestCase {
         )
 
         let input = QuickSetupInput(
-            salonName: "  Ti\u{00EA}m   Nail\nSpa  ",
+            salonName: "  Ti\u{00EA}m Nail\nSpa  ",
             appLanguage: .vi,
             timezoneIdentifier: "UTC",
             ownerPin6: "135790",

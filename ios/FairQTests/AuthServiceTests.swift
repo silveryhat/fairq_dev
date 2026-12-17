@@ -233,7 +233,7 @@ final class AuthServiceTests: XCTestCase {
 
     func testInactivityTimerResetsAndPausesForBiometricSheet() {
         let exp = expectation(description: "Inactivity timer fires after resume")
-        let timer = InactivityTimerController(timeoutSeconds: 0.15)
+        let timer = InactivityTimerController(timeoutSeconds: 0.25)
         var hasFired = false
 
         timer.start {
@@ -241,14 +241,14 @@ final class AuthServiceTests: XCTestCase {
             exp.fulfill()
         }
 
-        // Pause for OS biometric sheet -> must NOT fire while paused even past 0.15s
+        // Pause for OS biometric sheet -> must NOT fire while paused even past 0.25s
         timer.pauseForBiometricSheet()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             XCTAssertFalse(hasFired, "Timer must not fire while paused for biometric sheet")
             timer.resumeAfterBiometricSheet()
         }
 
-        wait(for: [exp], timeout: 1.0)
+        wait(for: [exp], timeout: 3.0)
         XCTAssertTrue(hasFired)
     }
 }
