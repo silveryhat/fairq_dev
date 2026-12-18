@@ -163,18 +163,18 @@ public struct LiveQueueScreen: View {
                 // On small portrait screens, hide the redundant UP NEXT pill (already shown on the top roster card)
                 HStack(spacing: 5) {
                     statChip(servedText)
-                    statChip(busyText)
-                    statChip(idleText)
-                    statChip(lateText)
+                    statChip(busyText, bg: FairQTheme.upNextCoralBg, fg: FairQTheme.upNextCoralText)
+                    statChip(idleText, bg: FairQTheme.statIdleBg, fg: FairQTheme.statIdleText)
+                    statChip(lateText, bg: FairQTheme.statLateGrayBg, fg: FairQTheme.statLateGrayText)
                     Spacer(minLength: 4)
                     bellToggleButton
                 }
             } else {
                 HStack(spacing: 8) {
                     statChip(servedText)
-                    statChip(busyText)
-                    statChip(idleText)
-                    statChip(lateText)
+                    statChip(busyText, bg: FairQTheme.upNextCoralBg, fg: FairQTheme.upNextCoralText)
+                    statChip(idleText, bg: FairQTheme.statIdleBg, fg: FairQTheme.statIdleText)
+                    statChip(lateText, bg: FairQTheme.statLateGrayBg, fg: FairQTheme.statLateGrayText)
                     upNextPill
                     Spacer()
                     bellToggleButton
@@ -186,15 +186,19 @@ public struct LiveQueueScreen: View {
         .background(FairQTheme.ivoryBackground)
     }
 
-    private func statChip(_ text: String) -> some View {
+    private func statChip(
+        _ text: String,
+        bg: Color = FairQTheme.chromeSurface,
+        fg: Color = FairQTheme.espresso
+    ) -> some View {
         Text(text)
             .font(.caption.weight(.medium).monospacedDigit())
-            .foregroundColor(FairQTheme.espresso)
+            .foregroundColor(fg)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(FairQTheme.chromeSurface)
+            .background(bg)
             .clipShape(Capsule())
     }
 
@@ -216,13 +220,15 @@ public struct LiveQueueScreen: View {
     private var upNextPill: some View {
         Text(localizedUpNextMessage)
             .font(.caption.weight(.semibold))
-            .foregroundColor(FairQTheme.upNextCoralText)
+            .foregroundColor(FairQTheme.upNextGoldText)
             .lineLimit(1)
             .minimumScaleFactor(0.85)
             .padding(.horizontal, 11)
             .padding(.vertical, 4)
-            .background(FairQTheme.upNextCoralBg)
+            .background(FairQTheme.upNextGoldBg)
             .clipShape(Capsule())
+            .overlay(Capsule().stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 0.8))
+            .shadow(color: FairQTheme.highlightGlow.opacity(0.65), radius: 5, x: 0, y: 0)
     }
 
     private var bellToggleButton: some View {
@@ -561,11 +567,13 @@ public struct LiveQueueScreen: View {
             if isUpNext {
                 Text(localization.string(for: "queue.badge.up_next"))
                     .font(.caption2.weight(.bold))
-                    .foregroundColor(FairQTheme.upNextCoralText)
+                    .foregroundColor(FairQTheme.upNextGoldText)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(FairQTheme.upNextCoralBg)
+                    .background(FairQTheme.upNextGoldBg)
                     .clipShape(Capsule())
+                    .overlay(Capsule().stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 0.8))
+                    .shadow(color: FairQTheme.highlightGlow.opacity(0.65), radius: 5, x: 0, y: 0)
                     .fixedSize()
             }
 

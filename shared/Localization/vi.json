@@ -35,7 +35,7 @@
   "setup.defaults.body": "• Giờ mở cửa (T2–CN): 09:00 – 19:00\n• Quy tắc đi trễ: Tắt (ân hạn 30 phút)\n• Chế độ sàn: Động\n• Dùng FaceID: Tắt (bật trong Sao lưu & Đặt lại)",
   "setup.error.invalid_input": "Vui lòng kiểm tra lại tên tiệm và mã PIN 6 số.",
   "auth.pin.title": "Nhập mã PIN",
-  "auth.forgot_pin": "Quên PIN? Dùng Khóa Khôi Phục Cục Bộ",
+  "auth.forgot_pin": "Quên bà cái PIN? Dùng Mật Mã Khôi Phục",
   "auth.lockout.message": "Nhập sai quá nhiều lần. Thử lại sau {seconds} giây.",
   "queue.title": "Danh sách chia tua",
   "queue.status.available": "Đang chờ khách",

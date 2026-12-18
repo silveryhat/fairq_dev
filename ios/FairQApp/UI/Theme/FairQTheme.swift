@@ -15,6 +15,12 @@ public enum FairQTheme {
 
     public static let upNextCoralBg = Color(red: 247 / 255, green: 214 / 255, blue: 204 / 255)
     public static let upNextCoralText = Color(red: 138 / 255, green: 51 / 255, blue: 36 / 255)
+    public static let upNextGoldBg = Color(red: 251 / 255, green: 233 / 255, blue: 196 / 255)
+    public static let upNextGoldText = Color(red: 138 / 255, green: 86 / 255, blue: 20 / 255)
+    public static let statIdleBg = Color(red: 221 / 255, green: 236 / 255, blue: 231 / 255)
+    public static let statIdleText = Color(red: 58 / 255, green: 102 / 255, blue: 91 / 255)
+    public static let statLateGrayBg = Color(red: 232 / 255, green: 231 / 255, blue: 228 / 255)
+    public static let statLateGrayText = Color(red: 92 / 255, green: 90 / 255, blue: 88 / 255)
     public static let lateAmberBg = Color(red: 245 / 255, green: 229 / 255, blue: 184 / 255)
     public static let lateAmberText = Color(red: 122 / 255, green: 88 / 255, blue: 16 / 255)
     public static let highlightGlow = Color(red: 244 / 255, green: 185 / 255, blue: 123 / 255)

@@ -285,8 +285,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
         ]
 
         // 6b. Connected Free-Roam Navigation Graph spanning the entire open salon floor:
-        // Work-area aisles, West & East sides of the Freshwater Aquarium, front promenade, and Waiting Area in front of all 4 waiting chairs.
-        let eastAisleTx = aquariumTx + 1.45
+        // Work-area aisles, West & East sides of the Freshwater Aquarium (with generous clearance around the 1.2x cabinet),
+        // front promenade, and Waiting Area in front of all 4 waiting chairs.
+        let eastAisleTx = aquariumTx + 1.95
         let waitingAisleTy: CGFloat = 3.55
         let roamNodes: [CGPoint] = [
             isoToScreen(tx: westAisleTx, ty: northAisleTy),                                           // 0: Upper aisle West
@@ -295,7 +296,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
             isoToScreen(tx: centerAisleTx, ty: southAisleTy),                                         // 3: South center junction
             isoToScreen(tx: westAisleTx, ty: southAisleTy),                                           // 4: Front promenade West
             isoToScreen(tx: eastAisleTx, ty: waitingAisleTy),                                         // 5: Aquarium NE / Waiting entrance
-            isoToScreen(tx: eastAisleTx, ty: aquariumTy),                                             // 6: Aquarium East viewing spot
+            isoToScreen(tx: eastAisleTx, ty: aquariumTy + 0.65),                                      // 6: Aquarium East viewing spot (clear of SE cabinet)
             isoToScreen(tx: eastAisleTx, ty: southAisleTy),                                           // 7: Front promenade East (by rug)
             isoToScreen(tx: waitingStartTx + 0.85, ty: waitingAisleTy),                               // 8: Waiting Area West (Chair 0)
             isoToScreen(tx: waitingStartTx + 0.85 + 1.5 * waitingChairSpacingTx, ty: waitingAisleTy), // 9: Waiting Area Center (Chairs 1-2)
