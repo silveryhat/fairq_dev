@@ -159,11 +159,17 @@
   "wall.slats.warm_oak": "Warm Oak",
   "wall.slats.space_gray": "Space Gray",
   "wall.slats.sage_green": "Sage Green",
+  "wall.slats.warm_beige": "Warm Beige",
   "floor.altar.label": "Ông Địa Altar",
   "floor.altar.none": "Hidden",
   "floor.altar.rosewood": "Classic Rosewood",
   "floor.altar.honey_oak": "Warm Honey Oak",
   "floor.altar.cream_walnut": "Cream & Walnut",
+  "floor.fountain.label": "Water Fountain",
+  "floor.fountain.none": "Hidden",
+  "floor.fountain.zen_bamboo": "Zen Stone & Bamboo",
+  "floor.fountain.lotus_ceramic": "Cream Ceramic Lotus",
+  "floor.fountain.terracotta_urn": "Terracotta Spa Urn",
   "floor.aquarium.fed": "Dropped fish food ({left} left this hour)",
   "floor.aquarium.full": "Fish are full! Max {max} feedings/hour"
 }

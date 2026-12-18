@@ -159,11 +159,17 @@
   "wall.slats.warm_oak": "Gỗ sồi ấm",
   "wall.slats.space_gray": "Xám khói",
   "wall.slats.sage_green": "Xanh rêu",
+  "wall.slats.warm_beige": "Kem be",
   "floor.altar.label": "Bàn thờ Ông Địa",
   "floor.altar.none": "Ẩn",
   "floor.altar.rosewood": "Gỗ hương cổ điển",
   "floor.altar.honey_oak": "Gỗ sồi mật ong",
   "floor.altar.cream_walnut": "Kem & Óc chó",
+  "floor.fountain.label": "Đài phun nước",
+  "floor.fountain.none": "Ẩn",
+  "floor.fountain.zen_bamboo": "Đá & Tre thiền",
+  "floor.fountain.lotus_ceramic": "Hoa sen gốm kem",
+  "floor.fountain.terracotta_urn": "Chum gốm đất nung",
   "floor.aquarium.fed": "Đã cho cá ăn (còn {left} lần trong giờ này)",
   "floor.aquarium.full": "Cá đã no! Tối đa {max} lần/giờ"
 }

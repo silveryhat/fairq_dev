@@ -56,6 +56,7 @@ public struct SalonFloorView: View {
     public let floorTileStyle: FloorTileStyle
     public let wallSlatStyle: WallSlatStyle
     public let ongDiaAltarStyle: OngDiaAltarStyle
+    public let waterFountainStyle: WaterFountainStyle
     public let technicians: [FloorTechRenderState]
     public let waitingClientPresetIds: [String]
     public let furnitureStore: FurnitureSpriteStore?
@@ -119,6 +120,7 @@ public struct SalonFloorView: View {
         floorTileStyle: FloorTileStyle = .oakPlank,
         wallSlatStyle: WallSlatStyle = .warmOak,
         ongDiaAltarStyle: OngDiaAltarStyle = .honeyOak,
+        waterFountainStyle: WaterFountainStyle = .zenBamboo,
         technicians: [FloorTechRenderState] = [],
         waitingClientPresetIds: [String] = [],
         furnitureStore: FurnitureSpriteStore? = nil,
@@ -134,6 +136,7 @@ public struct SalonFloorView: View {
         self.floorTileStyle = floorTileStyle
         self.wallSlatStyle = wallSlatStyle
         self.ongDiaAltarStyle = ongDiaAltarStyle
+        self.waterFountainStyle = waterFountainStyle
         self.technicians = technicians
         self.waitingClientPresetIds = waitingClientPresetIds
         self.furnitureStore = furnitureStore
@@ -381,6 +384,9 @@ public struct SalonFloorView: View {
         case .sageGreen:
             woodSlatBase = Color(red: 94 / 255, green: 122 / 255, blue: 116 / 255)
             woodSlatGroove = Color(red: 54 / 255, green: 72 / 255, blue: 66 / 255)
+        case .warmBeige:
+            woodSlatBase = Color(red: 217 / 255, green: 206 / 255, blue: 193 / 255)
+            woodSlatGroove = Color(red: 156 / 255, green: 142 / 255, blue: 126 / 255)
         }
         let baseboardColor = Color(red: 230 / 255, green: 216 / 255, blue: 196 / 255)
 
@@ -531,13 +537,35 @@ public struct SalonFloorView: View {
         }
         context.stroke(slatWall, with: .color(outlineColor), lineWidth: 2)
 
-        // 5. Architectural Top Wall Trim Cap (8pt thickness matching concept_salon.png)
+        // 5. Architectural Top Wall Trim Cap & 3D Cutaway Wall Thickness Faces (matching concept_salon.png)
         let capLift: CGFloat = 10
+        let leftWallOuterTop = CGPoint(x: leftTop.x - 10, y: leftTop.y - capLift + 5)
+        let leftWallOuterBottom = CGPoint(x: left.x - 10, y: left.y + slabH - capLift + 5)
+        var leftEndFace = Path()
+        leftEndFace.move(to: leftTop)
+        leftEndFace.addLine(to: leftWallOuterTop)
+        leftEndFace.addLine(to: leftWallOuterBottom)
+        leftEndFace.addLine(to: CGPoint(x: left.x, y: left.y + slabH))
+        leftEndFace.closeSubpath()
+        context.fill(leftEndFace, with: .color(Color(red: 228 / 255, green: 215 / 255, blue: 196 / 255)))
+        context.stroke(leftEndFace, with: .color(outlineColor), lineWidth: 1.8)
+
+        let rightWallOuterTop = CGPoint(x: rightTop.x + 10, y: rightTop.y - capLift + 5)
+        let rightWallOuterBottom = CGPoint(x: right.x + 10, y: right.y + slabH - capLift + 5)
+        var rightEndFace = Path()
+        rightEndFace.move(to: rightTop)
+        rightEndFace.addLine(to: rightWallOuterTop)
+        rightEndFace.addLine(to: rightWallOuterBottom)
+        rightEndFace.addLine(to: CGPoint(x: right.x, y: right.y + slabH))
+        rightEndFace.closeSubpath()
+        context.fill(rightEndFace, with: .color(Color(red: 216 / 255, green: 202 / 255, blue: 182 / 255)))
+        context.stroke(rightEndFace, with: .color(outlineColor), lineWidth: 1.8)
+
         var leftCap = Path()
         leftCap.move(to: leftTop)
         leftCap.addLine(to: topTop)
         leftCap.addLine(to: CGPoint(x: topTop.x, y: topTop.y - capLift))
-        leftCap.addLine(to: CGPoint(x: leftTop.x - 10, y: leftTop.y - capLift + 5))
+        leftCap.addLine(to: leftWallOuterTop)
         leftCap.closeSubpath()
         context.fill(leftCap, with: .color(wallCapCream))
         context.stroke(leftCap, with: .color(outlineColor), lineWidth: 1.6)
@@ -545,7 +573,7 @@ public struct SalonFloorView: View {
         var rightCap = Path()
         rightCap.move(to: topTop)
         rightCap.addLine(to: rightTop)
-        rightCap.addLine(to: CGPoint(x: rightTop.x + 10, y: rightTop.y - capLift + 5))
+        rightCap.addLine(to: rightWallOuterTop)
         rightCap.addLine(to: CGPoint(x: topTop.x, y: topTop.y - capLift))
         rightCap.closeSubpath()
         context.fill(rightCap, with: .color(wallCapCream))
@@ -1130,6 +1158,7 @@ public struct SalonFloorView: View {
         case waitingChair(index: Int, slot: FloorStationSlot)
         case receptionDesk(CGPoint)
         case ongDiaAltar(id: String, pos: CGPoint)
+        case waterFountain(style: WaterFountainStyle, pos: CGPoint)
         case aquarium(CGPoint)
         case idleTech(tech: FloorTechRenderState, pos: CGPoint, facing: IsometricAngle, anim: String)
         case summerFlowerPot(CGPoint)
@@ -1143,6 +1172,7 @@ public struct SalonFloorView: View {
             case .waitingChair(_, let s): return s.anchorPos.y
             case .receptionDesk(let p): return p.y
             case .ongDiaAltar(_, let p): return p.y
+            case .waterFountain(_, let p): return p.y
             case .aquarium(let p): return p.y
             case .idleTech(_, let pos, _, _): return pos.y
             case .summerFlowerPot(let p): return p.y
@@ -1175,6 +1205,9 @@ public struct SalonFloorView: View {
         items.append(.receptionDesk(layout.receptionDeskAnchor))
         if let altarId = ongDiaAltarStyle.spriteId {
             items.append(.ongDiaAltar(id: altarId, pos: layout.ongDiaAltarAnchor))
+        }
+        if waterFountainStyle != .none {
+            items.append(.waterFountain(style: waterFountainStyle, pos: layout.waterFountainAnchor))
         }
         items.append(.aquarium(layout.aquariumAnchor))
 
@@ -1229,6 +1262,8 @@ public struct SalonFloorView: View {
                     with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.11))
                 )
                 drawFurniture(&context, id: altarId, angle: .se, at: pos, scale: altarScale)
+            case .waterFountain(let style, let pos):
+                drawWaterFountain(context: &context, style: style, at: pos, elapsed: elapsed)
             case .aquarium(let pos):
                 drawAquariumSingleTank(context: &context, at: pos, elapsed: elapsed)
             case .idleTech(let tech, let pos, let facing, let anim):
@@ -1555,6 +1590,147 @@ public struct SalonFloorView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - Corner Spa Water Fountain (Static Sprite + Live Animated Flowing Water & Ripples)
+
+    private func drawWaterFountain(
+        context: inout GraphicsContext,
+        style: WaterFountainStyle,
+        at anchor: CGPoint,
+        elapsed: Double
+    ) {
+        guard let spriteId = style.spriteId else { return }
+        let s: CGFloat = 1.15
+
+        // Soft ground contact shadow under the fountain base
+        let shadowRect = CGRect(x: anchor.x - 58 * s, y: anchor.y - 16 * s, width: 116 * s, height: 34 * s)
+        context.fill(
+            Path(ellipseIn: shadowRect),
+            with: .radialGradient(
+                Gradient(colors: [
+                    Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255).opacity(0.24),
+                    Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255).opacity(0.0)
+                ]),
+                center: CGPoint(x: anchor.x, y: anchor.y + 1 * s),
+                startRadius: 6 * s,
+                endRadius: 58 * s
+            )
+        )
+
+        // Base fountain sprite
+        drawFurniture(&context, id: spriteId, angle: .sw, at: anchor, scale: s)
+
+        // Live animated flowing water highlights, concentric ripples & splash droplets
+        let pt: (CGFloat, CGFloat) -> CGPoint = { dx, dy in
+            CGPoint(x: anchor.x + dx * s, y: anchor.y + dy * s)
+        }
+        let shimmerWhite = Color.white
+        let aquaBright = Color(red: 175 / 255, green: 236 / 255, blue: 248 / 255)
+
+        func drawFlowStream(from a: CGPoint, to b: CGPoint, width: CGFloat, phaseOffset: Double) {
+            let phase = (elapsed * 1.9 + phaseOffset).truncatingRemainder(dividingBy: 1.0)
+            // Soft translucent moving ribbon shimmer
+            for k in 0..<3 {
+                let t0 = (phase + Double(k) / 3.0).truncatingRemainder(dividingBy: 1.0)
+                let t1 = min(1.0, t0 + 0.26)
+                if t1 > t0 + 0.04 {
+                    let p0 = CGPoint(x: a.x + (b.x - a.x) * CGFloat(t0), y: a.y + (b.y - a.y) * CGFloat(t0))
+                    let p1 = CGPoint(x: a.x + (b.x - a.x) * CGFloat(t1), y: a.y + (b.y - a.y) * CGFloat(t1))
+                    let fade = sin(t0 * .pi)
+                    var dash = Path()
+                    dash.move(to: p0)
+                    dash.addLine(to: p1)
+                    context.stroke(
+                        dash,
+                        with: .color(shimmerWhite.opacity(0.72 * fade)),
+                        style: StrokeStyle(lineWidth: width * s, lineCap: .round)
+                    )
+                }
+            }
+        }
+
+        func drawRipples(center: CGPoint, minRx: CGFloat, maxRx: CGFloat, count: Int = 2, phaseOffset: Double = 0) {
+            for k in 0..<count {
+                let t = (elapsed * 0.72 + phaseOffset + Double(k) / Double(count)).truncatingRemainder(dividingBy: 1.0)
+                let rx = (minRx + (maxRx - minRx) * CGFloat(t)) * s
+                let ry = rx * 0.46
+                let alpha = (1.0 - t) * sin(min(1.0, t * 3.0) * .pi * 0.5) * 0.72
+                let rect = CGRect(x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2)
+                context.stroke(
+                    Path(ellipseIn: rect),
+                    with: .color(shimmerWhite.opacity(alpha)),
+                    lineWidth: 1.15 * s
+                )
+            }
+        }
+
+        func drawSplashDroplets(center: CGPoint, radius: CGFloat, phaseOffset: Double = 0) {
+            for k in 0..<3 {
+                let t = (elapsed * 1.45 + phaseOffset + Double(k) * 0.33).truncatingRemainder(dividingBy: 1.0)
+                let angle = Double(k - 1) * 0.75 + sin(elapsed + Double(k)) * 0.15
+                let dx = CGFloat(sin(angle)) * radius * CGFloat(t) * s
+                let dy = (-CGFloat(sin(t * .pi)) * 7.5 - 1.5) * s
+                let r = (1.4 - 0.5 * CGFloat(t)) * s
+                let alpha = sin(t * .pi) * 0.80
+                let dot = CGRect(x: center.x + dx - r, y: center.y + dy - r, width: r * 2, height: r * 2)
+                context.fill(Path(ellipseIn: dot), with: .color(shimmerWhite.opacity(alpha)))
+            }
+        }
+
+        switch style {
+        case .none:
+            break
+
+        case .zenBamboo:
+            // Bamboo spout pouring into the pebble basin
+            let spoutTip = pt(-11, -54)
+            let splashPt = pt(-20, -24)
+            drawFlowStream(from: spoutTip, to: splashPt, width: 2.3, phaseOffset: 0.0)
+            drawFlowStream(from: pt(-13, -52), to: pt(-18, -24), width: 1.3, phaseOffset: 0.42)
+            drawRipples(center: splashPt, minRx: 7, maxRx: 26, count: 3, phaseOffset: 0.0)
+            drawSplashDroplets(center: splashPt, radius: 9, phaseOffset: 0.1)
+
+        case .lotusCeramic:
+            // Pulsing top crown bubble
+            let crownPt = pt(0, -108)
+            let crownPulse = 0.55 + 0.45 * sin(elapsed * 4.2)
+            let cr = (2.2 + 0.8 * CGFloat(crownPulse)) * s
+            context.fill(
+                Path(ellipseIn: CGRect(x: crownPt.x - cr, y: crownPt.y - cr, width: cr * 2, height: cr * 2)),
+                with: .color(aquaBright.opacity(0.65 * crownPulse))
+            )
+            // Upper tier streams
+            drawFlowStream(from: pt(-17, -91), to: pt(-18, -71), width: 1.8, phaseOffset: 0.0)
+            drawFlowStream(from: pt(17, -91), to: pt(18, -71), width: 1.8, phaseOffset: 0.35)
+            // Lower tier streams + basin ripples
+            let leftSplash = pt(-26, -34)
+            let rightSplash = pt(26, -34)
+            drawFlowStream(from: pt(-24, -62), to: leftSplash, width: 2.0, phaseOffset: 0.18)
+            drawFlowStream(from: pt(24, -62), to: rightSplash, width: 2.0, phaseOffset: 0.58)
+            drawRipples(center: leftSplash, minRx: 5, maxRx: 16, count: 2, phaseOffset: 0.0)
+            drawRipples(center: rightSplash, minRx: 5, maxRx: 16, count: 2, phaseOffset: 0.45)
+            drawSplashDroplets(center: leftSplash, radius: 6, phaseOffset: 0.0)
+            drawSplashDroplets(center: rightSplash, radius: 6, phaseOffset: 0.5)
+
+        case .terracottaUrn:
+            // Bubbling top rim water crown
+            let topPt = pt(0, -89)
+            let pulse = 0.5 + 0.5 * sin(elapsed * 4.5)
+            let tr = (2.6 + 1.0 * CGFloat(pulse)) * s
+            context.fill(
+                Path(ellipseIn: CGRect(x: topPt.x - tr, y: topPt.y - tr * 0.7, width: tr * 2, height: tr * 1.4)),
+                with: .color(shimmerWhite.opacity(0.75 * pulse))
+            )
+            drawRipples(center: topPt, minRx: 4, maxRx: 11, count: 2, phaseOffset: 0.2)
+            // Overflowing streams down both fluted terracotta sides
+            drawFlowStream(from: pt(-13, -82), to: pt(-15, -28), width: 2.0, phaseOffset: 0.0)
+            drawFlowStream(from: pt(13, -82), to: pt(15, -28), width: 2.0, phaseOffset: 0.48)
+            // Wide travertine catch-basin ripples
+            drawRipples(center: pt(0, -24), minRx: 18, maxRx: 42, count: 3, phaseOffset: 0.1)
+            drawSplashDroplets(center: pt(-15, -27), radius: 6, phaseOffset: 0.2)
+            drawSplashDroplets(center: pt(15, -27), radius: 6, phaseOffset: 0.65)
         }
     }
 

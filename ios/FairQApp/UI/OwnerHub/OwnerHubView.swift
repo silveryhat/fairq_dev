@@ -166,6 +166,7 @@ public struct OwnerHubView: View {
                     floorTileStyle: viewModel.liveQueue.floorTileStyle,
                     wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
                     ongDiaAltarStyle: viewModel.liveQueue.ongDiaAltarStyle,
+                    waterFountainStyle: viewModel.liveQueue.waterFountainStyle,
                     technicians: viewModel.liveQueue.floorTechRenderStates,
                     waitingClientPresetIds: viewModel.liveQueue.waitingClientPresetIds,
                     furnitureStore: viewModel.liveQueue.furnitureStore,
@@ -212,6 +213,13 @@ public struct OwnerHubView: View {
                     Text(localization.string(for: "floor.altar.cream_walnut")).tag(OngDiaAltarStyle.creamWalnut)
                 }
 
+                Picker(localization.string(for: "floor.fountain.label"), selection: $viewModel.liveQueue.waterFountainStyle) {
+                    Text(localization.string(for: "floor.fountain.none")).tag(WaterFountainStyle.none)
+                    Text(localization.string(for: "floor.fountain.zen_bamboo")).tag(WaterFountainStyle.zenBamboo)
+                    Text(localization.string(for: "floor.fountain.lotus_ceramic")).tag(WaterFountainStyle.lotusCeramic)
+                    Text(localization.string(for: "floor.fountain.terracotta_urn")).tag(WaterFountainStyle.terracottaUrn)
+                }
+
                 Picker("Seasonal Theme", selection: $viewModel.liveQueue.seasonalTheme) {
                     Text("None").tag(SeasonalFloorTheme.none)
                     Text("New Year").tag(SeasonalFloorTheme.newYear)
@@ -228,8 +236,8 @@ public struct OwnerHubView: View {
                     Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
                     Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
                     Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
+                    Text(localization.string(for: "wall.slats.warm_beige")).tag(WallSlatStyle.warmBeige)
                 }
-                .pickerStyle(.segmented)
             }
 
             Section(header: Text("Late Rule & Uniform")) {

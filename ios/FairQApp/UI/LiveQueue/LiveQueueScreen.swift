@@ -381,6 +381,7 @@ public struct LiveQueueScreen: View {
             floorTileStyle: viewModel.floorTileStyle,
             wallSlatStyle: viewModel.wallSlatStyle,
             ongDiaAltarStyle: viewModel.ongDiaAltarStyle,
+            waterFountainStyle: viewModel.waterFountainStyle,
             technicians: viewModel.floorTechRenderStates,
             waitingClientPresetIds: viewModel.waitingClientPresetIds,
             furnitureStore: viewModel.furnitureStore,

@@ -7,6 +7,72 @@
   },
   "outline_hex": "#4A3528",
   "assets": {
+    "altar_ong_dia_cream_walnut": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.9,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/altar_ong_dia_cream_walnut/altar_ong_dia_cream_walnut_ang_090_SW.png",
+          "w": 128,
+          "h": 128,
+          "pivot_px": {
+            "x": 64,
+            "y": 97
+          }
+        }
+      }
+    },
+    "altar_ong_dia_honey_oak": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.9,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/altar_ong_dia_honey_oak/altar_ong_dia_honey_oak_ang_090_SW.png",
+          "w": 128,
+          "h": 128,
+          "pivot_px": {
+            "x": 64,
+            "y": 100
+          }
+        }
+      }
+    },
+    "altar_ong_dia_rosewood": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 0.9,
+        "y": 0.9
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/altar_ong_dia_rosewood/altar_ong_dia_rosewood_ang_090_SW.png",
+          "w": 128,
+          "h": 128,
+          "pivot_px": {
+            "x": 64,
+            "y": 105
+          }
+        }
+      }
+    },
     "aquarium_plant_cluster": {
       "category": "aquarium",
       "layer_role": "aquarium_interior",
@@ -144,6 +210,72 @@
           "pivot_px": {
             "x": 128,
             "y": 73
+          }
+        }
+      }
+    },
+    "fountain_lotus_ceramic": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_lotus_ceramic/fountain_lotus_ceramic_ang_090_SW.png",
+          "w": 124,
+          "h": 152,
+          "pivot_px": {
+            "x": 62,
+            "y": 122
+          }
+        }
+      }
+    },
+    "fountain_terracotta_urn": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_terracotta_urn/fountain_terracotta_urn_ang_090_SW.png",
+          "w": 128,
+          "h": 127,
+          "pivot_px": {
+            "x": 64,
+            "y": 102
+          }
+        }
+      }
+    },
+    "fountain_zen_bamboo": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_zen_bamboo/fountain_zen_bamboo_ang_090_SW.png",
+          "w": 132,
+          "h": 127,
+          "pivot_px": {
+            "x": 66,
+            "y": 102
           }
         }
       }
@@ -831,72 +963,6 @@
           "pivot_px": {
             "x": 68,
             "y": 275
-          }
-        }
-      }
-    },
-    "altar_ong_dia_rosewood": {
-      "category": "waiting_area",
-      "layer_role": "static_furniture",
-      "footprint_tiles": {
-        "x": 0.9,
-        "y": 0.9
-      },
-      "canonical_angles": [
-        "SW"
-      ],
-      "angles": {
-        "SW": {
-          "file": "furniture/altar_ong_dia_rosewood/altar_ong_dia_rosewood_ang_090_SW.png",
-          "w": 128,
-          "h": 128,
-          "pivot_px": {
-            "x": 64,
-            "y": 105
-          }
-        }
-      }
-    },
-    "altar_ong_dia_honey_oak": {
-      "category": "waiting_area",
-      "layer_role": "static_furniture",
-      "footprint_tiles": {
-        "x": 0.9,
-        "y": 0.9
-      },
-      "canonical_angles": [
-        "SW"
-      ],
-      "angles": {
-        "SW": {
-          "file": "furniture/altar_ong_dia_honey_oak/altar_ong_dia_honey_oak_ang_090_SW.png",
-          "w": 128,
-          "h": 128,
-          "pivot_px": {
-            "x": 64,
-            "y": 100
-          }
-        }
-      }
-    },
-    "altar_ong_dia_cream_walnut": {
-      "category": "waiting_area",
-      "layer_role": "static_furniture",
-      "footprint_tiles": {
-        "x": 0.9,
-        "y": 0.9
-      },
-      "canonical_angles": [
-        "SW"
-      ],
-      "angles": {
-        "SW": {
-          "file": "furniture/altar_ong_dia_cream_walnut/altar_ong_dia_cream_walnut_ang_090_SW.png",
-          "w": 128,
-          "h": 128,
-          "pivot_px": {
-            "x": 64,
-            "y": 97
           }
         }
       }

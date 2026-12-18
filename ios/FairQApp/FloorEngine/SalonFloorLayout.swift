@@ -24,6 +24,7 @@ public enum WallSlatStyle: String, Codable, CaseIterable, Sendable {
     case warmOak = "warm_oak"
     case spaceGray = "space_gray"
     case sageGreen = "sage_green"
+    case warmBeige = "warm_beige"
 }
 
 public enum OngDiaAltarStyle: String, Codable, CaseIterable, Sendable {
@@ -38,6 +39,22 @@ public enum OngDiaAltarStyle: String, Codable, CaseIterable, Sendable {
         case .rosewood: return "altar_ong_dia_rosewood"
         case .honeyOak: return "altar_ong_dia_honey_oak"
         case .creamWalnut: return "altar_ong_dia_cream_walnut"
+        }
+    }
+}
+
+public enum WaterFountainStyle: String, Codable, CaseIterable, Sendable {
+    case none
+    case zenBamboo = "zen_bamboo"
+    case lotusCeramic = "lotus_ceramic"
+    case terracottaUrn = "terracotta_urn"
+
+    public var spriteId: String? {
+        switch self {
+        case .none: return nil
+        case .zenBamboo: return "fountain_zen_bamboo"
+        case .lotusCeramic: return "fountain_lotus_ceramic"
+        case .terracottaUrn: return "fountain_terracotta_urn"
         }
     }
 }
@@ -106,6 +123,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
     public let aquariumAnchor: CGPoint
     public let receptionDeskAnchor: CGPoint
     public let ongDiaAltarAnchor: CGPoint
+    public let waterFountainAnchor: CGPoint
     public let waitingRugAnchor: CGPoint
     public let cornerPlants: [FloorDecorPlacement]
     public let walkwayWaypoints: [CGPoint]
@@ -221,6 +239,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
         // Ông Địa floor altar placed beside the SW end of the 1.2x Freshwater Aquarium, facing SE
         let ongDiaAltarAnchor = isoToScreen(tx: aquariumTx + 0.15, ty: aquariumTy + 1.85)
 
+        // Corner Spa Water Fountain tucked cleanly in the East corner beneath the wall polish rack
+        let waterFountainAnchor = isoToScreen(tx: CGFloat(roomTilesW) - 1.05, ty: 1.35)
+
         // 5. Three Corner Potted Plants at 1.5x lush spa scale
         let cornerPlants: [FloorDecorPlacement] = [
             FloorDecorPlacement(
@@ -329,6 +350,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
             aquariumAnchor: aquariumAnchor,
             receptionDeskAnchor: receptionDeskAnchor,
             ongDiaAltarAnchor: ongDiaAltarAnchor,
+            waterFountainAnchor: waterFountainAnchor,
             waitingRugAnchor: waitingRugAnchor,
             cornerPlants: cornerPlants,
             walkwayWaypoints: walkwayWaypoints,

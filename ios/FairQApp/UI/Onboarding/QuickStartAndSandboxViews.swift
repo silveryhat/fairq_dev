@@ -200,6 +200,13 @@ public struct DemoSettingsModalView: View {
                         Text(localization.string(for: "floor.altar.honey_oak")).tag(OngDiaAltarStyle.honeyOak)
                         Text(localization.string(for: "floor.altar.cream_walnut")).tag(OngDiaAltarStyle.creamWalnut)
                     }
+
+                    Picker(localization.string(for: "floor.fountain.label"), selection: $coordinator.sandboxViewModel.waterFountainStyle) {
+                        Text(localization.string(for: "floor.fountain.none")).tag(WaterFountainStyle.none)
+                        Text(localization.string(for: "floor.fountain.zen_bamboo")).tag(WaterFountainStyle.zenBamboo)
+                        Text(localization.string(for: "floor.fountain.lotus_ceramic")).tag(WaterFountainStyle.lotusCeramic)
+                        Text(localization.string(for: "floor.fountain.terracotta_urn")).tag(WaterFountainStyle.terracottaUrn)
+                    }
                 }
 
                 Section(header: Text(localization.string(for: "wall.slats.section"))) {
@@ -207,8 +214,8 @@ public struct DemoSettingsModalView: View {
                         Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
                         Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
                         Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
+                        Text(localization.string(for: "wall.slats.warm_beige")).tag(WallSlatStyle.warmBeige)
                     }
-                    .pickerStyle(.segmented)
                 }
 
                 Section(header: Text("Seasonal Floor Theme")) {

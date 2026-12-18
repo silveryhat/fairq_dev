@@ -103,6 +103,17 @@ public final class LiveQueueViewModel: ObservableObject {
             UserDefaults.standard.set(ongDiaAltarStyle.rawValue, forKey: "fairq.ong_dia_altar_style")
         }
     }
+    @Published public var waterFountainStyle: WaterFountainStyle = {
+        if let raw = UserDefaults.standard.string(forKey: "fairq.water_fountain_style"),
+           let saved = WaterFountainStyle(rawValue: raw) {
+            return saved
+        }
+        return .zenBamboo
+    }() {
+        didSet {
+            UserDefaults.standard.set(waterFountainStyle.rawValue, forKey: "fairq.water_fountain_style")
+        }
+    }
     @Published public var bellChimeEnabled: Bool = true
     @Published public var appointmentReductionPct: Int = 0
     @Published public var eventLog: [LiveQueueEventEntry] = []
