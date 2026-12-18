@@ -1274,7 +1274,15 @@ public struct SalonFloorView: View {
                 } else {
                     techElapsed = elapsed
                 }
-                drawIdleTechnician(context: &context, tech: tech, at: pos, facing: facing, anim: anim, elapsed: techElapsed)
+                drawIdleTechnician(
+                    context: &context,
+                    tech: tech,
+                    at: pos,
+                    facing: facing,
+                    anim: anim,
+                    elapsed: techElapsed,
+                    loop: tech.activeTapReactionAnim == nil
+                )
             case .summerFlowerPot(let pos):
                 drawFurniture(&context, id: "decor_flower_pot_summer", angle: .se, at: pos)
             }
@@ -2167,7 +2175,8 @@ public struct SalonFloorView: View {
         at pos: CGPoint,
         facing: IsometricAngle,
         anim: String,
-        elapsed: Double
+        elapsed: Double,
+        loop: Bool = true
     ) {
         // Ground shadow ellipse (#3D2B1F at 15% opacity)
         let shadowRect = CGRect(x: pos.x - 18, y: pos.y - 6, width: 36, height: 12)
@@ -2175,7 +2184,7 @@ public struct SalonFloorView: View {
             Path(ellipseIn: shadowRect),
             with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.15))
         )
-        drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: facing, at: pos, elapsed: elapsed)
+        drawTechSprite(&context, presetId: tech.presetId, anim: anim, angle: facing, at: pos, elapsed: elapsed, loop: loop)
     }
 
     // MARK: - Sprite Drawing Primitives
@@ -2201,11 +2210,14 @@ public struct SalonFloorView: View {
         anim: String,
         angle: IsometricAngle,
         at anchor: CGPoint,
-        elapsed: Double
+        elapsed: Double,
+        loop: Bool = true
     ) {
         guard let sheet = characterCache?.techSheet(presetId: presetId, anim: anim, angle: angle) else { return }
         let playbackFPS: Double = (anim == "walk") ? 5.5 : Double(sheet.fps)
-        let frameIdx = Int(elapsed * playbackFPS) % max(1, sheet.frameCount)
+        let rawIdx = max(0, Int(elapsed * playbackFPS))
+        let frameCount = max(1, sheet.frameCount)
+        let frameIdx = loop ? (rawIdx % frameCount) : min(rawIdx, frameCount - 1)
         guard let frame = sheet.croppedFrame(at: frameIdx) else { return }
         let origin = CGPoint(x: anchor.x - sheet.pivotPt.x, y: anchor.y - sheet.pivotPt.y)
         let rect = CGRect(origin: origin, size: sheet.frameSizePt)

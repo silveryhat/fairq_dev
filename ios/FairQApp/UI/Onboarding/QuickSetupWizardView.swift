@@ -40,40 +40,44 @@ public struct QuickSetupWizardView: View {
             Form {
                 Section(header: Text(localization.string(for: "setup.salon_name.label"))) {
                     TextField(localization.string(for: "setup.salon_name.placeholder"), text: $salonName)
-                    Picker(localization.string(for: "setup.language.label"), selection: Binding(
-                        get: { localization.language },
-                        set: { newLang in
-                            coordinator.preSetupLanguage = newLang
-                            localization.setLanguage(newLang)
-                        }
-                    )) {
-                        Text("English").tag(AppLanguage.en)
-                        Text("Tiếng Việt").tag(AppLanguage.vi)
-                    }
-                    .pickerStyle(.segmented)
-
-                    Picker(localization.string(for: "setup.timezone.label"), selection: $timezoneId) {
-                        ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
-                            Text(tz).tag(tz)
-                        }
-                    }
+                        .font(.system(size: 22, weight: .medium, design: .serif))
+                        .foregroundColor(FairQTheme.espresso)
+                        .padding(.vertical, 6)
                 }
 
                 Section(header: Text(localization.string(for: "setup.owner_pin.title"))) {
+                    TextField(localization.string(for: "setup.owner_pin.placeholder"), text: $ownerPin6)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 32, weight: .bold, design: .monospaced))
+                        .foregroundColor(FairQTheme.espresso)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(FairQTheme.upNextGoldBg.opacity(0.45))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 1.5)
+                        )
+                        .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
+                        .padding(.vertical, 4)
+
                     HStack {
-                        TextField(localization.string(for: "setup.owner_pin.placeholder"), text: $ownerPin6)
-                            .keyboardType(.numberPad)
-                            .font(.system(.body, design: .monospaced))
+                        Button {
+                            UIPasteboard.general.string = ownerPin6
+                        } label: {
+                            Label(localization.string(for: "setup.owner_pin.copy"), systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        Spacer()
                         Button(localization.string(for: "setup.owner_pin.regenerate")) {
                             ownerPin6 = Self.generateRandomPin6()
                             confirmedPinSaved = false
                         }
-                        .font(.caption.bold())
-                    }
-                    Button {
-                        UIPasteboard.general.string = ownerPin6
-                    } label: {
-                        Label(localization.string(for: "setup.owner_pin.copy"), systemImage: "doc.on.doc")
+                        .buttonStyle(.borderless)
                     }
                     setupCheckboxRow(
                         title: localization.string(for: "setup.owner_pin.confirm"),
@@ -95,6 +99,15 @@ public struct QuickSetupWizardView: View {
                         title: localization.string(for: "setup.recovery_key.confirm"),
                         isChecked: $confirmedRecoverySaved
                     )
+                }
+
+                Section {
+                    languageSegmentedToggle
+                    Picker(localization.string(for: "setup.timezone.label"), selection: $timezoneId) {
+                        ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
+                            Text(tz).tag(tz)
+                        }
+                    }
                 }
 
                 Section(header: Text(localization.string(for: "setup.defaults.title"))) {
@@ -146,7 +159,8 @@ public struct QuickSetupWizardView: View {
                 Text(title)
                     .font(.body)
                     .foregroundColor(FairQTheme.espresso)
-                    .multilineTextAlignment(.leading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 40)
@@ -154,6 +168,42 @@ public struct QuickSetupWizardView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChecked.wrappedValue ? [.isButton, .isSelected] : [.isButton])
+    }
+
+    private var languageSegmentedToggle: some View {
+        HStack(spacing: 4) {
+            languageSegmentButton(title: "English", lang: .en)
+            languageSegmentButton(title: "Tiếng Việt", lang: .vi)
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(UIColor.systemGray6))
+        )
+        .padding(.vertical, 2)
+    }
+
+    private func languageSegmentButton(title: String, lang: AppLanguage) -> some View {
+        let isSelected = localization.language == lang
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                coordinator.preSetupLanguage = lang
+                localization.setLanguage(lang)
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 16, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(FairQTheme.espresso)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isSelected ? Color.white : Color.clear)
+                        .shadow(color: isSelected ? Color.black.opacity(0.08) : .clear, radius: 2, x: 0, y: 1)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private func submit() {

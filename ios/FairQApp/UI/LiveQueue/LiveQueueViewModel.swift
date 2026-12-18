@@ -222,7 +222,7 @@ public final class LiveQueueViewModel: ObservableObject {
     }
 
     /// Triggers an idle tap-reaction animation (`wave`, `air_kiss`, `balloon`, `tickled`, `dodge`)
-    /// and clears it automatically after ~1.8s.
+    /// and clears it automatically after one loop (~1.0s).
     public func triggerTapReaction(for techId: String) {
         let reactions = ["wave", "air_kiss", "balloon", "tickled", "dodge"]
         let nextIdx = ((tapReactionIndexByTechId[techId] ?? -1) + 1) % reactions.count
@@ -232,7 +232,7 @@ public final class LiveQueueViewModel: ObservableObject {
         tapReactionByTechId[techId] = reactions[nextIdx]
 
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard let self, self.tapReactionTokenByTechId[techId] == token else { return }
             self.tapReactionByTechId.removeValue(forKey: techId)
         }
