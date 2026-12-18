@@ -70,7 +70,7 @@ public struct AssignServiceModalView: View {
     @State private var customStation: StationType = .nailDesk
     @State private var saveCustomToCatalog: Bool = false
     @State private var useManualOverride: Bool = false
-    @State private var manualOverrideTenths: Int = 35
+    @State private var overrideDeltaTenths: Int = 0
 
     public var body: some View {
         let snap = viewModel.rosterSnapshot
@@ -146,20 +146,70 @@ public struct AssignServiceModalView: View {
                     }
 
                     if isSingleServiceSelected {
-                        Section(header: Text("Manual pts Override")) {
-                            Toggle("Override Base pts", isOn: $useManualOverride)
+                        let ptsUnit = localization.string(for: "queue.unit.pts")
+                        let techName = viewModel.shiftState.technicians[selectedTechId]?.displayName
+                            ?? eligibleTechs.first?.displayName
+                            ?? ""
+                        Section(header: Text(localization.string(for: "queue.modal.assign.override_section"))) {
+                            Toggle(localization.string(for: "queue.modal.assign.override_toggle"), isOn: $useManualOverride)
                             if useManualOverride {
-                                Stepper(
-                                    "Base: \(QueueMath.formatTenths(manualOverrideTenths)) pts",
-                                    value: $manualOverrideTenths,
-                                    in: 0...500,
-                                    step: 1
+                                HStack(spacing: 12) {
+                                    Button {
+                                        if naturalBaseTenths + overrideDeltaTenths > 0 {
+                                            overrideDeltaTenths -= 1
+                                        }
+                                    } label: {
+                                        Image(systemName: "minus")
+                                            .font(.headline)
+                                            .foregroundColor(naturalBaseTenths + overrideDeltaTenths > 0 ? FairQTheme.espresso : FairQTheme.espressoSecondary.opacity(0.4))
+                                            .frame(width: 48, height: 40)
+                                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(red: 0.949, green: 0.949, blue: 0.969)))
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(naturalBaseTenths + overrideDeltaTenths <= 0)
+
+                                    Spacer()
+
+                                    Text(formatDeltaTenths(overrideDeltaTenths, unit: ptsUnit))
+                                        .font(.headline.monospacedDigit())
+                                        .foregroundColor(overrideDeltaTenths == 0 ? FairQTheme.espressoSecondary : FairQTheme.espresso)
+                                        .multilineTextAlignment(.center)
+
+                                    Spacer()
+
+                                    Button {
+                                        if naturalBaseTenths + overrideDeltaTenths < 500 {
+                                            overrideDeltaTenths += 1
+                                        }
+                                    } label: {
+                                        Image(systemName: "plus")
+                                            .font(.headline)
+                                            .foregroundColor(naturalBaseTenths + overrideDeltaTenths < 500 ? FairQTheme.espresso : FairQTheme.espressoSecondary.opacity(0.4))
+                                            .frame(width: 48, height: 40)
+                                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(red: 0.949, green: 0.949, blue: 0.969)))
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(naturalBaseTenths + overrideDeltaTenths >= 500)
+                                }
+                                .padding(.vertical, 2)
+
+                                let preview = previewTenths
+                                Text(
+                                    localization.string(
+                                        for: "queue.modal.assign.override_preview",
+                                        params: [
+                                            "name": techName,
+                                            "final": QueueMath.formatTenths(preview.final),
+                                            "base": QueueMath.formatTenths(naturalBaseTenths),
+                                            "unit": ptsUnit
+                                        ]
+                                    )
                                 )
-                            }
-                            let preview = previewTenths
-                            Text("Preview — Base: \(QueueMath.formatTenths(preview.base)) pts | Reduction: \(isAppointment ? viewModel.appointmentReductionPct : 0)% | Final: \(QueueMath.formatTenths(preview.final)) pts")
                                 .font(.caption.bold())
                                 .foregroundColor(FairQTheme.espresso)
+                            }
                         }
                     }
                 }
@@ -179,9 +229,15 @@ public struct AssignServiceModalView: View {
                     selectedTechId = first.id
                 }
             }
-            .onChange(of: selectedCatalogIds.count) { newCount in
-                if newCount != 1 && !useCustomService {
+            .onChange(of: selectedCatalogIds) { newSelection in
+                overrideDeltaTenths = 0
+                if newSelection.count != 1 && !useCustomService {
                     useManualOverride = false
+                }
+            }
+            .onChange(of: useManualOverride) { isOn in
+                if !isOn {
+                    overrideDeltaTenths = 0
                 }
             }
         }
@@ -190,6 +246,28 @@ public struct AssignServiceModalView: View {
 
     private var isSingleServiceSelected: Bool {
         useCustomService || selectedCatalogIds.count == 1
+    }
+
+    private var naturalBaseTenths: Int {
+        if useCustomService {
+            let cents = max(0, Int(((Double(customPriceDollars) ?? 0) * 100).rounded()))
+            return QueueMath.baseTenths(priceCents: cents)
+        }
+        guard selectedCatalogIds.count == 1,
+              let id = selectedCatalogIds.first,
+              let svc = viewModel.catalogServices.first(where: { $0.id == id }) else {
+            return 0
+        }
+        return svc.baseTenths
+    }
+
+    private func formatDeltaTenths(_ delta: Int, unit: String) -> String {
+        if delta > 0 {
+            return "+\(QueueMath.formatTenths(delta)) \(unit)"
+        } else if delta < 0 {
+            return "-\(QueueMath.formatTenths(-delta)) \(unit)"
+        }
+        return "0.0 \(unit)"
     }
 
     private var visitTypeSegmentedToggle: some View {
@@ -256,13 +334,15 @@ public struct AssignServiceModalView: View {
     private func buildInputs() -> [AssignServiceInput] {
         let redPct = isAppointment ? viewModel.appointmentReductionPct : 0
         if useCustomService {
-            let cents = Int(((Double(customPriceDollars) ?? 0) * 100).rounded())
+            let cents = max(0, Int(((Double(customPriceDollars) ?? 0) * 100).rounded()))
+            let base = QueueMath.baseTenths(priceCents: cents)
+            let overridden = max(0, min(500, base + overrideDeltaTenths))
             return [
                 AssignServiceInput(
                     serviceName: TextNormalizer.normalizeSingleLine(customName) ?? "Custom",
-                    priceCents: max(0, cents),
+                    priceCents: cents,
                     stationType: customStation,
-                    customBaseTenths: useManualOverride ? manualOverrideTenths : nil,
+                    customBaseTenths: useManualOverride ? overridden : nil,
                     reductionPct: redPct,
                     isAppointment: isAppointment
                 )
@@ -271,11 +351,12 @@ public struct AssignServiceModalView: View {
         return viewModel.catalogServices
             .filter { selectedCatalogIds.contains($0.id) }
             .map { svc in
-                AssignServiceInput(
+                let overridden = max(0, min(500, svc.baseTenths + overrideDeltaTenths))
+                return AssignServiceInput(
                     serviceName: svc.name,
                     priceCents: svc.priceCents,
                     stationType: svc.stationType,
-                    customBaseTenths: (isSingleServiceSelected && useManualOverride) ? manualOverrideTenths : svc.customBaseTenths,
+                    customBaseTenths: (isSingleServiceSelected && useManualOverride) ? overridden : svc.customBaseTenths,
                     reductionPct: redPct,
                     isAppointment: isAppointment
                 )

@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,7 @@ public struct OwnerHubView: View {
     @State private var newServicePrice: String = "35"
     @State private var newServiceStation: StationType = .nailDesk
     @State private var showShareSheet: Bool = false
+    @State private var showOfferCodeSheet: Bool = false
 
     public init(
         viewModel: OwnerHubViewModel,
@@ -94,6 +96,7 @@ public struct OwnerHubView: View {
                     screen: .authenticatedOwnerHub,
                     isOnline: isOnline,
                     isSensitiveModalOrSheetOpen: showShareSheet
+                        || showOfferCodeSheet
                         || viewModel.selectedTab == .membership
                         || viewModel.selectedTab == .backupAndReset
                 )
@@ -421,10 +424,39 @@ public struct OwnerHubView: View {
                 Button("Upgrade to Pro ($18/mo — up to 25 techs)") {
                     Task { _ = await viewModel.storeAdapter.purchase(productId: FairQProductIDs.proMonthly) }
                 }
+                Button(localization.string(for: "hub.membership.redeem_code")) {
+                    presentOfferCodeRedemption()
+                }
                 Button("Restore Purchases") {
                     Task { await viewModel.restorePurchases() }
                 }
             }
+        }
+        .modifier(OfferCodeRedemptionModifier(isPresented: $showOfferCodeSheet) {
+            Task { await viewModel.restorePurchases() }
+        })
+    }
+
+    private func presentOfferCodeRedemption() {
+        if #available(iOS 16.0, *) {
+            showOfferCodeSheet = true
+        } else {
+            SKPaymentQueue.default().presentCodeRedemptionSheet()
+        }
+    }
+}
+
+private struct OfferCodeRedemptionModifier: ViewModifier {
+    @Binding var isPresented: Bool
+    let onComplete: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.offerCodeRedemption(isPresented: $isPresented) { _ in
+                onComplete()
+            }
+        } else {
+            content
         }
     }
 }

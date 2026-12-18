@@ -54,7 +54,14 @@ struct FairQApp: App {
                 } else {
                     switch onboardingCoordinator.route {
                     case .quickStartOverSandbox:
-                        QuickStartOverlayContainer(coordinator: onboardingCoordinator)
+                        QuickStartOverlayContainer(coordinator: onboardingCoordinator) { outcome in
+                            liveQueueViewModel.salonName = outcome.restoredPayload.salonName
+                            liveQueueViewModel.shiftState = outcome.restoredPayload.shiftState
+                            ownerHubViewModel.entitlementState = outcome.finalSalonState
+                            if let lang = AppLanguage(rawValue: outcome.restoredPayload.appLanguage) {
+                                localization.setLanguage(lang)
+                            }
+                        }
                     case .interactiveSandbox:
                         InteractiveSandboxView(coordinator: onboardingCoordinator)
                     case .quickSetupWizard:

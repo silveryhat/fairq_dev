@@ -189,7 +189,7 @@ public struct SalonFloorView: View {
                     onPinchDelta: { scaleDelta, anchor in
                         lastInteractionDate = Date()
                         let oldScale = userScale
-                        let newScale = min(max(oldScale * scaleDelta, 0.4), 3.5)
+                        let newScale = min(max(oldScale * scaleDelta, 0.4), 5.5)
                         let ratio = newScale / oldScale
                         let oldEffX = smartFit.offset.x + userOffset.width
                         let oldEffY = smartFit.offset.y + userOffset.height
@@ -1358,14 +1358,14 @@ public struct SalonFloorView: View {
             &context,
             id: "reception_flower_vase",
             angle: .se,
-            at: CGPoint(x: anchor.x - 34 * deskScale, y: anchor.y - 71 * deskScale),
+            at: CGPoint(x: anchor.x + 22 * deskScale, y: anchor.y - 70 * deskScale),
             scale: 0.88 * deskScale
         )
         drawFurniture(
             &context,
             id: "reception_pos_tablet",
             angle: .sw,
-            at: CGPoint(x: anchor.x - 8 * deskScale, y: anchor.y - 58 * deskScale),
+            at: CGPoint(x: anchor.x - 26 * deskScale, y: anchor.y - 66 * deskScale),
             scale: 0.90 * deskScale
         )
     }

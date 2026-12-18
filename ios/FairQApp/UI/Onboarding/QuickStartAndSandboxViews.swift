@@ -1,13 +1,19 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Blurred Interactive Sandbox + Quick Start Modal (EN | VI toggle, Create my salon,
 /// Have a salon backup?, Try the demo!) per Section 5A.
 public struct QuickStartOverlayContainer: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
     @EnvironmentObject private var localization: LocalizationManager
+    public var onRestoreCompleted: (SafeRestoreOutcome) -> Void
 
-    public init(coordinator: OnboardingCoordinator) {
+    public init(
+        coordinator: OnboardingCoordinator,
+        onRestoreCompleted: @escaping (SafeRestoreOutcome) -> Void = { _ in }
+    ) {
         self.coordinator = coordinator
+        self.onRestoreCompleted = onRestoreCompleted
     }
 
     public var body: some View {
@@ -85,24 +91,15 @@ public struct QuickStartOverlayContainer: View {
             .padding(20)
         }
         .sheet(isPresented: $coordinator.showRestoreBackupSheet) {
-            NavigationView {
-                VStack(spacing: 16) {
-                    Text("Restore from .fairqbackup or Cloud Backup will be wired in Milestone T9.")
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                    Spacer()
+            QuickStartRestoreBackupSheet(
+                coordinator: coordinator,
+                onRestoreCompleted: { outcome in
+                    onRestoreCompleted(outcome)
+                    coordinator.showRestoreBackupSheet = false
+                    coordinator.route = .liveQueue
                 }
-                .navigationTitle(localization.string(for: "onboarding.quick_start.restore_backup"))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(localization.string(for: "common.close")) {
-                            coordinator.showRestoreBackupSheet = false
-                        }
-                    }
-                }
-            }
-            .navigationViewStyle(.stack)
+            )
+            .environmentObject(localization)
         }
     }
 
@@ -238,5 +235,148 @@ public struct DemoSettingsModalView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+}
+
+/// Real `.fairqbackup` Safe Restore sheet presented from the Quick Start modal.
+private struct QuickStartRestoreBackupSheet: View {
+    @ObservedObject var coordinator: OnboardingCoordinator
+    @EnvironmentObject private var localization: LocalizationManager
+    let onRestoreCompleted: (SafeRestoreOutcome) -> Void
+
+    @State private var selectedFileURL: URL?
+    @State private var backupPassword: String = ""
+    @State private var revealPassword: Bool = false
+    @State private var showFileImporter: Bool = false
+    @State private var isRestoring: Bool = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Encrypted Backup File (.fairqbackup)")) {
+                    Button {
+                        showFileImporter = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "doc.badge.arrow.up")
+                                .foregroundColor(FairQTheme.sageTeal)
+                            Text(selectedFileURL?.lastPathComponent ?? "Choose .fairqbackup File")
+                                .foregroundColor(selectedFileURL == nil ? FairQTheme.sageTeal : FairQTheme.espresso)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Section(header: Text("Backup Password")) {
+                    HStack {
+                        Group {
+                            if revealPassword {
+                                TextField("Enter Backup Password", text: $backupPassword)
+                            } else {
+                                SecureField("Enter Backup Password", text: $backupPassword)
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+
+                        Button {
+                            revealPassword.toggle()
+                        } label: {
+                            Image(systemName: revealPassword ? "eye.slash" : "eye")
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                }
+
+                Section {
+                    Button {
+                        Task { await performRestore() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if isRestoring {
+                                ProgressView()
+                            } else {
+                                Text("Restore Salon")
+                                    .font(.headline)
+                            }
+                            Spacer()
+                        }
+                    }
+                    .disabled(selectedFileURL == nil || TextNormalizer.normalizeBackupPassword(backupPassword) == nil || isRestoring)
+                }
+            }
+            .navigationTitle(localization.string(for: "onboarding.quick_start.restore_backup"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localization.string(for: "common.close")) {
+                        coordinator.showRestoreBackupSheet = false
+                    }
+                }
+            }
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.fairqBackup, .data],
+                allowsMultipleSelection: false
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    selectedFileURL = urls.first
+                    errorMessage = nil
+                case .failure(let error):
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    @MainActor
+    private func performRestore() async {
+        guard let url = selectedFileURL,
+              let normalizedPassword = TextNormalizer.normalizeBackupPassword(backupPassword) else {
+            return
+        }
+        isRestoring = true
+        errorMessage = nil
+        defer { isRestoring = false }
+
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+        }
+
+        do {
+            let archiveData = try Data(contentsOf: url)
+            let restoreCoordinator = SafeRestoreCoordinator(
+                keychain: coordinator.keychainStore,
+                storeAdapter: coordinator.storeAdapter,
+                clock: coordinator.clock
+            )
+            var categoryCCache = CategoryCEntitlementCache()
+            let todayLocal = coordinator.clock.todayLocalDateString(timeZone: .current)
+            let outcome = try await restoreCoordinator.executeSafeRestore(
+                archiveData: archiveData,
+                secret: normalizedPassword,
+                todayLocalDate: todayLocal,
+                initiatedFromOwnerHub: false,
+                categoryCCache: &categoryCCache
+            )
+            onRestoreCompleted(outcome)
+        } catch {
+            errorMessage = "Could not restore backup. Please verify the file and password."
+        }
     }
 }
