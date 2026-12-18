@@ -96,6 +96,7 @@ public struct SalonFloorView: View {
     private final class FloorClockBox {
         var lastElapsed: Double = Date().timeIntervalSinceReferenceDate
         var roamAgentByTechId: [String: IdleRoamAgent] = [:]
+        var reactionStartByTechId: [String: Double] = [:]
         var activeReactionAnimByTechId: [String: String] = [:]
         var activeAmbientByTechId: [String: ActiveAmbientInteraction] = [:]
         var greetingCooldownByKey: [String: Double] = [:]
@@ -1659,6 +1660,7 @@ public struct SalonFloorView: View {
                     let prevAnim = clockBox.activeReactionAnimByTechId[tech.id]
                     if prevAnim != tapAnim {
                         clockBox.activeReactionAnimByTechId[tech.id] = tapAnim
+                        clockBox.reactionStartByTechId[tech.id] = elapsed
                         if tapAnim == "balloon" {
                             clockBox.floatingProps.append(
                                 FloatingReactionProp(id: UUID(), kind: .balloon, origin: agent.pos, startElapsed: elapsed, duration: 3.2)
@@ -1676,6 +1678,7 @@ public struct SalonFloorView: View {
                 continue
             } else if mutateClock {
                 clockBox.activeReactionAnimByTechId.removeValue(forKey: tech.id)
+                clockBox.reactionStartByTechId.removeValue(forKey: tech.id)
             }
 
             // Active ambient interaction (wave at tech/client, or air-kiss at aquarium)

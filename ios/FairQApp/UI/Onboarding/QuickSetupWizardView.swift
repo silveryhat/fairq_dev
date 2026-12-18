@@ -39,7 +39,7 @@ public struct QuickSetupWizardView: View {
         NavigationView {
             Form {
                 Section(header: Text(localization.string(for: "setup.salon_name.label"))) {
-                    TextField("e.g., Royal Nail & Spa", text: $salonName)
+                    TextField(localization.string(for: "setup.salon_name.placeholder"), text: $salonName)
                     Picker(localization.string(for: "setup.language.label"), selection: Binding(
                         get: { localization.language },
                         set: { newLang in
@@ -52,19 +52,19 @@ public struct QuickSetupWizardView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Picker("Timezone", selection: $timezoneId) {
+                    Picker(localization.string(for: "setup.timezone.label"), selection: $timezoneId) {
                         ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
                             Text(tz).tag(tz)
                         }
                     }
                 }
 
-                Section(header: Text("Owner 6-Digit Master PIN")) {
+                Section(header: Text(localization.string(for: "setup.owner_pin.title"))) {
                     HStack {
-                        TextField("6-digit PIN", text: $ownerPin6)
+                        TextField(localization.string(for: "setup.owner_pin.placeholder"), text: $ownerPin6)
                             .keyboardType(.numberPad)
                             .font(.system(.body, design: .monospaced))
-                        Button("Regenerate") {
+                        Button(localization.string(for: "setup.owner_pin.regenerate")) {
                             ownerPin6 = Self.generateRandomPin6()
                             confirmedPinSaved = false
                         }
@@ -73,9 +73,12 @@ public struct QuickSetupWizardView: View {
                     Button {
                         UIPasteboard.general.string = ownerPin6
                     } label: {
-                        Label("Copy PIN", systemImage: "doc.on.doc")
+                        Label(localization.string(for: "setup.owner_pin.copy"), systemImage: "doc.on.doc")
                     }
-                    Toggle("I have saved my Owner Master PIN", isOn: $confirmedPinSaved)
+                    setupCheckboxRow(
+                        title: localization.string(for: "setup.owner_pin.confirm"),
+                        isChecked: $confirmedPinSaved
+                    )
                 }
 
                 Section(header: Text(localization.string(for: "setup.recovery_key.title"))) {
@@ -86,13 +89,16 @@ public struct QuickSetupWizardView: View {
                     Button {
                         UIPasteboard.general.string = recoveryKey
                     } label: {
-                        Label("Copy Local Recovery Key", systemImage: "doc.on.doc")
+                        Label(localization.string(for: "setup.recovery_key.copy"), systemImage: "doc.on.doc")
                     }
-                    Toggle(localization.string(for: "setup.recovery_key.confirm"), isOn: $confirmedRecoverySaved)
+                    setupCheckboxRow(
+                        title: localization.string(for: "setup.recovery_key.confirm"),
+                        isChecked: $confirmedRecoverySaved
+                    )
                 }
 
-                Section(header: Text("Initial Defaults")) {
-                    Text("• Mon–Sun Hours: 09:00 – 19:00\n• Late Rule: Off (30m default grace)\n• Floor Mode: Live\n• Biometrics: Off (enable in Tab 6)")
+                Section(header: Text(localization.string(for: "setup.defaults.title"))) {
+                    Text(localization.string(for: "setup.defaults.body"))
                         .font(.caption)
                         .foregroundColor(FairQTheme.espressoSecondary)
                 }
@@ -105,7 +111,7 @@ public struct QuickSetupWizardView: View {
                     }
                 }
             }
-            .navigationTitle("Create My Salon")
+            .navigationTitle(localization.string(for: "setup.title"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(localization.string(for: "common.cancel")) {
@@ -113,7 +119,7 @@ public struct QuickSetupWizardView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Finish Setup") {
+                    Button(localization.string(for: "setup.finish")) {
                         submit()
                     }
                     .disabled(!canSubmit)
@@ -121,6 +127,33 @@ public struct QuickSetupWizardView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func setupCheckboxRow(title: String, isChecked: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.14)) {
+                isChecked.wrappedValue.toggle()
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isChecked.wrappedValue ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(
+                        isChecked.wrappedValue
+                            ? Color(red: 52 / 255, green: 168 / 255, blue: 83 / 255)
+                            : FairQTheme.espressoSecondary
+                    )
+                Text(title)
+                    .font(.body)
+                    .foregroundColor(FairQTheme.espresso)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChecked.wrappedValue ? [.isButton, .isSelected] : [.isButton])
     }
 
     private func submit() {
@@ -138,7 +171,7 @@ public struct QuickSetupWizardView: View {
                 let config = try await coordinator.completeQuickSetup(input)
                 onCompleted(config)
             } catch {
-                errorMessage = "Please check your salon name and 6-digit PIN."
+                errorMessage = localization.string(for: "setup.error.invalid_input")
                 isSubmitting = false
             }
         }
