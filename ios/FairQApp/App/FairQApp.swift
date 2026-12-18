@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct FairQApp: App {
     @StateObject private var localization = LocalizationManager()
+    @StateObject private var themeManager = FairQThemeManager.shared
     @StateObject private var liveQueueViewModel: LiveQueueViewModel
     @StateObject private var ownerHubViewModel: OwnerHubViewModel
     @StateObject private var techPortalViewModel: TechnicianPortalViewModel

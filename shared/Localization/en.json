@@ -171,5 +171,10 @@
   "floor.fountain.lotus_ceramic": "Cream Ceramic Lotus",
   "floor.fountain.terracotta_urn": "Terracotta Spa Urn",
   "floor.aquarium.fed": "Dropped fish food ({left} left this hour)",
-  "floor.aquarium.full": "Fish are full! Max {max} feedings/hour"
+  "floor.aquarium.full": "Fish are full! Max {max} feedings/hour",
+  "theme.section": "Interface Theme",
+  "theme.warm_spa": "Warm Spa Classic",
+  "theme.rose_quartz": "Rose Quartz & Linen",
+  "theme.terracotta_olive": "Terracotta & Olive",
+  "theme.lavender_cashmere": "Lavender & Cashmere"
 }

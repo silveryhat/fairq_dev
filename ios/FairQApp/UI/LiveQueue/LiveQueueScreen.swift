@@ -6,11 +6,14 @@ import SwiftUI
 /// - Smartphone Landscape (`< 768pt`): Left Roster (~42%) + Right Floor Canvas (~58%)
 public struct LiveQueueScreen: View {
     @ObservedObject public var viewModel: LiveQueueViewModel
+    @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isFloorExpandedInPortrait: Bool = true
     @State private var demoShimmerPhase: CGFloat = -1.2
     @State private var demoSparklePulse: Bool = false
+    @State private var expandedBusyTechId: String?
+    @State private var expandDismissTask: Task<Void, Never>?
     public var customHeaderTitle: String?
     public var onOpenOwnerHub: (() -> Void)?
     public var onOpenTechPortal: (() -> Void)?
@@ -525,13 +528,14 @@ public struct LiveQueueScreen: View {
 
     private func sectionHeader(_ title: String) -> some View {
         HStack(spacing: 8) {
-            Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
+            Rectangle().fill(FairQTheme.espressoSecondary.opacity(0.4)).frame(height: 1.5)
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(FairQTheme.espressoSecondary)
-            Rectangle().fill(FairQTheme.borderWarm).frame(height: 1)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(FairQTheme.espresso.opacity(0.85))
+            Rectangle().fill(FairQTheme.espressoSecondary.opacity(0.4)).frame(height: 1.5)
         }
-        .padding(.top, 4)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
     }
 
     private func idleCard(tech: QueuedTechnician, isUpNext: Bool, avatarSize: CGFloat) -> some View {
@@ -606,10 +610,14 @@ public struct LiveQueueScreen: View {
         )
         .shadow(color: isHighlighted ? FairQTheme.highlightGlow.opacity(0.45) : .clear, radius: 6)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isHighlighted)
+        .contentShape(Rectangle())
+        .onTapGesture { dismissExpandedBusyCard() }
     }
 
     private func busyCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
         let isHighlighted = viewModel.highlightedTechIds.contains(tech.id)
+        let isExpanded = expandedBusyTechId == tech.id
+        let isGlowing = isExpanded || isHighlighted
         let activeSvc = viewModel.activeService(for: tech.id)
         let qCount = viewModel.queuedCount(for: tech.id)
 
@@ -651,10 +659,22 @@ public struct LiveQueueScreen: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                compactActionButton(localization.string(for: "queue.action.finish")) { viewModel.activeModal = .finish(techId: tech.id) }
-                compactActionButton(localization.string(for: "queue.action.modify")) { viewModel.activeModal = .modify(techId: tech.id) }
-                compactActionButton(localization.string(for: "queue.action.transfer")) { viewModel.activeModal = .transfer(techId: tech.id) }
+            if isExpanded {
+                HStack(spacing: 8) {
+                    compactActionButton(localization.string(for: "queue.action.finish")) {
+                        dismissExpandedBusyCard()
+                        viewModel.activeModal = .finish(techId: tech.id)
+                    }
+                    compactActionButton(localization.string(for: "queue.action.modify")) {
+                        dismissExpandedBusyCard()
+                        viewModel.activeModal = .modify(techId: tech.id)
+                    }
+                    compactActionButton(localization.string(for: "queue.action.transfer")) {
+                        dismissExpandedBusyCard()
+                        viewModel.activeModal = .transfer(techId: tech.id)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .padding(10)
@@ -662,9 +682,13 @@ public struct LiveQueueScreen: View {
         .cornerRadius(12)
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(isHighlighted ? FairQTheme.highlightGlow : FairQTheme.borderWarm, lineWidth: isHighlighted ? 2 : 1)
+                .stroke(isGlowing ? FairQTheme.highlightGlow : FairQTheme.borderWarm, lineWidth: isGlowing ? 2 : 1)
         )
+        .shadow(color: isGlowing ? FairQTheme.highlightGlow.opacity(0.55) : .clear, radius: 8, x: 0, y: 0)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isExpanded)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isHighlighted)
+        .contentShape(Rectangle())
+        .onTapGesture { toggleBusyCardSelection(tech.id) }
     }
 
     private func onBreakCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
@@ -704,6 +728,34 @@ public struct LiveQueueScreen: View {
         .background(FairQTheme.onBreakCardSurface)
         .cornerRadius(12)
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture { dismissExpandedBusyCard() }
+    }
+
+    private func toggleBusyCardSelection(_ techId: String) {
+        expandDismissTask?.cancel()
+        expandDismissTask = nil
+        let willSelect = (expandedBusyTechId != techId)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+            expandedBusyTechId = willSelect ? techId : nil
+        }
+        guard willSelect else { return }
+        expandDismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard !Task.isCancelled, expandedBusyTechId == techId else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
+                expandedBusyTechId = nil
+            }
+        }
+    }
+
+    private func dismissExpandedBusyCard() {
+        guard expandedBusyTechId != nil else { return }
+        expandDismissTask?.cancel()
+        expandDismissTask = nil
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+            expandedBusyTechId = nil
+        }
     }
 
     private func compactActionButton(_ title: String, action: @escaping () -> Void) -> some View {

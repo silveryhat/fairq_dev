@@ -164,6 +164,7 @@ public struct InteractiveSandboxView: View {
 
 public struct DemoSettingsModalView: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
+    @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
@@ -182,6 +183,14 @@ public struct DemoSettingsModalView: View {
                         Text("Tiếng Việt").tag(AppLanguage.vi)
                     }
                     .pickerStyle(.segmented)
+                }
+
+                Section(header: Text(localization.string(for: "theme.section"))) {
+                    Picker(localization.string(for: "theme.section"), selection: $themeManager.currentTheme) {
+                        ForEach(InterfaceTheme.allCases, id: \.self) { theme in
+                            Text(localization.string(for: theme.localizationKey)).tag(theme)
+                        }
+                    }
                 }
 
                 Section(header: Text(localization.string(for: "floor.options.section"))) {

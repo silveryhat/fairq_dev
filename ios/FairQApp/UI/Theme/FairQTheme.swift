@@ -1,29 +1,203 @@
 import SwiftUI
 
-/// Visual palette and typography matching `shared/concept_salon.png` (warm spa aesthetic).
+/// Selectable interface color themes for Nail Salon FairQ.
+public enum InterfaceTheme: String, Codable, CaseIterable, Sendable {
+    case warmSpa = "warm_spa"
+    case roseQuartz = "rose_quartz"
+    case terracottaOlive = "terracotta_olive"
+    case lavenderCashmere = "lavender_cashmere"
+
+    public var localizationKey: String {
+        switch self {
+        case .warmSpa: return "theme.warm_spa"
+        case .roseQuartz: return "theme.rose_quartz"
+        case .terracottaOlive: return "theme.terracotta_olive"
+        case .lavenderCashmere: return "theme.lavender_cashmere"
+        }
+    }
+}
+
+public struct FairQThemePalette: Sendable {
+    public let ivoryBackground: Color
+    public let cardSurface: Color
+    public let busyCardSurface: Color
+    public let onBreakCardSurface: Color
+    public let chromeSurface: Color
+    public let sageTeal: Color
+    public let espresso: Color
+    public let espressoSecondary: Color
+    public let borderWarm: Color
+    public let upNextCoralBg: Color
+    public let upNextCoralText: Color
+    public let upNextGoldBg: Color
+    public let upNextGoldText: Color
+    public let statIdleBg: Color
+    public let statIdleText: Color
+    public let statLateGrayBg: Color
+    public let statLateGrayText: Color
+    public let lateAmberBg: Color
+    public let lateAmberText: Color
+    public let highlightGlow: Color
+
+    private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
+        Color(red: r / 255, green: g / 255, blue: b / 255)
+    }
+
+    public static func palette(for theme: InterfaceTheme) -> FairQThemePalette {
+        switch theme {
+        case .warmSpa:
+            return FairQThemePalette(
+                ivoryBackground: rgb(250, 243, 232),
+                cardSurface: rgb(255, 253, 249),
+                busyCardSurface: rgb(247, 239, 228),
+                onBreakCardSurface: rgb(239, 234, 228),
+                chromeSurface: rgb(245, 236, 224),
+                sageTeal: rgb(111, 153, 142),
+                espresso: rgb(74, 53, 40),
+                espressoSecondary: rgb(122, 99, 85),
+                borderWarm: rgb(228, 214, 195),
+                upNextCoralBg: rgb(247, 214, 204),
+                upNextCoralText: rgb(138, 51, 36),
+                upNextGoldBg: rgb(251, 233, 196),
+                upNextGoldText: rgb(138, 86, 20),
+                statIdleBg: rgb(221, 236, 231),
+                statIdleText: rgb(58, 102, 91),
+                statLateGrayBg: rgb(232, 231, 228),
+                statLateGrayText: rgb(92, 90, 88),
+                lateAmberBg: rgb(245, 229, 184),
+                lateAmberText: rgb(122, 88, 16),
+                highlightGlow: rgb(244, 185, 123)
+            )
+        case .roseQuartz:
+            return FairQThemePalette(
+                ivoryBackground: rgb(251, 246, 244),
+                cardSurface: rgb(255, 253, 252),
+                busyCardSurface: rgb(244, 234, 232),
+                onBreakCardSurface: rgb(236, 228, 226),
+                chromeSurface: rgb(246, 236, 234),
+                sageTeal: rgb(168, 100, 110),
+                espresso: rgb(70, 50, 53),
+                espressoSecondary: rgb(123, 97, 101),
+                borderWarm: rgb(229, 211, 208),
+                upNextCoralBg: rgb(249, 223, 216),
+                upNextCoralText: rgb(138, 60, 70),
+                upNextGoldBg: rgb(249, 223, 216),
+                upNextGoldText: rgb(138, 60, 70),
+                statIdleBg: rgb(228, 236, 232),
+                statIdleText: rgb(65, 99, 87),
+                statLateGrayBg: rgb(234, 229, 229),
+                statLateGrayText: rgb(97, 88, 90),
+                lateAmberBg: rgb(247, 228, 198),
+                lateAmberText: rgb(123, 86, 27),
+                highlightGlow: rgb(230, 169, 151)
+            )
+        case .terracottaOlive:
+            return FairQThemePalette(
+                ivoryBackground: rgb(248, 242, 236),
+                cardSurface: rgb(255, 253, 249),
+                busyCardSurface: rgb(243, 230, 221),
+                onBreakCardSurface: rgb(234, 224, 217),
+                chromeSurface: rgb(244, 233, 223),
+                sageTeal: rgb(184, 101, 75),
+                espresso: rgb(72, 50, 38),
+                espressoSecondary: rgb(122, 96, 82),
+                borderWarm: rgb(227, 207, 193),
+                upNextCoralBg: rgb(247, 223, 194),
+                upNextCoralText: rgb(138, 71, 34),
+                upNextGoldBg: rgb(247, 223, 194),
+                upNextGoldText: rgb(138, 71, 34),
+                statIdleBg: rgb(227, 233, 222),
+                statIdleText: rgb(74, 94, 62),
+                statLateGrayBg: rgb(232, 227, 223),
+                statLateGrayText: rgb(94, 87, 82),
+                lateAmberBg: rgb(245, 226, 184),
+                lateAmberText: rgb(122, 85, 18),
+                highlightGlow: rgb(236, 157, 114)
+            )
+        case .lavenderCashmere:
+            return FairQThemePalette(
+                ivoryBackground: rgb(246, 244, 247),
+                cardSurface: rgb(254, 252, 255),
+                busyCardSurface: rgb(236, 231, 239),
+                onBreakCardSurface: rgb(227, 223, 230),
+                chromeSurface: rgb(239, 234, 242),
+                sageTeal: rgb(120, 98, 132),
+                espresso: rgb(60, 47, 61),
+                espressoSecondary: rgb(109, 94, 112),
+                borderWarm: rgb(217, 208, 223),
+                upNextCoralBg: rgb(243, 225, 196),
+                upNextCoralText: rgb(115, 79, 28),
+                upNextGoldBg: rgb(243, 225, 196),
+                upNextGoldText: rgb(115, 79, 28),
+                statIdleBg: rgb(225, 236, 231),
+                statIdleText: rgb(62, 99, 86),
+                statLateGrayBg: rgb(229, 227, 232),
+                statLateGrayText: rgb(90, 86, 96),
+                lateAmberBg: rgb(244, 226, 190),
+                lateAmberText: rgb(117, 82, 24),
+                highlightGlow: rgb(226, 172, 107)
+            )
+        }
+    }
+}
+
+/// Persists and publishes the active interface theme across the app.
+public final class FairQThemeManager: ObservableObject, @unchecked Sendable {
+    public static let shared = FairQThemeManager()
+    private static let storageKey = "fairq.interface_theme"
+    private let lock = NSLock()
+    private var _palette: FairQThemePalette
+
+    @Published public var currentTheme: InterfaceTheme {
+        didSet {
+            UserDefaults.standard.set(currentTheme.rawValue, forKey: Self.storageKey)
+            let next = FairQThemePalette.palette(for: currentTheme)
+            lock.lock()
+            _palette = next
+            lock.unlock()
+        }
+    }
+
+    public var activePalette: FairQThemePalette {
+        lock.lock()
+        defer { lock.unlock() }
+        return _palette
+    }
+
+    private init() {
+        let raw = UserDefaults.standard.string(forKey: Self.storageKey)
+        let resolved = raw.flatMap(InterfaceTheme.init(rawValue:)) ?? .warmSpa
+        self.currentTheme = resolved
+        self._palette = FairQThemePalette.palette(for: resolved)
+    }
+}
+
+/// Visual palette and typography matching `shared/concept_salon.png` (warm spa aesthetic) and user-selected themes.
 public enum FairQTheme {
-    public static let ivoryBackground = Color(red: 250 / 255, green: 243 / 255, blue: 232 / 255) // #FAF3E8
-    public static let cardSurface = Color(red: 255 / 255, green: 253 / 255, blue: 249 / 255)     // #FFFDF9
-    public static let busyCardSurface = Color(red: 247 / 255, green: 239 / 255, blue: 228 / 255) // #F7EFE4
-    public static let onBreakCardSurface = Color(red: 239 / 255, green: 234 / 255, blue: 228 / 255)
-    public static let chromeSurface = Color(red: 245 / 255, green: 236 / 255, blue: 224 / 255)
+    private static var palette: FairQThemePalette { FairQThemeManager.shared.activePalette }
 
-    public static let sageTeal = Color(red: 111 / 255, green: 153 / 255, blue: 142 / 255)        // #6F998E
-    public static let espresso = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255)           // #4A3528
-    public static let espressoSecondary = Color(red: 122 / 255, green: 99 / 255, blue: 85 / 255)
-    public static let borderWarm = Color(red: 228 / 255, green: 214 / 255, blue: 195 / 255)
+    public static var ivoryBackground: Color { palette.ivoryBackground }
+    public static var cardSurface: Color { palette.cardSurface }
+    public static var busyCardSurface: Color { palette.busyCardSurface }
+    public static var onBreakCardSurface: Color { palette.onBreakCardSurface }
+    public static var chromeSurface: Color { palette.chromeSurface }
 
-    public static let upNextCoralBg = Color(red: 247 / 255, green: 214 / 255, blue: 204 / 255)
-    public static let upNextCoralText = Color(red: 138 / 255, green: 51 / 255, blue: 36 / 255)
-    public static let upNextGoldBg = Color(red: 251 / 255, green: 233 / 255, blue: 196 / 255)
-    public static let upNextGoldText = Color(red: 138 / 255, green: 86 / 255, blue: 20 / 255)
-    public static let statIdleBg = Color(red: 221 / 255, green: 236 / 255, blue: 231 / 255)
-    public static let statIdleText = Color(red: 58 / 255, green: 102 / 255, blue: 91 / 255)
-    public static let statLateGrayBg = Color(red: 232 / 255, green: 231 / 255, blue: 228 / 255)
-    public static let statLateGrayText = Color(red: 92 / 255, green: 90 / 255, blue: 88 / 255)
-    public static let lateAmberBg = Color(red: 245 / 255, green: 229 / 255, blue: 184 / 255)
-    public static let lateAmberText = Color(red: 122 / 255, green: 88 / 255, blue: 16 / 255)
-    public static let highlightGlow = Color(red: 244 / 255, green: 185 / 255, blue: 123 / 255)
+    public static var sageTeal: Color { palette.sageTeal }
+    public static var espresso: Color { palette.espresso }
+    public static var espressoSecondary: Color { palette.espressoSecondary }
+    public static var borderWarm: Color { palette.borderWarm }
+
+    public static var upNextCoralBg: Color { palette.upNextCoralBg }
+    public static var upNextCoralText: Color { palette.upNextCoralText }
+    public static var upNextGoldBg: Color { palette.upNextGoldBg }
+    public static var upNextGoldText: Color { palette.upNextGoldText }
+    public static var statIdleBg: Color { palette.statIdleBg }
+    public static var statIdleText: Color { palette.statIdleText }
+    public static var statLateGrayBg: Color { palette.statLateGrayBg }
+    public static var statLateGrayText: Color { palette.statLateGrayText }
+    public static var lateAmberBg: Color { palette.lateAmberBg }
+    public static var lateAmberText: Color { palette.lateAmberText }
+    public static var highlightGlow: Color { palette.highlightGlow }
 }
 
 /// Renders a technician's cached 2D circular bust portrait from `avatars_2d/<preset_id>@2x.png`.

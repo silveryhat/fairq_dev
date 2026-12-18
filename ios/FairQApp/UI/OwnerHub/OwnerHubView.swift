@@ -6,6 +6,7 @@ import UIKit
 /// and Free-tier BannerAdSlotView governed strictly by `AdVisibilityPolicy`.
 public struct OwnerHubView: View {
     @ObservedObject public var viewModel: OwnerHubViewModel
+    @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     public var isOnline: Bool
     public var onReturnToQueue: () -> Void
@@ -186,6 +187,14 @@ public struct OwnerHubView: View {
                 )) {
                     ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
                         Text(tz).tag(tz)
+                    }
+                }
+            }
+
+            Section(header: Text(localization.string(for: "theme.section"))) {
+                Picker(localization.string(for: "theme.section"), selection: $themeManager.currentTheme) {
+                    ForEach(InterfaceTheme.allCases, id: \.self) { theme in
+                        Text(localization.string(for: theme.localizationKey)).tag(theme)
                     }
                 }
             }
