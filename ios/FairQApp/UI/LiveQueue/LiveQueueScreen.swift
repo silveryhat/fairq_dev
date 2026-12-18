@@ -505,15 +505,11 @@ public struct LiveQueueScreen: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    if isUpNext {
-                        Text(localization.string(for: "queue.badge.up_next"))
-                            .font(.caption2.weight(.bold))
-                            .foregroundColor(FairQTheme.upNextCoralText)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(FairQTheme.upNextCoralBg)
-                            .clipShape(Capsule())
-                    }
+                    Text(tech.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(FairQTheme.espresso)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     if tech.isLateActive {
                         Text(localization.string(for: "queue.badge.late"))
                             .font(.caption2.weight(.bold))
@@ -524,29 +520,36 @@ public struct LiveQueueScreen: View {
                             .clipShape(Capsule())
                     }
                 }
-                Text(tech.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(FairQTheme.espresso)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
                 Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) \(localization.string(for: "queue.unit.pts"))")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundColor(FairQTheme.espressoSecondary)
             }
 
-            Spacer()
+            Spacer(minLength: 6)
+
+            if isUpNext {
+                Text(localization.string(for: "queue.badge.up_next"))
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(FairQTheme.upNextCoralText)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(FairQTheme.upNextCoralBg)
+                    .clipShape(Capsule())
+                    .fixedSize()
+            }
 
             Button {
                 viewModel.activeModal = .breakPrompt(techId: tech.id)
             } label: {
                 Text(localization.string(for: "queue.action.break"))
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 64, minHeight: 33)
                     .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
-                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -644,13 +647,14 @@ public struct LiveQueueScreen: View {
                 viewModel.returnFromBreak(techId: tech.id)
             } label: {
                 Text(localization.string(for: "queue.action.return"))
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 64, minHeight: 33)
                     .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
-                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -664,12 +668,12 @@ public struct LiveQueueScreen: View {
     private func compactActionButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.callout.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(FairQTheme.espresso)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, minHeight: 37)
+                .frame(maxWidth: .infinity, minHeight: 33)
                 .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
                 .contentShape(Rectangle())
@@ -725,8 +729,8 @@ public struct LiveQueueScreen: View {
             ZStack {
                 LinearGradient(
                     colors: [
-                        FairQTheme.sageTeal,
-                        Color(red: 92 / 255, green: 134 / 255, blue: 123 / 255)
+                        Color(red: 200 / 255, green: 122 / 255, blue: 90 / 255),
+                        Color(red: 179 / 255, green: 102 / 255, blue: 74 / 255)
                     ],
                     startPoint: .leading,
                     endPoint: .trailing

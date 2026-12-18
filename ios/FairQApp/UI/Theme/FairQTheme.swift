@@ -40,6 +40,7 @@ public struct BustAvatarView: View {
                 Image(decorative: cgImage, scale: 2.0)
                     .resizable()
                     .scaledToFill()
+                    .scaleEffect(1.18, anchor: .bottom)
             } else {
                 ZStack {
                     Circle().fill(FairQTheme.chromeSurface)

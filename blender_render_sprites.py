@@ -29,6 +29,7 @@ from mathutils import Vector
 OUTLINE_SRGB = np.array([74.0 / 255.0, 53.0 / 255.0, 40.0 / 255.0], dtype=np.float32)  # #4A3528
 ISO_PITCH_RAD = math.radians(60.0)        # 30 deg above floor = exact 2:1 dimetric
 FRAME_W, FRAME_H = 400, 480               # @2x canvas (200x240 @1x); standing height ~381px, feet at y=434
+FRAME_H_WALK = 528                        # @2x walk canvas (+48px bottom margin so striding back shoe never clips)
 PX_PER_M_2X = FRAME_H / 1.80              # 266.6667 px/m at @2x (133.3333 px/m at @1x, 400.0 px/m at @3x)
 BUST_SIZE = 240                           # @2x 2D roster portrait (120x120 @1x)
 MAX_FRAMES_PER_ANIM = 12                  # Keeps sprite sheets compact & <= 24fps smooth
@@ -1172,13 +1173,23 @@ def render_character_glbs(
             ground_wrapper_to_origin(wrapper, meshes)
 
             # Reclined seated poses extend legs forward (-Y toward camera), dropping feet past y=480 unless camera aims slightly lower.
-            z_tgt = 0.64 if anim_name in ("seated_pedi", "seated_waiting") else 0.84
+            # Walk cycles extend the trailing shoe past y=480 at full stride, so use FRAME_H_WALK (528px) while keeping (0,0,0) locked at y=434.
+            is_walk = (anim_name == "walk")
+            frame_h = FRAME_H_WALK if is_walk else FRAME_H
+            ortho_scale = frame_h / PX_PER_M_2X
             el = math.radians(30.0)
+            if anim_name in ("seated_pedi", "seated_waiting"):
+                z_tgt = 0.64
+            elif is_walk:
+                z_tgt = 0.84 - (frame_h - FRAME_H) * 0.5 / (math.cos(el) * PX_PER_M_2X)
+            else:
+                z_tgt = 0.84
+            cam_se.data.ortho_scale = ortho_scale
+            cam_nw.data.ortho_scale = ortho_scale
             cam_se.location.z = z_tgt + math.sin(el) * 10.0
             cam_nw.location.z = z_tgt + math.sin(el) * 10.0
 
-            scene.render.resolution_x, scene.render.resolution_y = FRAME_W, FRAME_H
-            is_walk = (anim_name == "walk")
+            scene.render.resolution_x, scene.render.resolution_y = FRAME_W, frame_h
             anim_out_dir = output_dir / category / char_id / anim_name
 
             render_indices = [len(frames) // 2] if single_frame else list(range(len(frames)))

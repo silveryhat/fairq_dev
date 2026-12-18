@@ -187,17 +187,10 @@ public struct DemoSettingsModalView: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section(header: Text(localization.string(for: "floor.tile.section"))) {
+                Section(header: Text(localization.string(for: "floor.options.section"))) {
                     Picker(localization.string(for: "floor.tile.section"), selection: $coordinator.sandboxViewModel.floorTileStyle) {
                         Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
                         Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
-                    }
-                    .pickerStyle(.segmented)
-
-                    Picker(localization.string(for: "wall.slats.section"), selection: $coordinator.sandboxViewModel.wallSlatStyle) {
-                        Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
-                        Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
-                        Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
                     }
                     .pickerStyle(.segmented)
 
@@ -207,6 +200,15 @@ public struct DemoSettingsModalView: View {
                         Text(localization.string(for: "floor.altar.honey_oak")).tag(OngDiaAltarStyle.honeyOak)
                         Text(localization.string(for: "floor.altar.cream_walnut")).tag(OngDiaAltarStyle.creamWalnut)
                     }
+                }
+
+                Section(header: Text(localization.string(for: "wall.slats.section"))) {
+                    Picker(localization.string(for: "wall.slats.section"), selection: $coordinator.sandboxViewModel.wallSlatStyle) {
+                        Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
+                        Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
+                        Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
+                    }
+                    .pickerStyle(.segmented)
                 }
 
                 Section(header: Text("Seasonal Floor Theme")) {

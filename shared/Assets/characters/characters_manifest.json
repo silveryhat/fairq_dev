@@ -132,14 +132,14 @@
         "SE": {
           "file": "characters/techs/tech_f_01/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_f_01/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -278,14 +278,14 @@
         "SE": {
           "file": "characters/techs/tech_f_02/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_f_02/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -424,14 +424,14 @@
         "SE": {
           "file": "characters/techs/tech_f_03/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_f_03/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -570,14 +570,14 @@
         "SE": {
           "file": "characters/techs/tech_f_04/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_f_04/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -716,14 +716,14 @@
         "SE": {
           "file": "characters/techs/tech_f_05/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_f_05/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -862,14 +862,14 @@
         "SE": {
           "file": "characters/techs/tech_f_06/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_f_06/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1008,14 +1008,14 @@
         "SE": {
           "file": "characters/techs/tech_m_01/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_m_01/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1154,14 +1154,14 @@
         "SE": {
           "file": "characters/techs/tech_m_02/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_m_02/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1300,14 +1300,14 @@
         "SE": {
           "file": "characters/techs/tech_m_03/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_m_03/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1446,14 +1446,14 @@
         "SE": {
           "file": "characters/techs/tech_m_04/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_m_04/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1592,14 +1592,14 @@
         "SE": {
           "file": "characters/techs/tech_m_05/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_m_05/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1738,14 +1738,14 @@
         "SE": {
           "file": "characters/techs/tech_m_06/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/techs/tech_m_06/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1838,14 +1838,14 @@
         "SE": {
           "file": "characters/clients/client_f_01/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/clients/client_f_01/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -1920,14 +1920,14 @@
         "SE": {
           "file": "characters/clients/client_f_02/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/clients/client_f_02/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -2002,14 +2002,14 @@
         "SE": {
           "file": "characters/clients/client_m_01/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/clients/client_m_01/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }
@@ -2084,14 +2084,14 @@
         "SE": {
           "file": "characters/clients/client_m_02/walk_SE@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         },
         "NW": {
           "file": "characters/clients/client_m_02/walk_NW@2x.png",
           "frame_w": 400,
-          "frame_h": 480,
+          "frame_h": 528,
           "frame_count": 12,
           "fps": 12
         }

@@ -82,12 +82,22 @@ public struct AssignServiceModalView: View {
                     Text(localization.string(for: "queue.modal.assign.no_clocked_in"))
                         .foregroundColor(FairQTheme.espressoSecondary)
                 } else {
-                    Section(header: Text(localization.string(for: "queue.modal.assign.technician"))) {
+                    Section {
+                        visitTypeSegmentedToggle
+                            .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+
+                        if isAppointment && viewModel.appointmentReductionPct > 0 {
+                            Text("Appointment Reduction: -\(viewModel.appointmentReductionPct)% pts")
+                                .font(.caption)
+                                .foregroundColor(FairQTheme.sageTeal)
+                        }
+
                         if snap.idle.isEmpty {
                             Text("All technicians currently busy — service will be queued")
                                 .font(.caption)
                                 .foregroundColor(FairQTheme.upNextCoralText)
                         }
+
                         Picker(localization.string(for: "queue.modal.assign.assign_to"), selection: $selectedTechId) {
                             let ptsUnit = localization.string(for: "queue.unit.pts")
                             let busyTag = localization.string(for: "queue.status.busy")
@@ -99,31 +109,8 @@ public struct AssignServiceModalView: View {
                         }
                     }
 
-                    Section(header: Text(localization.string(for: "queue.modal.assign.visit_type"))) {
-                        Picker(localization.string(for: "queue.modal.assign.visit_type"), selection: $isAppointment) {
-                            Text(localization.string(for: "queue.modal.assign.walk_in")).tag(false)
-                            Text(localization.string(for: "queue.modal.assign.appointment")).tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        if isAppointment && viewModel.appointmentReductionPct > 0 {
-                            Text("Appointment Reduction: -\(viewModel.appointmentReductionPct)% pts")
-                                .font(.caption)
-                                .foregroundColor(FairQTheme.sageTeal)
-                        }
-                    }
-
                     Section(header: Text(localization.string(for: "queue.modal.assign.service_selection"))) {
-                        Toggle(localization.string(for: "queue.modal.assign.custom_service"), isOn: $useCustomService)
-                        if useCustomService {
-                            TextField("Service Name", text: $customName)
-                            TextField("Price ($)", text: $customPriceDollars)
-                                .keyboardType(.decimalPad)
-                            Picker("Station", selection: $customStation) {
-                                Text("Nail Desk").tag(StationType.nailDesk)
-                                Text("Pedicure Chair").tag(StationType.pedicure)
-                            }
-                            Toggle("Save to Salon Services (Add-ons / Custom)", isOn: $saveCustomToCatalog)
-                        } else {
+                        if !useCustomService {
                             ForEach(viewModel.catalogServices) { svc in
                                 let isSelected = selectedCatalogIds.contains(svc.id)
                                 Button {
@@ -134,8 +121,8 @@ public struct AssignServiceModalView: View {
                                             .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
                                         Text(svc.name).foregroundColor(FairQTheme.espresso)
                                         Spacer()
-                                        Text(String(format: "$%.0f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
-                                            .font(.caption)
+                                        Text(formatPrice(cents: svc.priceCents))
+                                            .font(.subheadline)
                                             .foregroundColor(FairQTheme.espressoSecondary)
                                     }
                                 }
@@ -144,22 +131,36 @@ public struct AssignServiceModalView: View {
                                 Toggle(localization.string(for: "queue.modal.assign.same_client"), isOn: $sameClient)
                             }
                         }
+
+                        Toggle(localization.string(for: "queue.modal.assign.custom_service"), isOn: $useCustomService)
+                        if useCustomService {
+                            TextField("Service Name", text: $customName)
+                            TextField("Price ($)", text: $customPriceDollars)
+                                .keyboardType(.decimalPad)
+                            Picker("Station", selection: $customStation) {
+                                Text("Nail Desk").tag(StationType.nailDesk)
+                                Text("Pedicure Chair").tag(StationType.pedicure)
+                            }
+                            Toggle("Save to Salon Services (Add-ons / Custom)", isOn: $saveCustomToCatalog)
+                        }
                     }
 
-                    Section(header: Text("Manual pts Override")) {
-                        Toggle("Override Base pts", isOn: $useManualOverride)
-                        if useManualOverride {
-                            Stepper(
-                                "Base: \(QueueMath.formatTenths(manualOverrideTenths)) pts",
-                                value: $manualOverrideTenths,
-                                in: 0...500,
-                                step: 1
-                            )
+                    if isSingleServiceSelected {
+                        Section(header: Text("Manual pts Override")) {
+                            Toggle("Override Base pts", isOn: $useManualOverride)
+                            if useManualOverride {
+                                Stepper(
+                                    "Base: \(QueueMath.formatTenths(manualOverrideTenths)) pts",
+                                    value: $manualOverrideTenths,
+                                    in: 0...500,
+                                    step: 1
+                                )
+                            }
+                            let preview = previewTenths
+                            Text("Preview — Base: \(QueueMath.formatTenths(preview.base)) pts | Reduction: \(isAppointment ? viewModel.appointmentReductionPct : 0)% | Final: \(QueueMath.formatTenths(preview.final)) pts")
+                                .font(.caption.bold())
+                                .foregroundColor(FairQTheme.espresso)
                         }
-                        let preview = previewTenths
-                        Text("Preview — Base: \(QueueMath.formatTenths(preview.base)) pts | Reduction: \(isAppointment ? viewModel.appointmentReductionPct : 0)% | Final: \(QueueMath.formatTenths(preview.final)) pts")
-                            .font(.caption.bold())
-                            .foregroundColor(FairQTheme.espresso)
                     }
                 }
             }
@@ -178,8 +179,63 @@ public struct AssignServiceModalView: View {
                     selectedTechId = first.id
                 }
             }
+            .onChange(of: selectedCatalogIds.count) { newCount in
+                if newCount != 1 && !useCustomService {
+                    useManualOverride = false
+                }
+            }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private var isSingleServiceSelected: Bool {
+        useCustomService || selectedCatalogIds.count == 1
+    }
+
+    private var visitTypeSegmentedToggle: some View {
+        HStack(spacing: 4) {
+            visitTypeSegmentButton(
+                title: localization.string(for: "queue.modal.assign.walk_in"),
+                selected: !isAppointment
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) { isAppointment = false }
+            }
+            visitTypeSegmentButton(
+                title: localization.string(for: "queue.modal.assign.appointment"),
+                selected: isAppointment
+            ) {
+                withAnimation(.easeInOut(duration: 0.16)) { isAppointment = true }
+            }
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.949, green: 0.949, blue: 0.969))
+        )
+    }
+
+    private func visitTypeSegmentButton(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .medium))
+                .foregroundColor(selected ? FairQTheme.espresso : FairQTheme.espressoSecondary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(selected ? Color.white : Color.clear)
+                        .shadow(color: selected ? Color.black.opacity(0.08) : .clear, radius: 2, y: 1)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func formatPrice(cents: Int) -> String {
+        let dollars = Double(cents) / 100.0
+        if cents % 100 == 0 {
+            return String(format: "$%.0f", dollars)
+        }
+        return String(format: "$%.2f", dollars)
     }
 
     private var previewTenths: (base: Int, final: Int) {
@@ -219,7 +275,7 @@ public struct AssignServiceModalView: View {
                     serviceName: svc.name,
                     priceCents: svc.priceCents,
                     stationType: svc.stationType,
-                    customBaseTenths: useManualOverride ? manualOverrideTenths : svc.customBaseTenths,
+                    customBaseTenths: (isSingleServiceSelected && useManualOverride) ? manualOverrideTenths : svc.customBaseTenths,
                     reductionPct: redPct,
                     isAppointment: isAppointment
                 )
@@ -351,93 +407,119 @@ public struct TransferServiceModalView: View {
         let snap = viewModel.rosterSnapshot
         let recipients = (snap.idle + snap.busy).filter { $0.id != sourceTechId }
         let sourceServices = FairTurnQueueEngine.unfinishedServices(for: sourceTechId, in: viewModel.shiftState)
-        let sourceName = viewModel.shiftState.technicians[sourceTechId]?.displayName ?? "Source"
-        let recipientName = viewModel.shiftState.technicians[recipientTechId]?.displayName ?? "Recipient"
 
         NavigationView {
-            Form {
-                if recipients.isEmpty {
-                    Text(localization.string(for: "queue.modal.transfer.no_recipients"))
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                } else {
-                    Section(header: Text("Transfer To")) {
-                        Picker("Recipient", selection: $recipientTechId) {
-                            let ptsUnit = localization.string(for: "queue.unit.pts")
-                            let busyTag = localization.string(for: "queue.status.busy")
-                            ForEach(recipients, id: \.id) { tech in
-                                let baseLabel = "\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit))"
-                                Text(tech.queueState == .busy ? "\(baseLabel) • \(busyTag)" : baseLabel)
-                                    .tag(tech.id)
-                            }
-                        }
+            transferForm
+                .navigationTitle(localization.string(for: "queue.modal.transfer.title"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(localization.string(for: "common.cancel")) { dismiss() }
                     }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(localization.string(for: "queue.action.transfer")) {
+                            let keptMap = selectedServiceIds.reduce(into: [String: Int]()) { dict, id in
+                                dict[id] = Int((keptTenthsByServiceId[id] ?? 0).rounded())
+                            }
+                            viewModel.transfer(
+                                serviceIds: Array(selectedServiceIds),
+                                from: sourceTechId,
+                                to: recipientTechId,
+                                keptTenthsByServiceId: keptMap
+                            )
+                            dismiss()
+                        }
+                        .disabled(recipientTechId.isEmpty || selectedServiceIds.isEmpty)
+                    }
+                }
+                .onAppear {
+                    if recipientTechId.isEmpty, let first = recipients.first {
+                        recipientTechId = first.id
+                    }
+                    if selectedServiceIds.isEmpty, let active = sourceServices.first {
+                        selectedServiceIds.insert(active.id)
+                    }
+                }
+        }
+        .navigationViewStyle(.stack)
+    }
 
-                    Section(header: Text("Services & Split Sliders")) {
-                        ForEach(sourceServices, id: \.id) { svc in
-                            let isSelected = selectedServiceIds.contains(svc.id)
-                            let held = svc.heldTenths(for: sourceTechId)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Button {
-                                    if isSelected { selectedServiceIds.remove(svc.id) } else { selectedServiceIds.insert(svc.id) }
-                                } label: {
-                                    HStack {
-                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                            .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
-                                        Text("\(svc.serviceName) (\(svc.status == .active ? "Active" : "Queued"))")
-                                            .foregroundColor(FairQTheme.espresso)
-                                    }
+    @ViewBuilder
+    private var transferForm: some View {
+        let baseForm = Form {
+            let snap = viewModel.rosterSnapshot
+            let recipients = (snap.idle + snap.busy).filter { $0.id != sourceTechId }
+            let sourceServices = FairTurnQueueEngine.unfinishedServices(for: sourceTechId, in: viewModel.shiftState)
+            let sourceName = viewModel.shiftState.technicians[sourceTechId]?.displayName ?? "Source"
+            let recipientName = viewModel.shiftState.technicians[recipientTechId]?.displayName ?? "Recipient"
+
+            if recipients.isEmpty {
+                Text(localization.string(for: "queue.modal.transfer.no_recipients"))
+                    .foregroundColor(FairQTheme.espressoSecondary)
+            } else {
+                Section {
+                    Picker("Recipient", selection: $recipientTechId) {
+                        let ptsUnit = localization.string(for: "queue.unit.pts")
+                        let busyTag = localization.string(for: "queue.status.busy")
+                        ForEach(recipients, id: \.id) { tech in
+                            let baseLabel = "\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit))"
+                            Text(tech.queueState == .busy ? "\(baseLabel) • \(busyTag)" : baseLabel)
+                                .tag(tech.id)
+                        }
+                    }
+                }
+
+                Section(header: Text("Revenue Splitting")) {
+                    ForEach(sourceServices, id: \.id) { svc in
+                        let isSelected = selectedServiceIds.contains(svc.id)
+                        let held = svc.heldTenths(for: sourceTechId)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Button {
+                                if isSelected { selectedServiceIds.remove(svc.id) } else { selectedServiceIds.insert(svc.id) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
+                                    Text("\(svc.serviceName) (\(svc.status == .active ? "Active" : "Queued"))")
+                                        .foregroundColor(FairQTheme.espresso)
                                 }
-                                if isSelected && held > 0 {
-                                    let kept = Int((keptTenthsByServiceId[svc.id] ?? 0).rounded())
-                                    let transferred = held - kept
-                                    Slider(
-                                        value: Binding(
-                                            get: { keptTenthsByServiceId[svc.id] ?? 0 },
-                                            set: { keptTenthsByServiceId[svc.id] = $0 }
-                                        ),
-                                        in: 0...Double(held),
-                                        step: 1
-                                    )
-                                    Text("\(sourceName) keeps: \(QueueMath.formatTenths(kept)) pts | \(recipientName) gets: \(QueueMath.formatTenths(transferred)) pts")
-                                        .font(.caption)
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                }
+                            }
+                            if isSelected && held > 0 {
+                                let kept = Int((keptTenthsByServiceId[svc.id] ?? 0).rounded())
+                                let heldCents = svc.finalTenths > 0
+                                    ? Int((Double(svc.priceCents) * Double(held) / Double(svc.finalTenths)).rounded())
+                                    : svc.priceCents
+                                let keptCents = Int((Double(heldCents) * Double(kept) / Double(held)).rounded())
+                                let transferredCents = max(0, heldCents - keptCents)
+                                Slider(
+                                    value: Binding(
+                                        get: { keptTenthsByServiceId[svc.id] ?? 0 },
+                                        set: { keptTenthsByServiceId[svc.id] = $0 }
+                                    ),
+                                    in: 0...Double(held),
+                                    step: 1
+                                )
+                                Text("\(sourceName) keeps: \(formatDollars(cents: keptCents)) | \(recipientName) gets: \(formatDollars(cents: transferredCents))")
+                                    .font(.caption)
+                                    .foregroundColor(FairQTheme.espressoSecondary)
                             }
                         }
                     }
-                }
-            }
-            .navigationTitle(localization.string(for: "queue.modal.transfer.title"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(localization.string(for: "common.cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(localization.string(for: "queue.action.transfer")) {
-                        let keptMap = selectedServiceIds.reduce(into: [String: Int]()) { dict, id in
-                            dict[id] = Int((keptTenthsByServiceId[id] ?? 0).rounded())
-                        }
-                        viewModel.transfer(
-                            serviceIds: Array(selectedServiceIds),
-                            from: sourceTechId,
-                            to: recipientTechId,
-                            keptTenthsByServiceId: keptMap
-                        )
-                        dismiss()
-                    }
-                    .disabled(recipientTechId.isEmpty || selectedServiceIds.isEmpty)
-                }
-            }
-            .onAppear {
-                if recipientTechId.isEmpty, let first = recipients.first {
-                    recipientTechId = first.id
-                }
-                if selectedServiceIds.isEmpty, let active = sourceServices.first {
-                    selectedServiceIds.insert(active.id)
                 }
             }
         }
-        .navigationViewStyle(.stack)
+        if #available(iOS 17.0, *) {
+            baseForm.contentMargins(.top, 8, for: .scrollContent)
+        } else {
+            baseForm
+        }
+    }
+
+    private func formatDollars(cents: Int) -> String {
+        let dollars = Double(cents) / 100.0
+        if cents % 100 == 0 {
+            return String(format: "$%.0f", dollars)
+        }
+        return String(format: "$%.2f", dollars)
     }
 }
 

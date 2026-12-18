@@ -91,6 +91,7 @@ public struct SalonFloorView: View {
     @State private var lastInteractionDate: Date = Date()
     @State private var floorToastMessage: String?
     @State private var clockBox = FloorClockBox()
+    @State private var turnedOffSconceIds: Set<String> = []
 
     public init(
         activeTechnicianCount: Int,
@@ -241,11 +242,27 @@ public struct SalonFloorView: View {
         effectiveScale: CGFloat,
         effectiveOffset: CGPoint
     ) {
+        // Static mode disables all interactive floor taps (tech reactions, aquarium feeding, wall lights)
+        guard renderMode == .live else { return }
+
         let worldPt = CGPoint(
             x: (screenPoint.x - effectiveOffset.x) / effectiveScale,
             y: (screenPoint.y - effectiveOffset.y) / effectiveScale
         )
         let elapsed = isLiveAnimationActive ? Date().timeIntervalSinceReferenceDate : clockBox.lastElapsed
+
+        // 0. Hit-test Wall Sconce Lights (tap to toggle light beam on/off)
+        for sconce in wallSconceSpecs(layout: layout) {
+            let sconceHitRect = CGRect(x: sconce.anchor.x - 36, y: sconce.anchor.y - 54, width: 72, height: 84)
+            if sconceHitRect.contains(worldPt) {
+                if turnedOffSconceIds.contains(sconce.id) {
+                    turnedOffSconceIds.remove(sconce.id)
+                } else {
+                    turnedOffSconceIds.insert(sconce.id)
+                }
+                return
+            }
+        }
 
         // 1. Hit-test Idle Technicians first (front-most depth priority)
         let idleTechs = technicians.filter { $0.queueState == .idle }
@@ -507,29 +524,52 @@ public struct SalonFloorView: View {
             wallArtId = "wall_art_zen"
         }
 
-        // Left Back Wall fixtures (tx = 0; sconces mounted high above plants with gentle downward wall-wash glow)
-        let leftSconce1 = wallPoint(tx: 0, ty: h * 0.80, liftY: 165)
-        drawWallLampGlow(context: &context, at: leftSconce1, angle: .se)
-        drawFurniture(&context, id: sconceId, angle: .se, at: leftSconce1)
+        let sconcesById = Dictionary(uniqueKeysWithValues: wallSconceSpecs(layout: layout).map { ($0.id, $0) })
+
+        // Left Back Wall fixtures (tx = 0; sconces mounted high above plants with toggleable downward wall-wash glow)
+        if let s1 = sconcesById["left_0"] {
+            if !turnedOffSconceIds.contains(s1.id) {
+                drawWallLampGlow(context: &context, at: s1.anchor, angle: s1.angle)
+            }
+            drawFurniture(&context, id: sconceId, angle: s1.angle, at: s1.anchor)
+        }
         drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 62))
-        let leftSconce2 = wallPoint(tx: 0, ty: h * 0.56, liftY: 165)
-        drawWallLampGlow(context: &context, at: leftSconce2, angle: .se)
-        drawFurniture(&context, id: sconceId, angle: .se, at: leftSconce2)
+        if let s2 = sconcesById["left_1"] {
+            if !turnedOffSconceIds.contains(s2.id) {
+                drawWallLampGlow(context: &context, at: s2.anchor, angle: s2.angle)
+            }
+            drawFurniture(&context, id: sconceId, angle: s2.angle, at: s2.anchor)
+        }
         drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.42, liftY: 32))
         drawFurniture(&context, id: "wall_frame_botanical_small", angle: .sw, at: wallPoint(tx: 0, ty: h * 0.28, liftY: 112))
         drawFurniture(&context, id: "wall_window_sunlit", angle: .se, at: wallPoint(tx: 0, ty: h * 0.14, liftY: 32))
 
         // Right Back Wall — 3 Sconces mounted high above Pedicure chairs on Wood Slats (ty = 0, SW angle)
-        for frac in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)] {
-            let rightSconce = wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190)
-            drawWallLampGlow(context: &context, at: rightSconce, angle: .sw)
-            drawFurniture(&context, id: sconceId, angle: .sw, at: rightSconce)
+        for idx in 0..<3 {
+            if let rs = sconcesById["right_\(idx)"] {
+                if !turnedOffSconceIds.contains(rs.id) {
+                    drawWallLampGlow(context: &context, at: rs.anchor, angle: rs.angle)
+                }
+                drawFurniture(&context, id: sconceId, angle: rs.angle, at: rs.anchor)
+            }
         }
 
         // Right Back Wall — Zen/Seasonal Art (1.3x) + 20-Color Polish Rack (1.2x)
         let creamSpan = max(2.0, w - layout.woodSlatEndTx)
         drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 66), scale: 1.3)
         drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 62), scale: 1.2)
+    }
+
+    private func wallSconceSpecs(layout: SalonFloorLayout) -> [(id: String, anchor: CGPoint, angle: IsometricAngle)] {
+        let h = CGFloat(layout.roomTilesH)
+        var specs: [(id: String, anchor: CGPoint, angle: IsometricAngle)] = [
+            ("left_0", wallPoint(tx: 0, ty: h * 0.80, liftY: 165), .se),
+            ("left_1", wallPoint(tx: 0, ty: h * 0.56, liftY: 165), .se)
+        ]
+        for (idx, frac) in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)].enumerated() {
+            specs.append(("right_\(idx)", wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190), .sw))
+        }
+        return specs
     }
 
     private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
@@ -1318,14 +1358,14 @@ public struct SalonFloorView: View {
             &context,
             id: "reception_flower_vase",
             angle: .se,
-            at: CGPoint(x: anchor.x - 42 * deskScale, y: anchor.y - 72 * deskScale),
+            at: CGPoint(x: anchor.x - 34 * deskScale, y: anchor.y - 71 * deskScale),
             scale: 0.88 * deskScale
         )
         drawFurniture(
             &context,
             id: "reception_pos_tablet",
             angle: .sw,
-            at: CGPoint(x: anchor.x + 12 * deskScale, y: anchor.y - 50 * deskScale),
+            at: CGPoint(x: anchor.x - 8 * deskScale, y: anchor.y - 58 * deskScale),
             scale: 0.90 * deskScale
         )
     }

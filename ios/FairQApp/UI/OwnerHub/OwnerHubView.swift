@@ -186,7 +186,7 @@ public struct OwnerHubView: View {
                 }
             }
 
-            Section(header: Text("Floor, Late Rule & Uniform")) {
+            Section(header: Text(localization.string(for: "floor.options.section"))) {
                 Picker("Floor Mode", selection: $viewModel.liveQueue.renderMode) {
                     Text("Live").tag(FloorRenderMode.live)
                     Text("Static").tag(FloorRenderMode.staticMode)
@@ -196,13 +196,6 @@ public struct OwnerHubView: View {
                 Picker(localization.string(for: "floor.tile.section"), selection: $viewModel.liveQueue.floorTileStyle) {
                     Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
                     Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
-                }
-                .pickerStyle(.segmented)
-
-                Picker(localization.string(for: "wall.slats.section"), selection: $viewModel.liveQueue.wallSlatStyle) {
-                    Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
-                    Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
-                    Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
                 }
                 .pickerStyle(.segmented)
 
@@ -222,6 +215,18 @@ public struct OwnerHubView: View {
                     Text("Halloween").tag(SeasonalFloorTheme.halloween)
                     Text("Winter").tag(SeasonalFloorTheme.winter)
                 }
+            }
+
+            Section(header: Text(localization.string(for: "wall.slats.section"))) {
+                Picker(localization.string(for: "wall.slats.section"), selection: $viewModel.liveQueue.wallSlatStyle) {
+                    Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
+                    Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
+                    Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section(header: Text("Late Rule & Uniform")) {
 
                 Picker("Uniform Mode", selection: $viewModel.uniformMode) {
                     Text("Preset Colors").tag(UniformMode.presetColors)
