@@ -59,6 +59,26 @@ public struct LiveQueueScreen: View {
                 bottomTipBar(isTablet: isTablet)
             }
             .background(FairQTheme.ivoryBackground.ignoresSafeArea())
+            .overlay(alignment: .top) {
+                if !isTablet && isPortrait && geo.safeAreaInsets.top > 0 {
+                    ZStack {
+                        Rectangle()
+                            .fill(.ultraThinMaterial)
+                        LinearGradient(
+                            colors: [
+                                FairQTheme.ivoryBackground,
+                                FairQTheme.ivoryBackground.opacity(0.84),
+                                FairQTheme.ivoryBackground.opacity(0.38)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .frame(height: geo.safeAreaInsets.top)
+                    .offset(y: -geo.safeAreaInsets.top)
+                    .allowsHitTesting(false)
+                }
+            }
         }
         .sheet(item: $viewModel.activeModal) { modal in
             modalContent(for: modal)

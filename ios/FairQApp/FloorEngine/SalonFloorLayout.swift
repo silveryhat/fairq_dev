@@ -14,6 +14,10 @@ public enum SeasonalFloorTheme: String, Codable, CaseIterable, Sendable {
 public enum FloorTileStyle: String, Codable, CaseIterable, Sendable {
     case oakPlank = "oak_plank"
     case creamMarble = "cream_marble"
+    case blushChecker = "blush_checker"
+    case slatePorcelain = "slate_porcelain"
+    case sageCeramic = "sage_ceramic"
+    case travertineSand = "travertine_sand"
 }
 
 public enum WallSlatStyle: String, Codable, CaseIterable, Sendable {

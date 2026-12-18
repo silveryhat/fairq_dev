@@ -199,8 +199,11 @@ public struct OwnerHubView: View {
                 Picker(localization.string(for: "floor.tile.section"), selection: $viewModel.liveQueue.floorTileStyle) {
                     Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
                     Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
+                    Text(localization.string(for: "floor.tile.blush_checker")).tag(FloorTileStyle.blushChecker)
+                    Text(localization.string(for: "floor.tile.slate_porcelain")).tag(FloorTileStyle.slatePorcelain)
+                    Text(localization.string(for: "floor.tile.sage_ceramic")).tag(FloorTileStyle.sageCeramic)
+                    Text(localization.string(for: "floor.tile.travertine_sand")).tag(FloorTileStyle.travertineSand)
                 }
-                .pickerStyle(.segmented)
 
                 Picker(localization.string(for: "floor.altar.label"), selection: $viewModel.liveQueue.ongDiaAltarStyle) {
                     Text(localization.string(for: "floor.altar.none")).tag(OngDiaAltarStyle.none)

@@ -538,7 +538,7 @@ public struct TransferServiceModalView: View {
                     .foregroundColor(FairQTheme.espressoSecondary)
             } else {
                 Section {
-                    Picker("Recipient", selection: $recipientTechId) {
+                    Picker(localization.string(for: "queue.modal.transfer.recipient"), selection: $recipientTechId) {
                         let ptsUnit = localization.string(for: "queue.unit.pts")
                         let busyTag = localization.string(for: "queue.status.busy")
                         ForEach(recipients, id: \.id) { tech in
@@ -549,7 +549,9 @@ public struct TransferServiceModalView: View {
                     }
                 }
 
-                Section(header: Text("Revenue Splitting")) {
+                Section(header: Text(localization.string(for: "queue.modal.transfer.revenue_splitting"))) {
+                    let activeTag = localization.string(for: "queue.modal.modify.active")
+                    let queuedTag = localization.string(for: "queue.modal.modify.queued")
                     ForEach(sourceServices, id: \.id) { svc in
                         let isSelected = selectedServiceIds.contains(svc.id)
                         let held = svc.heldTenths(for: sourceTechId)
@@ -560,7 +562,7 @@ public struct TransferServiceModalView: View {
                                 HStack {
                                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                         .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
-                                    Text("\(svc.serviceName) (\(svc.status == .active ? "Active" : "Queued"))")
+                                    Text("\(svc.serviceName) (\(svc.status == .active ? activeTag : queuedTag))")
                                         .foregroundColor(FairQTheme.espresso)
                                 }
                             }
@@ -579,9 +581,19 @@ public struct TransferServiceModalView: View {
                                     in: 0...Double(held),
                                     step: 1
                                 )
-                                Text("\(sourceName) keeps: \(formatDollars(cents: keptCents)) | \(recipientName) gets: \(formatDollars(cents: transferredCents))")
-                                    .font(.caption)
-                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                Text(
+                                    localization.string(
+                                        for: "queue.modal.transfer.split_summary",
+                                        params: [
+                                            "source": sourceName,
+                                            "kept": formatDollars(cents: keptCents),
+                                            "recipient": recipientName,
+                                            "transferred": formatDollars(cents: transferredCents)
+                                        ]
+                                    )
+                                )
+                                .font(.caption)
+                                .foregroundColor(FairQTheme.espressoSecondary)
                             }
                         }
                     }

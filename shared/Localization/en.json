@@ -92,6 +92,9 @@
   "queue.modal.modify.active": "Active",
   "queue.modal.modify.queued": "Queued",
   "queue.modal.transfer.title": "Transfer",
+  "queue.modal.transfer.recipient": "Recipient",
+  "queue.modal.transfer.revenue_splitting": "Revenue Splitting",
+  "queue.modal.transfer.split_summary": "{source} keeps: {kept} | {recipient} gets: {transferred}",
   "queue.modal.transfer.no_recipients": "No other clocked-in technicians available to receive a transfer.",
   "queue.modal.clock_in.all_in": "All active technicians are already clocked in.",
   "queue.modal.clock_in.none": "No active technicians yet. Add technicians in Salon Portal → My Technicians.",
@@ -135,6 +138,10 @@
   "floor.tile.section": "Floor Tile",
   "floor.tile.oak_plank": "Warm Oak",
   "floor.tile.cream_marble": "Cream Marble",
+  "floor.tile.blush_checker": "Blush & Cream Checker",
+  "floor.tile.slate_porcelain": "Slate Porcelain",
+  "floor.tile.sage_ceramic": "Sage Ceramic",
+  "floor.tile.travertine_sand": "Travertine Sand",
   "wall.slats.section": "Wall Slats",
   "wall.slats.warm_oak": "Warm Oak",
   "wall.slats.space_gray": "Space Gray",
@@ -143,5 +150,7 @@
   "floor.altar.none": "Hidden",
   "floor.altar.rosewood": "Classic Rosewood",
   "floor.altar.honey_oak": "Warm Honey Oak",
-  "floor.altar.cream_walnut": "Cream & Walnut"
+  "floor.altar.cream_walnut": "Cream & Walnut",
+  "floor.aquarium.fed": "Dropped fish food ({left} left this hour)",
+  "floor.aquarium.full": "Fish are full! Max {max} feedings/hour"
 }

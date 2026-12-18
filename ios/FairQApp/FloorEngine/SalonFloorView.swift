@@ -86,6 +86,7 @@ public struct SalonFloorView: View {
         var floatingProps: [FloatingReactionProp] = []
     }
 
+    @EnvironmentObject private var localization: LocalizationManager
     @State private var userScale: CGFloat = 1.0
     @State private var userOffset: CGSize = .zero
     @State private var lastInteractionDate: Date = Date()
@@ -294,10 +295,17 @@ public struct SalonFloorView: View {
             let now = Date().timeIntervalSince1970
             if aquarium.feed(at: now, pelletCount: 6) {
                 let left = aquarium.remainingFeedingsInCurrentHour(now: now)
-                showFloorToast("Dropped fish food (\(left) left this hour)")
+                showFloorToast(
+                    localization.string(for: "floor.aquarium.fed", params: ["left": "\(left)"])
+                )
                 onTapAquarium?()
             } else {
-                showFloorToast("Fish are full! Max \(AquariumSimulation.maxFeedingsPerHour) feedings/hour")
+                showFloorToast(
+                    localization.string(
+                        for: "floor.aquarium.full",
+                        params: ["max": "\(AquariumSimulation.maxFeedingsPerHour)"]
+                    )
+                )
             }
         }
     }
@@ -317,15 +325,33 @@ public struct SalonFloorView: View {
         let outlineColor = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255) // #4A3528
         let wallCream = Color(red: 249 / 255, green: 242 / 255, blue: 229 / 255)
         let wallCapCream = Color(red: 240 / 255, green: 230 / 255, blue: 214 / 255)
-        let floorBaseColor = floorTileStyle == .creamMarble
-            ? Color(red: 243 / 255, green: 235 / 255, blue: 223 / 255)
-            : Color(red: 223 / 255, green: 192 / 255, blue: 151 / 255)
-        let slabFrontLeft = floorTileStyle == .creamMarble
-            ? Color(red: 222 / 255, green: 210 / 255, blue: 193 / 255)
-            : Color(red: 196 / 255, green: 154 / 255, blue: 108 / 255)
-        let slabFrontRight = floorTileStyle == .creamMarble
-            ? Color(red: 199 / 255, green: 185 / 255, blue: 165 / 255)
-            : Color(red: 168 / 255, green: 125 / 255, blue: 82 / 255)
+        let (floorBaseColor, slabFrontLeft, slabFrontRight): (Color, Color, Color)
+        switch floorTileStyle {
+        case .oakPlank:
+            floorBaseColor = Color(red: 223 / 255, green: 192 / 255, blue: 151 / 255)
+            slabFrontLeft = Color(red: 196 / 255, green: 154 / 255, blue: 108 / 255)
+            slabFrontRight = Color(red: 168 / 255, green: 125 / 255, blue: 82 / 255)
+        case .creamMarble:
+            floorBaseColor = Color(red: 243 / 255, green: 235 / 255, blue: 223 / 255)
+            slabFrontLeft = Color(red: 222 / 255, green: 210 / 255, blue: 193 / 255)
+            slabFrontRight = Color(red: 199 / 255, green: 185 / 255, blue: 165 / 255)
+        case .blushChecker:
+            floorBaseColor = Color(red: 245 / 255, green: 232 / 255, blue: 225 / 255)
+            slabFrontLeft = Color(red: 222 / 255, green: 201 / 255, blue: 192 / 255)
+            slabFrontRight = Color(red: 199 / 255, green: 175 / 255, blue: 165 / 255)
+        case .slatePorcelain:
+            floorBaseColor = Color(red: 112 / 255, green: 116 / 255, blue: 121 / 255)
+            slabFrontLeft = Color(red: 90 / 255, green: 94 / 255, blue: 99 / 255)
+            slabFrontRight = Color(red: 72 / 255, green: 76 / 255, blue: 81 / 255)
+        case .sageCeramic:
+            floorBaseColor = Color(red: 207 / 255, green: 217 / 255, blue: 207 / 255)
+            slabFrontLeft = Color(red: 178 / 255, green: 190 / 255, blue: 178 / 255)
+            slabFrontRight = Color(red: 152 / 255, green: 166 / 255, blue: 153 / 255)
+        case .travertineSand:
+            floorBaseColor = Color(red: 232 / 255, green: 220 / 255, blue: 200 / 255)
+            slabFrontLeft = Color(red: 207 / 255, green: 192 / 255, blue: 169 / 255)
+            slabFrontRight = Color(red: 183 / 255, green: 166 / 255, blue: 141 / 255)
+        }
         let woodSlatBase: Color
         let woodSlatGroove: Color
         switch wallSlatStyle {
@@ -391,6 +417,14 @@ public struct SalonFloorView: View {
 
             case .creamMarble:
                 drawCreamMarbleFloorTiles(&floorLayer, layout: layout)
+            case .blushChecker:
+                drawBlushCheckerFloorTiles(&floorLayer, layout: layout)
+            case .slatePorcelain:
+                drawSlatePorcelainFloorTiles(&floorLayer, layout: layout)
+            case .sageCeramic:
+                drawSageCeramicFloorTiles(&floorLayer, layout: layout)
+            case .travertineSand:
+                drawTravertineSandFloorTiles(&floorLayer, layout: layout)
             }
 
             // Warm golden sunlit floor patches cast onto the floor from the two left-wall windows
@@ -843,6 +877,164 @@ public struct SalonFloorView: View {
                 endPoint: sheen1C
             )
         )
+    }
+
+    private func drawBlushCheckerFloorTiles(_ floorLayer: inout GraphicsContext, layout: SalonFloorLayout) {
+        let ivory = Color(red: 250 / 255, green: 244 / 255, blue: 236 / 255)
+        let blush = Color(red: 236 / 255, green: 215 / 255, blue: 206 / 255)
+        let grout = Color(red: 214 / 255, green: 196 / 255, blue: 186 / 255)
+
+        for tx in 0..<layout.roomTilesW {
+            for ty in 0..<layout.roomTilesH {
+                let ftx = CGFloat(tx)
+                let fty = CGFloat(ty)
+                let pN = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty)
+                let pE = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty)
+                let pS = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty + 1)
+                let pW = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty + 1)
+                var tile = Path()
+                tile.move(to: pN)
+                tile.addLine(to: pE)
+                tile.addLine(to: pS)
+                tile.addLine(to: pW)
+                tile.closeSubpath()
+                floorLayer.fill(tile, with: .color((tx + ty) % 2 == 0 ? ivory : blush))
+            }
+        }
+        drawIsoGroutGrid(&floorLayer, layout: layout, color: grout.opacity(0.75), lineWidth: 1.0)
+    }
+
+    private func drawSlatePorcelainFloorTiles(_ floorLayer: inout GraphicsContext, layout: SalonFloorLayout) {
+        let tones: [Color] = [
+            Color(red: 112 / 255, green: 116 / 255, blue: 121 / 255),
+            Color(red: 104 / 255, green: 108 / 255, blue: 113 / 255),
+            Color(red: 118 / 255, green: 121 / 255, blue: 125 / 255),
+            Color(red: 108 / 255, green: 112 / 255, blue: 116 / 255)
+        ]
+        let streak = Color(red: 138 / 255, green: 142 / 255, blue: 147 / 255)
+        let grout = Color(red: 152 / 255, green: 150 / 255, blue: 146 / 255)
+
+        for tx in 0..<layout.roomTilesW {
+            for ty in 0..<layout.roomTilesH {
+                let ftx = CGFloat(tx)
+                let fty = CGFloat(ty)
+                let pN = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty)
+                let pE = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty)
+                let pS = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty + 1)
+                let pW = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty + 1)
+                var tile = Path()
+                tile.move(to: pN)
+                tile.addLine(to: pE)
+                tile.addLine(to: pS)
+                tile.addLine(to: pW)
+                tile.closeSubpath()
+                let idx = abs(tx * 7 + ty * 3) % tones.count
+                floorLayer.fill(tile, with: .color(tones[idx]))
+
+                let v1 = CGFloat((abs(tx * 17 + ty * 31) % 60) + 20) / 100.0
+                let v2 = CGFloat((abs(tx * 29 + ty * 13) % 60) + 20) / 100.0
+                var mineral = Path()
+                mineral.move(to: SalonFloorLayout.isoToScreen(tx: ftx + 0.14, ty: fty + v1))
+                mineral.addLine(to: SalonFloorLayout.isoToScreen(tx: ftx + 0.86, ty: fty + v2))
+                floorLayer.stroke(mineral, with: .color(streak.opacity(0.45)), lineWidth: 1.0)
+            }
+        }
+        drawIsoGroutGrid(&floorLayer, layout: layout, color: grout.opacity(0.52), lineWidth: 1.0)
+    }
+
+    private func drawSageCeramicFloorTiles(_ floorLayer: inout GraphicsContext, layout: SalonFloorLayout) {
+        let tones: [Color] = [
+            Color(red: 207 / 255, green: 217 / 255, blue: 207 / 255),
+            Color(red: 198 / 255, green: 210 / 255, blue: 199 / 255),
+            Color(red: 213 / 255, green: 222 / 255, blue: 213 / 255),
+            Color(red: 202 / 255, green: 213 / 255, blue: 203 / 255)
+        ]
+        let grout = Color(red: 238 / 255, green: 233 / 255, blue: 224 / 255)
+
+        for tx in 0..<layout.roomTilesW {
+            for ty in 0..<layout.roomTilesH {
+                let ftx = CGFloat(tx)
+                let fty = CGFloat(ty)
+                let pN = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty)
+                let pE = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty)
+                let pS = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty + 1)
+                let pW = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty + 1)
+                var tile = Path()
+                tile.move(to: pN)
+                tile.addLine(to: pE)
+                tile.addLine(to: pS)
+                tile.addLine(to: pW)
+                tile.closeSubpath()
+                let idx = abs(tx * 5 + ty * 11) % tones.count
+                floorLayer.fill(tile, with: .color(tones[idx]))
+
+                var bevel = Path()
+                bevel.move(to: pW)
+                bevel.addLine(to: pN)
+                bevel.addLine(to: pE)
+                floorLayer.stroke(bevel, with: .color(Color.white.opacity(0.24)), lineWidth: 0.75)
+            }
+        }
+        drawIsoGroutGrid(&floorLayer, layout: layout, color: grout.opacity(0.82), lineWidth: 1.1)
+    }
+
+    private func drawTravertineSandFloorTiles(_ floorLayer: inout GraphicsContext, layout: SalonFloorLayout) {
+        let tones: [Color] = [
+            Color(red: 232 / 255, green: 220 / 255, blue: 200 / 255),
+            Color(red: 225 / 255, green: 212 / 255, blue: 191 / 255),
+            Color(red: 236 / 255, green: 226 / 255, blue: 208 / 255),
+            Color(red: 228 / 255, green: 215 / 255, blue: 195 / 255)
+        ]
+        let vein = Color(red: 205 / 255, green: 190 / 255, blue: 166 / 255)
+        let grout = Color(red: 198 / 255, green: 184 / 255, blue: 162 / 255)
+
+        for tx in 0..<layout.roomTilesW {
+            for ty in 0..<layout.roomTilesH {
+                let ftx = CGFloat(tx)
+                let fty = CGFloat(ty)
+                let pN = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty)
+                let pE = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty)
+                let pS = SalonFloorLayout.isoToScreen(tx: ftx + 1, ty: fty + 1)
+                let pW = SalonFloorLayout.isoToScreen(tx: ftx, ty: fty + 1)
+                var tile = Path()
+                tile.move(to: pN)
+                tile.addLine(to: pE)
+                tile.addLine(to: pS)
+                tile.addLine(to: pW)
+                tile.closeSubpath()
+                let idx = abs(tx * 3 + ty * 7) % tones.count
+                floorLayer.fill(tile, with: .color(tones[idx]))
+
+                for s in 0..<3 {
+                    let seed = abs(tx * 37 + ty * 53 + s * 19)
+                    let v = CGFloat(18 + (seed % 64)) / 100.0
+                    let u0 = CGFloat(8 + ((seed * 3) % 26)) / 100.0
+                    let u1 = CGFloat(62 + ((seed * 5) % 30)) / 100.0
+                    var striation = Path()
+                    striation.move(to: SalonFloorLayout.isoToScreen(tx: ftx + u0, ty: fty + v))
+                    striation.addLine(to: SalonFloorLayout.isoToScreen(tx: ftx + u1, ty: fty + v))
+                    floorLayer.stroke(striation, with: .color(vein.opacity(0.62)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            }
+        }
+        drawIsoGroutGrid(&floorLayer, layout: layout, color: grout.opacity(0.70), lineWidth: 1.05)
+    }
+
+    private func drawIsoGroutGrid(_ floorLayer: inout GraphicsContext, layout: SalonFloorLayout, color: Color, lineWidth: CGFloat) {
+        let w = CGFloat(layout.roomTilesW)
+        let h = CGFloat(layout.roomTilesH)
+        for tx in 1..<layout.roomTilesW {
+            var line = Path()
+            line.move(to: SalonFloorLayout.isoToScreen(tx: CGFloat(tx), ty: 0))
+            line.addLine(to: SalonFloorLayout.isoToScreen(tx: CGFloat(tx), ty: h))
+            floorLayer.stroke(line, with: .color(color), lineWidth: lineWidth)
+        }
+        for ty in 1..<layout.roomTilesH {
+            var line = Path()
+            line.move(to: SalonFloorLayout.isoToScreen(tx: 0, ty: CGFloat(ty)))
+            line.addLine(to: SalonFloorLayout.isoToScreen(tx: w, ty: CGFloat(ty)))
+            floorLayer.stroke(line, with: .color(color), lineWidth: lineWidth)
+        }
     }
 
     /// Renders warm downward-angled volumetric sunbeam shafts streaming from the two left-wall sunlit windows.
