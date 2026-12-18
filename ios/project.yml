@@ -51,6 +51,7 @@ targets:
         CFBundleDisplayName: FairQ
         NSFaceIDUsageDescription: "Use Face ID to quickly unlock FairQ for the salon owner or technicians."
         UILaunchScreen: {}
+        UIUserInterfaceStyle: Light
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

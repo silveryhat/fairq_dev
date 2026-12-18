@@ -228,14 +228,15 @@ public struct LiveQueueScreen: View {
     // MARK: - Responsive Workspaces
 
     private func tabletWorkspace(size: CGSize) -> some View {
-        HStack(spacing: 0) {
-            if viewModel.rosterDensity != .full {
+        let isFullMode = viewModel.rosterDensity == .full
+        return HStack(spacing: 0) {
+            if !isFullMode {
                 floorCanvas
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider().background(FairQTheme.borderWarm)
             }
-            rosterPanel(isCompactAvatar: viewModel.rosterDensity == .compact)
-                .frame(width: viewModel.rosterDensity == .full ? size.width : (viewModel.rosterDensity == .compact ? 270 : 360))
+            rosterPanel(isCompactAvatar: viewModel.rosterDensity == .compact, columns: isFullMode ? 3 : 1)
+                .frame(width: isFullMode ? size.width : (viewModel.rosterDensity == .compact ? 270 : 360))
         }
     }
 
@@ -300,12 +301,13 @@ public struct LiveQueueScreen: View {
                 viewModel.activeModal = .assign
             } label: {
                 Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .padding(.vertical, 2)
                     .background(FairQTheme.sageTeal)
                     .cornerRadius(10)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -313,13 +315,13 @@ public struct LiveQueueScreen: View {
                 viewModel.activeModal = .clockIn
             } label: {
                 Label(localization.string(for: "queue.action.clock_in"), systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(FairQTheme.cardSurface)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(FairQTheme.cardSurface))
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(FairQTheme.sageTeal, lineWidth: 1.5))
-                    .cornerRadius(10)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -383,22 +385,23 @@ public struct LiveQueueScreen: View {
 
     // MARK: - Roster Panel
 
-    private func rosterPanel(isCompactAvatar: Bool) -> some View {
+    private func rosterPanel(isCompactAvatar: Bool, columns: Int = 1) -> some View {
         return VStack(spacing: 0) {
             pinnedActionHeader
 
             // Scrollable Idle / Busy / On Break Sections
             ScrollViewReader { proxy in
                 ScrollView {
-                    rosterCardsStack(isCompactAvatar: isCompactAvatar)
+                    rosterCardsStack(isCompactAvatar: isCompactAvatar, columns: columns)
                 }
                 .onChange(of: viewModel.scrollToTechId) { targetId in
                     if let targetId {
+                        let rowId = rosterRowId(for: targetId)
                         if reduceMotion {
-                            proxy.scrollTo(targetId, anchor: .center)
+                            proxy.scrollTo(rowId, anchor: .center)
                         } else {
                             withAnimation(.easeInOut(duration: 0.35)) {
-                                proxy.scrollTo(targetId, anchor: .center)
+                                proxy.scrollTo(rowId, anchor: .center)
                             }
                         }
                     }
@@ -408,35 +411,79 @@ public struct LiveQueueScreen: View {
         .background(FairQTheme.ivoryBackground)
     }
 
-    private func rosterCardsStack(isCompactAvatar: Bool) -> some View {
+    private func rosterRowId(techId: String, state: TechnicianQueueState) -> String {
+        "\(techId)_\(state.rawValue)"
+    }
+
+    private func rosterRowId(for techId: String) -> String {
+        let state = viewModel.shiftState.technicians[techId]?.queueState ?? .idle
+        return rosterRowId(techId: techId, state: state)
+    }
+
+    private func rosterCardsStack(isCompactAvatar: Bool, columns: Int = 1) -> some View {
         let snap = viewModel.rosterSnapshot
-        return LazyVStack(spacing: 10) {
+        return VStack(spacing: 10) {
             if !snap.idle.isEmpty {
                 sectionHeader(localization.string(for: "queue.status.available"))
-                ForEach(Array(snap.idle.enumerated()), id: \.element.id) { idx, tech in
+                rosterSectionRows(items: snap.idle, columns: columns) { idx, tech in
+                    let rowId = rosterRowId(techId: tech.id, state: .idle)
                     idleCard(tech: tech, isUpNext: idx == 0, avatarSize: isCompactAvatar ? 36 : 44)
-                        .id(tech.id)
+                        .id(rowId)
                 }
             }
 
             if !snap.busy.isEmpty {
                 sectionHeader(localization.string(for: "queue.status.busy"))
-                ForEach(snap.busy, id: \.id) { tech in
+                rosterSectionRows(items: snap.busy, columns: columns) { _, tech in
+                    let rowId = rosterRowId(techId: tech.id, state: .busy)
                     busyCard(tech: tech, avatarSize: isCompactAvatar ? 36 : 44)
-                        .id(tech.id)
+                        .id(rowId)
                 }
             }
 
             if !snap.onBreak.isEmpty {
                 sectionHeader(localization.string(for: "queue.status.on_break"))
-                ForEach(snap.onBreak, id: \.id) { tech in
+                rosterSectionRows(items: snap.onBreak, columns: columns) { _, tech in
+                    let rowId = rosterRowId(techId: tech.id, state: .onBreak)
                     onBreakCard(tech: tech, avatarSize: isCompactAvatar ? 36 : 44)
-                        .id(tech.id)
+                        .id(rowId)
                 }
             }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 14)
+    }
+
+    @ViewBuilder
+    private func rosterSectionRows<CardContent: View>(
+        items: [QueuedTechnician],
+        columns: Int,
+        @ViewBuilder card: @escaping (Int, QueuedTechnician) -> CardContent
+    ) -> some View {
+        if columns <= 1 {
+            ForEach(Array(items.enumerated()), id: \.element.id) { idx, tech in
+                card(idx, tech)
+            }
+        } else {
+            let rowCount = (items.count + columns - 1) / columns
+            VStack(spacing: 10) {
+                ForEach(0..<rowCount, id: \.self) { rowIdx in
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(0..<columns, id: \.self) { colIdx in
+                            let itemIdx = rowIdx * columns + colIdx
+                            if itemIdx < items.count {
+                                card(itemIdx, items[itemIdx])
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Color.clear
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -497,7 +544,7 @@ public struct LiveQueueScreen: View {
                     .foregroundColor(FairQTheme.espresso)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(FairQTheme.cardSurface)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
@@ -601,7 +648,7 @@ public struct LiveQueueScreen: View {
                     .foregroundColor(FairQTheme.espresso)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(FairQTheme.cardSurface)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
@@ -619,8 +666,11 @@ public struct LiveQueueScreen: View {
             Text(title)
                 .font(.callout.weight(.semibold))
                 .foregroundColor(FairQTheme.espresso)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, minHeight: 37)
-                .background(FairQTheme.cardSurface)
+                .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
                 .contentShape(Rectangle())
         }
@@ -720,8 +770,8 @@ public struct LiveQueueScreen: View {
                 .padding(.vertical, 7)
             }
             .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 36)
-            .clipShape(Capsule())
-            .contentShape(Capsule())
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .onAppear {

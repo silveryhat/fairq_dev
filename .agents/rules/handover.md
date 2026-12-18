@@ -3,8 +3,8 @@ trigger: always_on
 ---
 # Nail Salon FairQ — Asset Pipeline & iOS Implementation Handoff Note
 
-> **Last Updated:** 2026-12-17 17:28 EST
-> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch; Milestones T0–T10 CI green, latest floor/UI/icon/altar polish pushed at `d9874ba`)
+> **Last Updated:** 2026-12-17 18:25 EST
+> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch; Milestones T0–T10 CI green, latest floor/UI polish pushed at `95396b0`)
 > **Project Root:** Mirrored `fairq_dev` folder inside Google Drive (local OS path varies between Work PC and Home PC — always run commands from the `fairq_dev` root)
 > **Source-of-Truth Docs (Synced):** `fairq_app.md`, `shared/nail_salon_fairq_spec.txt`, `shared/concept_salon.png`, `DESIGN.md`
 > **Workspace Rules:** `.agents/rules/handover.md`, `.agents/rules/git_workflow.md` (always confirm before `git commit` / `git push`)
@@ -47,10 +47,10 @@ trigger: always_on
 - **[DONE & CI GREEN] Milestone T9 (`764999a`):** `BackupPayloadModels`, `CloudSyncOrchestrator`, `SafeRestoreCoordinator`, `FactoryResetManager`, `Tab6BackupAndResetView`, and `BackupAndResetTests`.
 - **[DONE & CI GREEN] Milestone T10 (`cfcef5d` -> `2ef4432`):** `TechnicianPortalViewModel`, `TechnicianPortalView` (2D Avatar Picker excluding `deleted`, My Profile, 12-preset 2.5D Curated Character Preset Picker with live cache refresh & Uniform Mode notice, My Records 30/60/90 days), `FairQApp` portal routing, and `TechnicianPortalTests`.
 - **[DONE & CI GREEN] iOS HIG Audit & Polish (`61bfff6` -> `de1baa6`):** `DESIGN.md`, 44pt targets on controls, Dynamic Type + `.monospacedDigit()`, Reduce Motion support, `.navigationViewStyle(.stack)` across all iPad sheets, `Form` `.borderless` row buttons, and strict `AdVisibilityPolicy` suppression on Tab 5/6.
-- **[PUSHED `a41be8c` -> `d9874ba` — READY FOR DEVICE QA] Live Queue UX, 2.5D Floor Customization, Lighting, App Icon & Ông Địa Altar Pass:**
-  - **Live Queue & Portrait UX (`a41be8c`, `9159149`):** Elegant serif salon title + vector `DefaultSalonLogoView` medallion (`Lotus Nail & Spa` in Demo); animated sage-teal Demo CTA pill moved into the bottom tip bar (`"Demo Mode. Create your own salon ›"`, no `?`) to eliminate wasted space in portrait & landscape; `Live | Static` moved to a floating bottom-left floor canvas pill (`padding(.bottom, 34)`); sticky portrait stats + action header (`portraitPinnedHeader`); full EN/VI localization (`139/139` keys).
-  - **2.5D Salon Floor, Lighting & Customization (`a41be8c`, `9159149`, `d9874ba`):** Fixed Static mode (`0 fps`) to freeze techs & fish in exact place via `FloorClockBox`; collision-free two-lane evenly-spaced idle roaming + `58pt` personal-space separation; removed raised pedicure platforms; walkable left-wall aisle (`pediStartTx = 3.15`, `deskStartTx = 3.15`), `3.25×3.10` desk spacing, `1.5×` corner plants, reception desk centered on the waiting-chair midline + expanded `1.58×` rug; procedural **Polished Cream Marble** floor tile option (`FloorTileStyle`), tintable **Wall Slats** (`Warm Oak` / `Space Gray` / `Sage Green`, `WallSlatStyle`), **Fall / Halloween / Winter** seasonal themes, 3 SW **bàn thờ Ông Địa** altar options (`Hidden` / `Classic Rosewood` / `Warm Honey Oak` default / `Cream & Walnut`, `OngDiaAltarStyle`) persisted in `UserDefaults`; pronounced golden window sunbeams & nail desk lamp glows (`d9874ba`); Demo roster expanded with `Eric` (`tech_m_02`, unclocked) & `Chloe` (`tech_f_06`, on break).
-  - **iOS App Icon (`562af92`):** Added opaque `1024×1024` RGB mature reception-cheering icon in `ios/FairQApp/Assets.xcassets/AppIcon.appiconset` wired via `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` in `ios/project.yml`.
+- **[PUSHED `a41be8c` -> `95396b0` — READY FOR DEVICE QA] Live Queue UX, 2.5D Floor Customization, Lighting, App Icon & Ông Địa Altar Pass:**
+  - **Live Queue & Portrait UX (`a41be8c`, `9159149`, `95396b0`):** Serif salon title + vector `DefaultSalonLogoView` medallion (`Lotus Nail & Spa (Demo)` in Demo mode); animated sage-teal Demo CTA pill in bottom tip bar (`"Create My Salon ›"` / `"Tạo tiệm của tôi ›"` — no "Demo Mode" prefix so it never truncates on portrait screens); `Live | Static` floating bottom-left floor canvas pill (`padding(.bottom, 34)`); sticky portrait stats + action header (`portraitPinnedHeader`); full EN/VI localization (`139/139` keys).
+  - **2.5D Salon Floor, Lighting & Customization (`a41be8c`, `9159149`, `d9874ba`, `95396b0`):** Static mode (`0 fps`) freezes techs & fish in place (`FloorClockBox`); collision-free two-lane idle roaming + `58pt` separation; walkable left-wall aisle (`pediStartTx = 3.15`, `deskStartTx = 3.15`), `3.25×3.10` desk spacing, `1.5×` corner plants; **1.2× Freshwater Aquarium** (visual + scaled hit-test); **Ông Địa altar** (`Hidden` / `Classic Rosewood` / `Warm Honey Oak` default / `Cream & Walnut`, persisted in `UserDefaults`) placed beside the SW end of the aquarium facing **SE** (via bidirectional `SW`↔`SE` horizontal mirroring in `FurnitureSpriteStore`); reception desk centered on a `1.42×` circular rug pulled well inside the SW floor perimeter (`roomTilesH - 3.65`); procedural **Polished Cream Marble** floor (`FloorTileStyle`), tintable **Wall Slats** (`Warm Oak` / `Space Gray` / `Sage Green`, `WallSlatStyle`), **Fall / Halloween / Winter** themes; golden window sunbeams, gentle downward **wall sconce glows** (`drawWallLampGlow`), and **nail desk lamp glow ON only when occupied**; Demo roster includes `Eric` (`tech_m_02`, unclocked) & `Chloe` (`tech_f_06`, on break).
+  - **iOS App Icon (`562af92`):** Opaque `1024×1024` RGB reception-cheering icon in `ios/FairQApp/Assets.xcassets/AppIcon.appiconset` wired via `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` in `ios/project.yml`.
 - **[BACKBURNER] Phase 2 Android Port:** Deferred for later after iOS device QA.
 
 ---
@@ -94,11 +94,11 @@ trigger: always_on
 
 ## 5. Exact Next Steps to Resume in a New Chat
 
-1. **Verify `d9874ba` CI & Build Fresh Sideloadly `.ipa`:**
-   - Confirm **iOS Build & XCTest** turns green for commit `d9874ba` on GitHub Actions.
+1. **Verify `95396b0` CI & Build Fresh Sideloadly `.ipa`:**
+   - Confirm **iOS Build & XCTest** turns green for commit `95396b0` on GitHub Actions.
    - Open **Actions → iOS Build & XCTest → Run workflow** on `main` with **`build_unsigned_ipa = true`**, download `FairQApp-unsigned.ipa`, and sideload onto iPad/iPhone via Sideloadly.
-2. **On-Device QA of `d9874ba`:**
-   - Verify the new **FairQ** Home Screen app icon, bottom-bar Demo CTA pill (portrait & landscape, EN & VI), Static mode freeze-in-place + reachable `Live | Static` pill, Cream Marble floor + Space Gray / Sage Green slats, Ông Địa altar styles & `1.58×` rug right of the centered reception desk, walkable left-wall aisle, crisper pedicure/waiting chair outlines, stronger window sunbeams & desk lamp glows, and Fall / Halloween / Winter themes.
-3. **Batch-Commit Local Rules When Ready (Wait for Explicit User Confirmation):**
-   - Local uncommitted files: `.agents/rules/git_workflow.md` and `.agents/rules/handover.md` (stage and commit together with the next code batch after user confirmation).
+2. **On-Device QA of `95396b0`:**
+   - Verify the circular waiting rug + reception desk sit cleanly inside the SW floor perimeter, the **1.2× Freshwater Aquarium** (visuals + tap-to-feed), the **SE-facing Ông Địa altar** beside the SW end of the aquarium, gentle downward **wall lamp glows** on all 5 sconces, **nail desk lamp glow** turning off on empty desks and on when occupied, `"Lotus Nail & Spa (Demo)"` header title, and non-truncating `"Create My Salon ›"` / `"Tạo tiệm của tôi ›"` bottom CTA pill.
+3. **Batch-Commit Local Handover Update When Ready (Wait for Explicit User Confirmation):**
+   - Local uncommitted file: `.agents/rules/handover.md` (stage and commit together with the next code batch after user confirmation; keep local `IMG_*.JPG` untracked).
 4. **Session Close Sync:** Run `/handover`, close Antigravity, and wait until Google Drive Mirror Mode shows **"Everything is up to date"**.

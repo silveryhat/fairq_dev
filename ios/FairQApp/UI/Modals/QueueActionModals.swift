@@ -89,8 +89,11 @@ public struct AssignServiceModalView: View {
                                 .foregroundColor(FairQTheme.upNextCoralText)
                         }
                         Picker(localization.string(for: "queue.modal.assign.assign_to"), selection: $selectedTechId) {
+                            let ptsUnit = localization.string(for: "queue.unit.pts")
+                            let busyTag = localization.string(for: "queue.status.busy")
                             ForEach(eligibleTechs, id: \.id) { tech in
-                                Text("\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) pts)")
+                                let baseLabel = "\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit))"
+                                Text(tech.queueState == .busy ? "\(baseLabel) • \(busyTag)" : baseLabel)
                                     .tag(tech.id)
                             }
                         }
@@ -359,8 +362,11 @@ public struct TransferServiceModalView: View {
                 } else {
                     Section(header: Text("Transfer To")) {
                         Picker("Recipient", selection: $recipientTechId) {
+                            let ptsUnit = localization.string(for: "queue.unit.pts")
+                            let busyTag = localization.string(for: "queue.status.busy")
                             ForEach(recipients, id: \.id) { tech in
-                                Text("\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) pts)")
+                                let baseLabel = "\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit))"
+                                Text(tech.queueState == .busy ? "\(baseLabel) • \(busyTag)" : baseLabel)
                                     .tag(tech.id)
                             }
                         }

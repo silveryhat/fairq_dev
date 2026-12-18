@@ -96,6 +96,7 @@ struct FairQApp: App {
                 }
             }
             .environmentObject(localization)
+            .preferredColorScheme(.light)
         }
     }
 }

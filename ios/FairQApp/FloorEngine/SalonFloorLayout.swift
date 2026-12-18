@@ -205,10 +205,10 @@ public struct SalonFloorLayout: Equatable, Sendable {
         let roomTilesW = max(16, Int(ceil(waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx + 2.2)))
 
         // Reception desk (1.5x) & circular rug centered on the midline splitting the 4 waiting chairs,
-        // pulled well inside the SW floor perimeter so the rug never overhangs the slab edge.
+        // positioned 1 tile closer to the waiting chairs and well inside the SW floor perimeter.
         let waitingChairsMidTx = waitingStartTx + 0.85 + 1.5 * waitingChairSpacingTx
         let waitingRugTx = waitingChairsMidTx + 0.15
-        let waitingRugTy = max(5.65, CGFloat(roomTilesH) - 3.65)
+        let waitingRugTy = max(4.65, CGFloat(roomTilesH) - 4.65)
         let waitingRugAnchor = isoToScreen(tx: waitingRugTx, ty: waitingRugTy)
         let receptionDeskAnchor = CGPoint(x: waitingRugAnchor.x + 28, y: waitingRugAnchor.y + 16)
 

@@ -137,13 +137,13 @@ final class FloorEngineTests: XCTestCase {
         XCTAssertEqual(sim.fishes.count, AquariumSimulation.starterFishCount)
         XCTAssertEqual(sim.fishes.first?.scale, AquariumSimulation.starterScale)
 
-        // 3 feedings allowed per rolling hour; 4th rejected
+        // 7 feedings allowed per rolling hour; 8th rejected
         let t0: TimeInterval = 10_000
-        XCTAssertTrue(sim.feed(at: t0))
-        XCTAssertTrue(sim.feed(at: t0 + 60))
-        XCTAssertTrue(sim.feed(at: t0 + 120))
-        XCTAssertFalse(sim.feed(at: t0 + 180))
-        XCTAssertEqual(sim.remainingFeedingsInCurrentHour(now: t0 + 180), 0)
+        for i in 0..<AquariumSimulation.maxFeedingsPerHour {
+            XCTAssertTrue(sim.feed(at: t0 + Double(i) * 60))
+        }
+        XCTAssertFalse(sim.feed(at: t0 + 500))
+        XCTAssertEqual(sim.remainingFeedingsInCurrentHour(now: t0 + 500), 0)
 
         // After 1 hour passes, feeding is allowed again
         XCTAssertEqual(sim.remainingFeedingsInCurrentHour(now: t0 + 3601), 1)

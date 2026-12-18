@@ -74,7 +74,7 @@ public struct AquariumBubble: Identifiable, Equatable, Sendable {
 /// - 5 starter koi (`0.26x`) across 3 species at calm `0.6x` pace
 /// - Organic glide/burst swimming rhythm, curved wandering, soft glass-boundary steering, fish separation,
 ///   variable tail-swish speed, and nose pitch tilt
-/// - Tap-to-feed capped at 3 feedings per rolling hour
+/// - Tap-to-feed capped at 7 feedings per rolling hour
 /// - Eating pellets grows koi (`+0.07x`) up to `0.70x` (1/4 tank length)
 /// - Reaching max size spawns a baby koi (`0.18x`) up to 20 fish max
 public final class AquariumSimulation: @unchecked Sendable {
@@ -84,7 +84,7 @@ public final class AquariumSimulation: @unchecked Sendable {
     public static let growthPerPellet = 0.07
     public static let maxScale = 0.70
     public static let maxFishCount = 20
-    public static let maxFeedingsPerHour = 3
+    public static let maxFeedingsPerHour = 7
     public static let defaultPaceMultiplier = 0.6
 
     private static let tankLen: Double = 3.6
@@ -163,7 +163,7 @@ public final class AquariumSimulation: @unchecked Sendable {
         return max(0, Self.maxFeedingsPerHour - activeCount)
     }
 
-    /// Drops sinking food pellets if under the 3 feedings/hour rolling cap.
+    /// Drops sinking food pellets if under the 7 feedings/hour rolling cap.
     @discardableResult
     public func feed(at now: TimeInterval, pelletCount: Int = 4) -> Bool {
         let cutoff = now - 3600

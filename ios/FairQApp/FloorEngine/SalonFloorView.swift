@@ -64,8 +64,26 @@ public struct SalonFloorView: View {
     public var onTapAquarium: (() -> Void)?
     public var onTapIdleTechnician: ((String) -> Void)?
 
+    private enum FloatingReactionPropKind {
+        case balloon
+        case heart
+    }
+
+    private struct FloatingReactionProp {
+        let id: UUID
+        let kind: FloatingReactionPropKind
+        let origin: CGPoint
+        let startElapsed: Double
+        let duration: Double
+    }
+
     private final class FloorClockBox {
         var lastElapsed: Double = Date().timeIntervalSinceReferenceDate
+        var pausedOffsetByTechId: [String: Double] = [:]
+        var reactionStartByTechId: [String: Double] = [:]
+        var frozenRoamElapsedByTechId: [String: Double] = [:]
+        var activeReactionAnimByTechId: [String: String] = [:]
+        var floatingProps: [FloatingReactionProp] = []
     }
 
     @State private var userScale: CGFloat = 1.0
@@ -234,7 +252,8 @@ public struct SalonFloorView: View {
         let idleStates = computeAllIdleRoamStates(
             idleTechs: idleTechs,
             waypoints: layout.walkwayWaypoints,
-            elapsed: elapsed
+            elapsed: elapsed,
+            mutateClock: false
         )
         var hitTechId: String?
         var bestDepthY: CGFloat = -.greatestFiniteMagnitude
@@ -261,7 +280,7 @@ public struct SalonFloorView: View {
                 showFloorToast("Dropped fish food (\(left) left this hour)")
                 onTapAquarium?()
             } else {
-                showFloorToast("Fish are full! Max 3 feedings/hour")
+                showFloorToast("Fish are full! Max \(AquariumSimulation.maxFeedingsPerHour) feedings/hour")
             }
         }
     }
@@ -920,7 +939,8 @@ public struct SalonFloorView: View {
         let idleStates = computeAllIdleRoamStates(
             idleTechs: idleTechs,
             waypoints: layout.walkwayWaypoints,
-            elapsed: elapsed
+            elapsed: elapsed,
+            mutateClock: true
         )
         for (idx, tech) in idleTechs.enumerated() {
             let roam = idleStates[idx]
@@ -945,20 +965,39 @@ public struct SalonFloorView: View {
             case .receptionDesk(let pos):
                 drawReceptionDesk(context: &context, at: pos)
             case .ongDiaAltar(let altarId, let pos):
-                let shadowRect = CGRect(x: pos.x - 42, y: pos.y - 10, width: 84, height: 28)
+                let altarScale: CGFloat = 1.2
+                let rx: CGFloat = 34 * altarScale
+                let ry: CGFloat = 17 * altarScale
+                let sy: CGFloat = pos.y + 2
+                var contactShadow = Path()
+                contactShadow.move(to: CGPoint(x: pos.x, y: sy - ry))
+                contactShadow.addLine(to: CGPoint(x: pos.x + rx, y: sy))
+                contactShadow.addLine(to: CGPoint(x: pos.x, y: sy + ry))
+                contactShadow.addLine(to: CGPoint(x: pos.x - rx, y: sy))
+                contactShadow.closeSubpath()
                 context.fill(
-                    Path(ellipseIn: shadowRect),
-                    with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.12))
+                    contactShadow,
+                    with: .color(Color(red: 61 / 255, green: 43 / 255, blue: 31 / 255).opacity(0.11))
                 )
-                drawFurniture(&context, id: altarId, angle: .se, at: pos)
+                drawFurniture(&context, id: altarId, angle: .se, at: pos, scale: altarScale)
             case .aquarium(let pos):
                 drawAquariumSingleTank(context: &context, at: pos, elapsed: elapsed)
             case .idleTech(let tech, let pos, let facing, let anim):
-                drawIdleTechnician(context: &context, tech: tech, at: pos, facing: facing, anim: anim, elapsed: elapsed)
+                let techElapsed: Double
+                if tech.activeTapReactionAnim != nil,
+                   let start = clockBox.reactionStartByTechId[tech.id] {
+                    techElapsed = max(0, elapsed - start)
+                } else {
+                    techElapsed = elapsed
+                }
+                drawIdleTechnician(context: &context, tech: tech, at: pos, facing: facing, anim: anim, elapsed: techElapsed)
             case .summerFlowerPot(let pos):
                 drawFurniture(&context, id: "decor_flower_pot_summer", angle: .se, at: pos)
             }
         }
+
+        // Draw floating tap-reaction props (balloons rising out of the ceiling, air-kiss hearts fading in air)
+        drawFloatingReactionProps(context: &context, elapsed: elapsed)
     }
 
     // MARK: - 5-Layer Nail Desk Station (Blender 3D Holdout)
@@ -1313,23 +1352,82 @@ public struct SalonFloorView: View {
     // MARK: - Natural Constant-Speed Collision-Free Isometric-Axis Roaming for Idle Technicians
 
     /// Computes evenly-spaced, collision-free positions for all Idle technicians so they never walk through each other.
+    /// Freezes a technician in place while performing a tap reaction and spawns floating balloon/heart props.
     private func computeAllIdleRoamStates(
         idleTechs: [FloorTechRenderState],
         waypoints: [CGPoint],
-        elapsed: Double
+        elapsed: Double,
+        mutateClock: Bool = true
     ) -> [(pos: CGPoint, facing: IsometricAngle, anim: String)] {
         let total = max(1, idleTechs.count)
-        var states = idleTechs.enumerated().map { idx, tech in
-            computeIdleRoamState(
+        var states: [(pos: CGPoint, facing: IsometricAngle, anim: String)] = []
+        states.reserveCapacity(idleTechs.count)
+
+        for (idx, tech) in idleTechs.enumerated() {
+            let effectiveElapsed: Double
+            var spawnedKind: FloatingReactionPropKind? = nil
+
+            if let tapAnim = tech.activeTapReactionAnim {
+                if mutateClock {
+                    let prevAnim = clockBox.activeReactionAnimByTechId[tech.id]
+                    if clockBox.frozenRoamElapsedByTechId[tech.id] == nil {
+                        let pausedSoFar = clockBox.pausedOffsetByTechId[tech.id] ?? 0
+                        clockBox.frozenRoamElapsedByTechId[tech.id] = max(0, elapsed - pausedSoFar)
+                        clockBox.reactionStartByTechId[tech.id] = elapsed
+                    } else if prevAnim != tapAnim {
+                        // Tapped again while already reacting: keep standing still, restart reaction timer
+                        if let prevStart = clockBox.reactionStartByTechId[tech.id] {
+                            clockBox.pausedOffsetByTechId[tech.id, default: 0] += max(0, elapsed - prevStart)
+                        }
+                        clockBox.reactionStartByTechId[tech.id] = elapsed
+                    }
+                    if prevAnim != tapAnim {
+                        clockBox.activeReactionAnimByTechId[tech.id] = tapAnim
+                        if tapAnim == "balloon" {
+                            spawnedKind = .balloon
+                        } else if tapAnim == "air_kiss" {
+                            spawnedKind = .heart
+                        }
+                    }
+                }
+                effectiveElapsed = clockBox.frozenRoamElapsedByTechId[tech.id]
+                    ?? max(0, elapsed - (clockBox.pausedOffsetByTechId[tech.id] ?? 0))
+            } else {
+                if mutateClock {
+                    if let prevStart = clockBox.reactionStartByTechId.removeValue(forKey: tech.id) {
+                        clockBox.pausedOffsetByTechId[tech.id, default: 0] += max(0, elapsed - prevStart)
+                    }
+                    clockBox.frozenRoamElapsedByTechId.removeValue(forKey: tech.id)
+                    clockBox.activeReactionAnimByTechId.removeValue(forKey: tech.id)
+                }
+                effectiveElapsed = max(0, elapsed - (clockBox.pausedOffsetByTechId[tech.id] ?? 0))
+            }
+
+            let state = computeIdleRoamState(
                 techIndex: idx,
                 totalIdleCount: total,
                 waypoints: waypoints,
-                elapsed: elapsed,
+                elapsed: effectiveElapsed,
                 tapReactionAnim: tech.activeTapReactionAnim
             )
+            states.append(state)
+
+            if mutateClock, let kind = spawnedKind {
+                let dur: Double = (kind == .balloon) ? 3.2 : 1.9
+                clockBox.floatingProps.append(
+                    FloatingReactionProp(
+                        id: UUID(),
+                        kind: kind,
+                        origin: state.pos,
+                        startElapsed: elapsed,
+                        duration: dur
+                    )
+                )
+            }
         }
 
-        // Pairwise personal-space separation fallback (guarantees zero ghost-overlap even with many idle technicians)
+        // Pairwise personal-space separation fallback (guarantees zero ghost-overlap even with many idle technicians;
+        // keeps reacting technicians planted firmly in place while nudging non-reacting walkers around them)
         let minSpacing: CGFloat = 58.0
         for _ in 0..<2 {
             for i in 0..<states.count {
@@ -1338,18 +1436,162 @@ public struct SalonFloorView: View {
                     let dy = states[j].pos.y - states[i].pos.y
                     let dist = hypot(dx, dy)
                     if dist < minSpacing {
-                        let push = (minSpacing - dist) * 0.5
+                        let iReacting = idleTechs[i].activeTapReactionAnim != nil
+                        let jReacting = idleTechs[j].activeTapReactionAnim != nil
+                        if iReacting && jReacting { continue }
                         let nx: CGFloat = dist > 0.001 ? dx / dist : 0.894
                         let ny: CGFloat = dist > 0.001 ? dy / dist : 0.447
-                        states[i].pos.x -= nx * push
-                        states[i].pos.y -= ny * push
-                        states[j].pos.x += nx * push
-                        states[j].pos.y += ny * push
+                        if iReacting {
+                            let push = minSpacing - dist
+                            states[j].pos.x += nx * push
+                            states[j].pos.y += ny * push
+                        } else if jReacting {
+                            let push = minSpacing - dist
+                            states[i].pos.x -= nx * push
+                            states[i].pos.y -= ny * push
+                        } else {
+                            let push = (minSpacing - dist) * 0.5
+                            states[i].pos.x -= nx * push
+                            states[i].pos.y -= ny * push
+                            states[j].pos.x += nx * push
+                            states[j].pos.y += ny * push
+                        }
                     }
                 }
             }
         }
         return states
+    }
+
+    // MARK: - Floating Tap-Reaction Props (Balloon & Air-Kiss Heart)
+
+    private func drawFloatingReactionProps(context: inout GraphicsContext, elapsed: Double) {
+        clockBox.floatingProps.removeAll { elapsed - $0.startElapsed > $0.duration || elapsed < $0.startElapsed - 0.1 }
+        guard !clockBox.floatingProps.isEmpty else { return }
+
+        let outlineColor = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255) // #4A3528
+
+        for prop in clockBox.floatingProps {
+            let age = max(0, elapsed - prop.startElapsed)
+            switch prop.kind {
+            case .balloon:
+                let releaseDelay = 0.22
+                guard age >= releaseDelay else { continue }
+                let t = min(1.0, (age - releaseDelay) / max(0.1, prop.duration - releaseDelay))
+                let riseEase = pow(t, 1.25)
+                let sway = CGFloat(sin((age - releaseDelay) * 3.4) * 14.0 * (0.35 + 0.65 * t))
+                let cx = prop.origin.x + 14 + sway
+                let cy = prop.origin.y - 88 - CGFloat(riseEase * 440.0)
+                let scale = CGFloat(min(1.0, 0.45 + (age - releaseDelay) * 2.2))
+                let fadeOut = t > 0.78 ? max(0.0, 1.0 - (t - 0.78) / 0.22) : 1.0
+
+                context.drawLayer { layer in
+                    layer.opacity = fadeOut
+                    // Gentle wavy string trailing below the knot
+                    var stringPath = Path()
+                    let knotY = cy + 19 * scale
+                    stringPath.move(to: CGPoint(x: cx, y: knotY))
+                    let waveX = CGFloat(sin(age * 6.5) * 4.5) * scale
+                    stringPath.addCurve(
+                        to: CGPoint(x: cx - waveX * 0.6, y: knotY + 30 * scale),
+                        control1: CGPoint(x: cx + waveX, y: knotY + 10 * scale),
+                        control2: CGPoint(x: cx - waveX, y: knotY + 20 * scale)
+                    )
+                    layer.stroke(stringPath, with: .color(outlineColor.opacity(0.75)), lineWidth: 1.4)
+
+                    // Balloon knot triangle
+                    var knot = Path()
+                    knot.move(to: CGPoint(x: cx, y: cy + 15 * scale))
+                    knot.addLine(to: CGPoint(x: cx - 3.5 * scale, y: cy + 20 * scale))
+                    knot.addLine(to: CGPoint(x: cx + 3.5 * scale, y: cy + 20 * scale))
+                    knot.closeSubpath()
+                    let balloonFill = Color(red: 242 / 255, green: 139 / 255, blue: 130 / 255) // warm coral-pink
+                    layer.fill(knot, with: .color(balloonFill))
+                    layer.stroke(knot, with: .color(outlineColor), lineWidth: 1.3)
+
+                    // Plump cel-shaded balloon oval
+                    let bw = 28 * scale
+                    let bh = 33 * scale
+                    let bodyRect = CGRect(x: cx - bw / 2, y: cy - bh / 2, width: bw, height: bh)
+                    let bodyPath = Path(ellipseIn: bodyRect)
+                    layer.fill(bodyPath, with: .color(balloonFill))
+
+                    // Soft specular shine on top-left
+                    let shineRect = CGRect(
+                        x: cx - bw * 0.28,
+                        y: cy - bh * 0.30,
+                        width: bw * 0.22,
+                        height: bh * 0.28
+                    )
+                    layer.fill(Path(ellipseIn: shineRect), with: .color(Color.white.opacity(0.55)))
+                    layer.stroke(bodyPath, with: .color(outlineColor), lineWidth: 1.6)
+                }
+
+            case .heart:
+                let releaseDelay = 0.20
+                guard age >= releaseDelay else { continue }
+                let t = min(1.0, (age - releaseDelay) / max(0.1, prop.duration - releaseDelay))
+                let fadeIn = min(1.0, t / 0.16)
+                let fadeOut = t > 0.45 ? max(0.0, 1.0 - (t - 0.45) / 0.55) : 1.0
+                let opacity = fadeIn * fadeOut
+
+                let sway = CGFloat(sin((age - releaseDelay) * 4.5) * 8.0)
+                let cx = prop.origin.x + 12 + CGFloat(t * 24.0) + sway
+                let cy = prop.origin.y - 78 - CGFloat(pow(t, 0.85) * 105.0)
+                let scale = CGFloat(0.50 + 0.65 * min(1.0, t * 1.4))
+
+                let heartColor = Color(red: 232 / 255, green: 102 / 255, blue: 118 / 255) // rosy coral
+
+                context.drawLayer { layer in
+                    layer.opacity = opacity
+                    let mainHeart = heartPath(center: CGPoint(x: cx, y: cy), size: 18 * scale)
+                    layer.fill(mainHeart, with: .color(heartColor))
+                    layer.stroke(mainHeart, with: .color(outlineColor), lineWidth: 1.4)
+
+                    // Tiny companion heart trailing slightly behind
+                    if t > 0.12 {
+                        let subT = max(0.0, t - 0.12)
+                        let subCenter = CGPoint(
+                            x: prop.origin.x + 6 + CGFloat(subT * 14.0) - sway * 0.6,
+                            y: prop.origin.y - 68 - CGFloat(pow(subT, 0.85) * 78.0)
+                        )
+                        let subHeart = heartPath(center: subCenter, size: 10 * scale)
+                        layer.fill(subHeart, with: .color(Color(red: 247 / 255, green: 158 / 255, blue: 168 / 255)))
+                        layer.stroke(subHeart, with: .color(outlineColor.opacity(0.85)), lineWidth: 1.1)
+                    }
+                }
+            }
+        }
+    }
+
+    private func heartPath(center: CGPoint, size: CGFloat) -> Path {
+        let w = size
+        let h = size * 0.92
+        let topY = center.y - h * 0.18
+        var path = Path()
+        path.move(to: CGPoint(x: center.x, y: center.y + h * 0.48))
+        path.addCurve(
+            to: CGPoint(x: center.x - w * 0.50, y: topY),
+            control1: CGPoint(x: center.x - w * 0.12, y: center.y + h * 0.28),
+            control2: CGPoint(x: center.x - w * 0.50, y: center.y + h * 0.12)
+        )
+        path.addCurve(
+            to: CGPoint(x: center.x, y: center.y - h * 0.20),
+            control1: CGPoint(x: center.x - w * 0.50, y: center.y - h * 0.52),
+            control2: CGPoint(x: center.x - w * 0.08, y: center.y - h * 0.52)
+        )
+        path.addCurve(
+            to: CGPoint(x: center.x + w * 0.50, y: topY),
+            control1: CGPoint(x: center.x + w * 0.08, y: center.y - h * 0.52),
+            control2: CGPoint(x: center.x + w * 0.50, y: center.y - h * 0.52)
+        )
+        path.addCurve(
+            to: CGPoint(x: center.x, y: center.y + h * 0.48),
+            control1: CGPoint(x: center.x + w * 0.50, y: center.y + h * 0.12),
+            control2: CGPoint(x: center.x + w * 0.12, y: center.y + h * 0.28)
+        )
+        path.closeSubpath()
+        return path
     }
 
     private func computeIdleRoamState(
