@@ -316,35 +316,45 @@ public struct LiveQueueScreen: View {
     }
 
     private var pinnedActionHeader: some View {
-        HStack(spacing: 10) {
-            Button {
-                viewModel.activeModal = .assign
-            } label: {
-                Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .padding(.vertical, 2)
-                    .background(FairQTheme.sageTeal)
-                    .cornerRadius(10)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+        GeometryReader { geo in
+            let spacing: CGFloat = 10
+            let usableWidth = max(0, geo.size.width - spacing)
+            let assignWidth = usableWidth * (1.2 / 2.2)
+            let clockInWidth = usableWidth * (1.0 / 2.2)
 
-            Button {
-                viewModel.activeModal = .clockIn
-            } label: {
-                Label(localization.string(for: "queue.action.clock_in"), systemImage: "plus")
-                    .font(.callout.weight(.semibold))
-                    .foregroundColor(FairQTheme.espresso)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(FairQTheme.cardSurface))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(FairQTheme.sageTeal, lineWidth: 1.5))
-                    .contentShape(Rectangle())
+            HStack(spacing: spacing) {
+                Button {
+                    viewModel.activeModal = .assign
+                } label: {
+                    Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
+                        .font(.callout.weight(.semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: assignWidth, height: 52)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(10)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    viewModel.activeModal = .clockIn
+                } label: {
+                    Label(localization.string(for: "queue.action.clock_in"), systemImage: "plus")
+                        .font(.callout.weight(.semibold))
+                        .foregroundColor(FairQTheme.espresso)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: clockInWidth, height: 52)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(FairQTheme.cardSurface))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(FairQTheme.sageTeal, lineWidth: 1.5))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
+        .frame(height: 52)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(FairQTheme.ivoryBackground)

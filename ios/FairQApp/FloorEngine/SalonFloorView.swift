@@ -77,12 +77,28 @@ public struct SalonFloorView: View {
         let duration: Double
     }
 
+    private struct IdleRoamAgent {
+        var pos: CGPoint
+        var fromNode: Int
+        var toNode: Int
+        var prevNode: Int
+        var facing: IsometricAngle
+        var pauseRemaining: Double
+        var lastUpdateElapsed: Double
+    }
+
+    private struct ActiveAmbientInteraction {
+        let endElapsed: Double
+        let facing: IsometricAngle
+        let anim: String
+    }
+
     private final class FloorClockBox {
         var lastElapsed: Double = Date().timeIntervalSinceReferenceDate
-        var pausedOffsetByTechId: [String: Double] = [:]
-        var reactionStartByTechId: [String: Double] = [:]
-        var frozenRoamElapsedByTechId: [String: Double] = [:]
+        var roamAgentByTechId: [String: IdleRoamAgent] = [:]
         var activeReactionAnimByTechId: [String: String] = [:]
+        var activeAmbientByTechId: [String: ActiveAmbientInteraction] = [:]
+        var greetingCooldownByKey: [String: Double] = [:]
         var floatingProps: [FloatingReactionProp] = []
     }
 
@@ -190,7 +206,7 @@ public struct SalonFloorView: View {
                     onPinchDelta: { scaleDelta, anchor in
                         lastInteractionDate = Date()
                         let oldScale = userScale
-                        let newScale = min(max(oldScale * scaleDelta, 0.4), 5.5)
+                        let newScale = min(max(oldScale * scaleDelta, 0.4), 7.0)
                         let ratio = newScale / oldScale
                         let oldEffX = smartFit.offset.x + userOffset.width
                         let oldEffY = smartFit.offset.y + userOffset.height
@@ -269,7 +285,7 @@ public struct SalonFloorView: View {
         let idleTechs = technicians.filter { $0.queueState == .idle }
         let idleStates = computeAllIdleRoamStates(
             idleTechs: idleTechs,
-            waypoints: layout.walkwayWaypoints,
+            layout: layout,
             elapsed: elapsed,
             mutateClock: false
         )
@@ -1170,9 +1186,9 @@ public struct SalonFloorView: View {
         let idleTechs = technicians.filter { $0.queueState == .idle }
         let idleStates = computeAllIdleRoamStates(
             idleTechs: idleTechs,
-            waypoints: layout.walkwayWaypoints,
+            layout: layout,
             elapsed: elapsed,
-            mutateClock: true
+            mutateClock: isLiveAnimationActive
         )
         for (idx, tech) in idleTechs.enumerated() {
             let roam = idleStates[idx]
@@ -1583,83 +1599,215 @@ public struct SalonFloorView: View {
 
     // MARK: - Natural Constant-Speed Collision-Free Isometric-Axis Roaming for Idle Technicians
 
-    /// Computes evenly-spaced, collision-free positions for all Idle technicians so they never walk through each other.
-    /// Freezes a technician in place while performing a tap reaction and spawns floating balloon/heart props.
+    /// Free-roam simulation across the entire open salon floor (work area, fish tank, waiting area)
+    /// with ambient interactions:
+    /// - Mutual wave when two idle techs pass near each other
+    /// - Wave at occupied waiting clients when walking past waiting chairs
+    /// - Face the Freshwater Aquarium and blow an air kiss (with floating heart) when passing the tank
+    /// - User tap reactions immediately take priority and freeze the tech cleanly in place
     private func computeAllIdleRoamStates(
         idleTechs: [FloorTechRenderState],
-        waypoints: [CGPoint],
+        layout: SalonFloorLayout,
         elapsed: Double,
         mutateClock: Bool = true
     ) -> [(pos: CGPoint, facing: IsometricAngle, anim: String)] {
-        let total = max(1, idleTechs.count)
+        let nodes = layout.roamNodes
+        let edges = layout.roamEdges
+        guard !nodes.isEmpty, nodes.count == edges.count else {
+            return idleTechs.map { (.zero, .se, $0.activeTapReactionAnim ?? "idle") }
+        }
+
+        let walkSpeedPtPerSec: CGFloat = 72.0
         var states: [(pos: CGPoint, facing: IsometricAngle, anim: String)] = []
         states.reserveCapacity(idleTechs.count)
 
         for (idx, tech) in idleTechs.enumerated() {
-            let effectiveElapsed: Double
-            var spawnedKind: FloatingReactionPropKind? = nil
+            // Initialize free-roam agent if new (spread cleanly across the salon graph)
+            var agent: IdleRoamAgent
+            if let existing = clockBox.roamAgentByTechId[tech.id], existing.fromNode < nodes.count, existing.toNode < nodes.count {
+                agent = existing
+            } else {
+                let startNode = (idx * 3) % nodes.count
+                let neighbors = edges[startNode]
+                let nextNode = neighbors.randomElement() ?? startNode
+                let startPos = nodes[startNode]
+                let targetPos = nodes[nextNode]
+                agent = IdleRoamAgent(
+                    pos: startPos,
+                    fromNode: startNode,
+                    toNode: nextNode,
+                    prevNode: startNode,
+                    facing: isometricFacing(dx: targetPos.x - startPos.x, dy: targetPos.y - startPos.y),
+                    pauseRemaining: Double(idx % 3) * 0.45,
+                    lastUpdateElapsed: elapsed
+                )
+                if mutateClock {
+                    clockBox.roamAgentByTechId[tech.id] = agent
+                }
+            }
 
+            // Expire finished ambient interaction (or cancel if user tapped this technician)
+            if mutateClock, let ambient = clockBox.activeAmbientByTechId[tech.id] {
+                if tech.activeTapReactionAnim != nil || elapsed >= ambient.endElapsed {
+                    clockBox.activeAmbientByTechId.removeValue(forKey: tech.id)
+                }
+            }
+
+            // Handle user tap reaction & floating prop spawning
             if let tapAnim = tech.activeTapReactionAnim {
                 if mutateClock {
                     let prevAnim = clockBox.activeReactionAnimByTechId[tech.id]
-                    if clockBox.frozenRoamElapsedByTechId[tech.id] == nil {
-                        let pausedSoFar = clockBox.pausedOffsetByTechId[tech.id] ?? 0
-                        clockBox.frozenRoamElapsedByTechId[tech.id] = max(0, elapsed - pausedSoFar)
-                        clockBox.reactionStartByTechId[tech.id] = elapsed
-                    } else if prevAnim != tapAnim {
-                        // Tapped again while already reacting: keep standing still, restart reaction timer
-                        if let prevStart = clockBox.reactionStartByTechId[tech.id] {
-                            clockBox.pausedOffsetByTechId[tech.id, default: 0] += max(0, elapsed - prevStart)
-                        }
-                        clockBox.reactionStartByTechId[tech.id] = elapsed
-                    }
                     if prevAnim != tapAnim {
                         clockBox.activeReactionAnimByTechId[tech.id] = tapAnim
                         if tapAnim == "balloon" {
-                            spawnedKind = .balloon
+                            clockBox.floatingProps.append(
+                                FloatingReactionProp(id: UUID(), kind: .balloon, origin: agent.pos, startElapsed: elapsed, duration: 3.2)
+                            )
                         } else if tapAnim == "air_kiss" {
-                            spawnedKind = .heart
+                            clockBox.floatingProps.append(
+                                FloatingReactionProp(id: UUID(), kind: .heart, origin: agent.pos, startElapsed: elapsed, duration: 1.9)
+                            )
+                        }
+                    }
+                    agent.lastUpdateElapsed = elapsed
+                    clockBox.roamAgentByTechId[tech.id] = agent
+                }
+                states.append((pos: agent.pos, facing: .se, anim: tapAnim))
+                continue
+            } else if mutateClock {
+                clockBox.activeReactionAnimByTechId.removeValue(forKey: tech.id)
+            }
+
+            // Active ambient interaction (wave at tech/client, or air-kiss at aquarium)
+            if let ambient = clockBox.activeAmbientByTechId[tech.id] {
+                if mutateClock {
+                    agent.lastUpdateElapsed = elapsed
+                    clockBox.roamAgentByTechId[tech.id] = agent
+                }
+                states.append((pos: agent.pos, facing: ambient.facing, anim: ambient.anim))
+                continue
+            }
+
+            // Free-roam step along open salon graph
+            var anim = "idle"
+            if mutateClock {
+                let dt = min(0.1, max(0.0, elapsed - agent.lastUpdateElapsed))
+                agent.lastUpdateElapsed = elapsed
+                if agent.pauseRemaining > 0 {
+                    agent.pauseRemaining = max(0, agent.pauseRemaining - dt)
+                    anim = "idle"
+                } else {
+                    let target = nodes[agent.toNode]
+                    let dx = target.x - agent.pos.x
+                    let dy = target.y - agent.pos.y
+                    let dist = hypot(dx, dy)
+                    let step = walkSpeedPtPerSec * CGFloat(dt)
+                    if dist <= max(1.0, step) {
+                        agent.pos = target
+                        let arrived = agent.toNode
+                        let prev = agent.fromNode
+                        agent.prevNode = prev
+                        agent.fromNode = arrived
+                        let neighbors = edges[arrived]
+                        let forwardOptions = neighbors.filter { $0 != prev }
+                        agent.toNode = (forwardOptions.isEmpty ? neighbors : forwardOptions).randomElement() ?? arrived
+                        // Pause naturally at ~45% of stops so roaming feels organic and unhurried
+                        agent.pauseRemaining = Double.random(in: 0...1) < 0.45 ? Double.random(in: 0.9...2.6) : 0.0
+                        anim = agent.pauseRemaining > 0 ? "idle" : "walk"
+                    } else {
+                        agent.pos.x += (dx / dist) * step
+                        agent.pos.y += (dy / dist) * step
+                        agent.facing = isometricFacing(dx: dx, dy: dy)
+                        anim = "walk"
+                    }
+                }
+                clockBox.roamAgentByTechId[tech.id] = agent
+            } else {
+                anim = agent.pauseRemaining > 0 ? "idle" : "walk"
+            }
+
+            states.append((pos: agent.pos, facing: agent.facing, anim: anim))
+        }
+
+        // Ambient Live-Mode Interactions
+        if mutateClock && renderMode == .live {
+            // 1. Mutual wave when two idle techs pass near each other
+            let techGreetRadius: CGFloat = 115.0
+            for i in 0..<states.count {
+                let idI = idleTechs[i].id
+                guard idleTechs[i].activeTapReactionAnim == nil,
+                      clockBox.activeAmbientByTechId[idI] == nil else { continue }
+                for j in (i + 1)..<states.count {
+                    let idJ = idleTechs[j].id
+                    guard idleTechs[j].activeTapReactionAnim == nil,
+                          clockBox.activeAmbientByTechId[idJ] == nil else { continue }
+                    let pairKey = idI < idJ ? "tech:\(idI)|\(idJ)" : "tech:\(idJ)|\(idI)"
+                    if elapsed < (clockBox.greetingCooldownByKey[pairKey] ?? 0) { continue }
+
+                    let dx = states[j].pos.x - states[i].pos.x
+                    let dy = states[j].pos.y - states[i].pos.y
+                    if hypot(dx, dy) <= techGreetRadius {
+                        let facingI = isometricFacing(dx: dx, dy: dy)
+                        let facingJ = isometricFacing(dx: -dx, dy: -dy)
+                        clockBox.activeAmbientByTechId[idI] = ActiveAmbientInteraction(endElapsed: elapsed + 1.85, facing: facingI, anim: "wave")
+                        clockBox.activeAmbientByTechId[idJ] = ActiveAmbientInteraction(endElapsed: elapsed + 1.85, facing: facingJ, anim: "wave")
+                        clockBox.greetingCooldownByKey[pairKey] = elapsed + 22.0
+                        states[i] = (pos: states[i].pos, facing: facingI, anim: "wave")
+                        states[j] = (pos: states[j].pos, facing: facingJ, anim: "wave")
+                        break
+                    }
+                }
+            }
+
+            // 2. Wave at occupied waiting clients when passing the waiting chairs
+            let clientGreetRadius: CGFloat = 140.0
+            let occupiedWaitingCount = min(waitingClientPresetIds.count, layout.waitingChairs.count)
+            if occupiedWaitingCount > 0 {
+                for i in 0..<states.count {
+                    let techId = idleTechs[i].id
+                    guard idleTechs[i].activeTapReactionAnim == nil,
+                          clockBox.activeAmbientByTechId[techId] == nil else { continue }
+                    for chairIdx in 0..<occupiedWaitingCount {
+                        let key = "client:\(techId)|\(chairIdx)"
+                        if elapsed < (clockBox.greetingCooldownByKey[key] ?? 0) { continue }
+                        let chairPos = layout.waitingChairs[chairIdx].anchorPos
+                        let dx = chairPos.x - states[i].pos.x
+                        let dy = chairPos.y - states[i].pos.y
+                        if hypot(dx, dy) <= clientGreetRadius {
+                            let facing = isometricFacing(dx: dx, dy: dy)
+                            clockBox.activeAmbientByTechId[techId] = ActiveAmbientInteraction(endElapsed: elapsed + 1.75, facing: facing, anim: "wave")
+                            clockBox.greetingCooldownByKey[key] = elapsed + 25.0
+                            states[i] = (pos: states[i].pos, facing: facing, anim: "wave")
+                            break
                         }
                     }
                 }
-                effectiveElapsed = clockBox.frozenRoamElapsedByTechId[tech.id]
-                    ?? max(0, elapsed - (clockBox.pausedOffsetByTechId[tech.id] ?? 0))
-            } else {
-                if mutateClock {
-                    if let prevStart = clockBox.reactionStartByTechId.removeValue(forKey: tech.id) {
-                        clockBox.pausedOffsetByTechId[tech.id, default: 0] += max(0, elapsed - prevStart)
-                    }
-                    clockBox.frozenRoamElapsedByTechId.removeValue(forKey: tech.id)
-                    clockBox.activeReactionAnimByTechId.removeValue(forKey: tech.id)
-                }
-                effectiveElapsed = max(0, elapsed - (clockBox.pausedOffsetByTechId[tech.id] ?? 0))
             }
 
-            let state = computeIdleRoamState(
-                techIndex: idx,
-                totalIdleCount: total,
-                waypoints: waypoints,
-                elapsed: effectiveElapsed,
-                tapReactionAnim: tech.activeTapReactionAnim
-            )
-            states.append(state)
-
-            if mutateClock, let kind = spawnedKind {
-                let dur: Double = (kind == .balloon) ? 3.2 : 1.9
-                clockBox.floatingProps.append(
-                    FloatingReactionProp(
-                        id: UUID(),
-                        kind: kind,
-                        origin: state.pos,
-                        startElapsed: elapsed,
-                        duration: dur
+            // 3. Face the Freshwater Aquarium and blow an air kiss (+ floating heart) when passing by the fish tank
+            let aquariumTarget = CGPoint(x: layout.aquariumAnchor.x + 24, y: layout.aquariumAnchor.y - 45)
+            let aquariumRadius: CGFloat = 165.0
+            for i in 0..<states.count {
+                let techId = idleTechs[i].id
+                guard idleTechs[i].activeTapReactionAnim == nil,
+                      clockBox.activeAmbientByTechId[techId] == nil else { continue }
+                let key = "aquarium:\(techId)"
+                if elapsed < (clockBox.greetingCooldownByKey[key] ?? 0) { continue }
+                let dx = aquariumTarget.x - states[i].pos.x
+                let dy = aquariumTarget.y - states[i].pos.y
+                if hypot(dx, dy) <= aquariumRadius {
+                    let facing = isometricFacing(dx: dx, dy: dy)
+                    clockBox.activeAmbientByTechId[techId] = ActiveAmbientInteraction(endElapsed: elapsed + 1.95, facing: facing, anim: "air_kiss")
+                    clockBox.greetingCooldownByKey[key] = elapsed + 32.0
+                    clockBox.floatingProps.append(
+                        FloatingReactionProp(id: UUID(), kind: .heart, origin: states[i].pos, startElapsed: elapsed, duration: 1.9)
                     )
-                )
+                    states[i] = (pos: states[i].pos, facing: facing, anim: "air_kiss")
+                }
             }
         }
 
-        // Pairwise personal-space separation fallback (guarantees zero ghost-overlap even with many idle technicians;
-        // keeps reacting technicians planted firmly in place while nudging non-reacting walkers around them)
+        // Pairwise personal-space separation fallback (prevents ghost-overlap while keeping reacting/greeting techs planted)
         let minSpacing: CGFloat = 58.0
         for _ in 0..<2 {
             for i in 0..<states.count {
@@ -1668,16 +1816,16 @@ public struct SalonFloorView: View {
                     let dy = states[j].pos.y - states[i].pos.y
                     let dist = hypot(dx, dy)
                     if dist < minSpacing {
-                        let iReacting = idleTechs[i].activeTapReactionAnim != nil
-                        let jReacting = idleTechs[j].activeTapReactionAnim != nil
-                        if iReacting && jReacting { continue }
+                        let iPlanted = idleTechs[i].activeTapReactionAnim != nil || clockBox.activeAmbientByTechId[idleTechs[i].id] != nil
+                        let jPlanted = idleTechs[j].activeTapReactionAnim != nil || clockBox.activeAmbientByTechId[idleTechs[j].id] != nil
+                        if iPlanted && jPlanted { continue }
                         let nx: CGFloat = dist > 0.001 ? dx / dist : 0.894
                         let ny: CGFloat = dist > 0.001 ? dy / dist : 0.447
-                        if iReacting {
+                        if iPlanted {
                             let push = minSpacing - dist
                             states[j].pos.x += nx * push
                             states[j].pos.y += ny * push
-                        } else if jReacting {
+                        } else if jPlanted {
                             let push = minSpacing - dist
                             states[i].pos.x -= nx * push
                             states[i].pos.y -= ny * push
@@ -1824,87 +1972,6 @@ public struct SalonFloorView: View {
         )
         path.closeSubpath()
         return path
-    }
-
-    private func computeIdleRoamState(
-        techIndex: Int,
-        totalIdleCount: Int,
-        waypoints: [CGPoint],
-        elapsed: Double,
-        tapReactionAnim: String?
-    ) -> (pos: CGPoint, facing: IsometricAngle, anim: String) {
-        guard !waypoints.isEmpty else {
-            return (.zero, .se, tapReactionAnim ?? "idle")
-        }
-        let count = waypoints.count
-        if count == 1 || elapsed <= 0 {
-            let idx = (techIndex * max(1, count / max(1, totalIdleCount))) % count
-            let pt = waypoints[idx]
-            return (pt, (techIndex % 2 == 0) ? .se : .sw, tapReactionAnim ?? "idle")
-        }
-
-        // Constant natural walking speed (~72 pt/sec) paired with 5.5 fps walk playback (~2.75 steps/sec,
-        // ~26 pt per step matching the sprite's shoe-to-shoe stride length) so feet plant cleanly on the oak planks.
-        let walkSpeedPtPerSec: Double = 72.0
-        let pauseDur: Double = 3.2
-
-        // Precompute exact duration of each segment on the shared one-way two-lane loop
-        var segmentDurations: [Double] = []
-        var totalCycle: Double = 0
-        for i in 0..<count {
-            let a = waypoints[i]
-            let b = waypoints[(i + 1) % count]
-            let dist = hypot(Double(b.x - a.x), Double(b.y - a.y))
-            // Short lane-shift segments don't need a full 3.2s pause
-            let segPause = dist < 50 ? 0.35 : pauseDur
-            let dur = max(0.35, dist / walkSpeedPtPerSec) + segPause
-            segmentDurations.append(dur)
-            totalCycle += dur
-        }
-
-        // Evenly distribute all idle technicians around the full loop so they maintain constant separation
-        // and never catch up to or pass through each other
-        let phaseOffset = (Double(techIndex) / Double(max(1, totalIdleCount))) * totalCycle
-        let staggered = (elapsed + phaseOffset).truncatingRemainder(dividingBy: max(1.0, totalCycle))
-        var cursor: Double = 0
-        var activeSeg = 0
-        var localT: Double = 0
-        for i in 0..<count {
-            if staggered < cursor + segmentDurations[i] {
-                activeSeg = i
-                localT = staggered - cursor
-                break
-            }
-            cursor += segmentDurations[i]
-        }
-
-        let start = waypoints[activeSeg]
-        let end = waypoints[(activeSeg + 1) % count]
-        let dx = end.x - start.x
-        let dy = end.y - start.y
-        let dist = hypot(Double(dx), Double(dy))
-        let segPause = dist < 50 ? 0.35 : pauseDur
-        let facing = isometricFacing(dx: dx, dy: dy)
-        let walkDur = max(0.35, segmentDurations[activeSeg] - segPause)
-
-        let currentPos: CGPoint
-        if localT < walkDur {
-            let t = CGFloat(localT / walkDur)
-            currentPos = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
-        } else {
-            currentPos = end
-        }
-
-        if let tapAnim = tapReactionAnim {
-            return (currentPos, .se, tapAnim)
-        }
-
-        if localT < walkDur {
-            return (currentPos, facing, "walk")
-        } else {
-            // Keep arrival facing cleanly during idle pause (no sudden direction snap)
-            return (currentPos, facing, "idle")
-        }
     }
 
     private func isometricFacing(dx: CGFloat, dy: CGFloat) -> IsometricAngle {

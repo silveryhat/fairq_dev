@@ -35,18 +35,17 @@ Keep the YAML frontmatter (`trigger: always_on`) intact at the very top, preserv
   - Preserve Work PC / Home PC verification notes. Update only if new tools/packages were installed, versions changed, or Home PC setup was verified.
 - **Section 2 — Current Progress Snapshot:**
   - Move newly finished items into `Completed & Validated` (update counts such as furniture/tech totals, sprite sheet totals, localization key parity, and latest validation exit status).
-  - Record deliberate **user UX/visual decisions & fixed regressions** ("do not undo" choices such as layout placements, animation/freeze fixes, or default options) so the next agent preserves them.
+  - Record deliberate **user UX/visual decisions, product choices & hard guardrails** ("do not undo" choices such as iOS 15.0 deployment target `#available` guards, clean Blender chair outlines, Apple Offer Codes vs. custom server, layout placements, or default options) so the next agent preserves them.
+  - Maintain a brief **`Known Stubs & External Setup Pending`** bullet listing any unwired UI callbacks, placeholder flows, or external portal steps (e.g., App Store Connect) so a new agent never mistakes a completed milestone for 100% end-to-end wiring.
   - Update `Remaining` with any open bugs, failed checks, or pending items before the active milestone.
 - **Section 3 — Summary of Key Fixes & Locked Specs (Preserve + Append/Refine):**
   - **Do NOT wipe out existing locked specs** (such as calibrated `z_target`, occlusion overlays, and the locked station draw orders/offsets) unless they were explicitly superseded.
   - Add or update any *new* verified fixes or calibrations from this session.
   - Condense older fixes once they are permanently baked into code/assets and documented in `fairq_app.md` / `shared/nail_salon_fairq_spec.txt`.
-- **Section 4 — Python Script & Helper File Inventory (Preserve + Reconcile):**
+- **Section 4 — Python Pipeline & iOS Codebase Map (Preserve + Reconcile):**
   - **Do NOT wipe out existing inventory entries.** Reconcile Section 4 against actual files in the project folder:
-    - Keep unchanged active/QA scripts intact.
-    - Add any newly created scripts or helper files with their purpose and typical command.
-    - Update descriptions/statuses if a script's behavior changed or became superseded/unused.
-    - **Remove** entries for files that were deleted during this session (e.g., if legacy scripts were cleaned up).
+    - Keep unchanged active/QA Python scripts intact, add newly created scripts, and remove deleted ones.
+    - Keep a compact **iOS Codebase Map** (6–10 lines) pointing to the primary Swift entry points (App, FloorEngine, LiveQueue, Modals, Onboarding, OwnerHub, Monetization, Backup, Theme, Localization) so a new agent can jump straight to the right file on Turn 1.
 - **Section 5 — Exact Next Steps to Resume in a New Chat:**
   - Rewrite with the exact, ordered next 1–5 steps needed to resume seamlessly on either PC, including CI / Sideloadly `.ipa` verification and any **uncommitted local files** waiting to be batch-committed upon user confirmation.
   - Always use relative paths or `<path-to-google-drive-mirror>\fairq_dev`—never hardcode a single PC's user directory.

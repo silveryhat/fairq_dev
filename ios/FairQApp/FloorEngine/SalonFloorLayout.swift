@@ -109,6 +109,8 @@ public struct SalonFloorLayout: Equatable, Sendable {
     public let waitingRugAnchor: CGPoint
     public let cornerPlants: [FloorDecorPlacement]
     public let walkwayWaypoints: [CGPoint]
+    public let roamNodes: [CGPoint]
+    public let roamEdges: [[Int]]
     public let roomBounds: CGRect
     public let idleRoamingBounds: CGRect
 
@@ -261,6 +263,37 @@ public struct SalonFloorLayout: Equatable, Sendable {
             isoToScreen(tx: westAisleTx, ty: northAisleTy + laneSep * 0.5)          // 7: Return along upper aisle (NW, south lane)
         ]
 
+        // 6b. Connected Free-Roam Navigation Graph spanning the entire open salon floor:
+        // Work-area aisles, West & East sides of the Freshwater Aquarium, front promenade, and Waiting Area in front of all 4 waiting chairs.
+        let eastAisleTx = aquariumTx + 1.45
+        let waitingAisleTy: CGFloat = 3.55
+        let roamNodes: [CGPoint] = [
+            isoToScreen(tx: westAisleTx, ty: northAisleTy),                                           // 0: Upper aisle West
+            isoToScreen(tx: centerAisleTx, ty: northAisleTy),                                         // 1: Upper center junction
+            isoToScreen(tx: centerAisleTx, ty: aquariumTy - 0.35),                                    // 2: Aquarium West viewing spot
+            isoToScreen(tx: centerAisleTx, ty: southAisleTy),                                         // 3: South center junction
+            isoToScreen(tx: westAisleTx, ty: southAisleTy),                                           // 4: Front promenade West
+            isoToScreen(tx: eastAisleTx, ty: waitingAisleTy),                                         // 5: Aquarium NE / Waiting entrance
+            isoToScreen(tx: eastAisleTx, ty: aquariumTy),                                             // 6: Aquarium East viewing spot
+            isoToScreen(tx: eastAisleTx, ty: southAisleTy),                                           // 7: Front promenade East (by rug)
+            isoToScreen(tx: waitingStartTx + 0.85, ty: waitingAisleTy),                               // 8: Waiting Area West (Chair 0)
+            isoToScreen(tx: waitingStartTx + 0.85 + 1.5 * waitingChairSpacingTx, ty: waitingAisleTy), // 9: Waiting Area Center (Chairs 1-2)
+            isoToScreen(tx: waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx, ty: waitingAisleTy)  // 10: Waiting Area East (Chair 3)
+        ]
+        let roamEdges: [[Int]] = [
+            [1],          // 0 -> 1
+            [0, 2, 5],    // 1 -> 0, 2, 5
+            [1, 3],       // 2 -> 1, 3 (West of Aquarium)
+            [2, 4, 7],    // 3 -> 2, 4, 7
+            [3],          // 4 -> 3
+            [1, 6, 8],    // 5 -> 1, 6, 8
+            [5, 7, 8],    // 6 -> 5, 7, 8 (East of Aquarium)
+            [3, 6],       // 7 -> 3, 6
+            [5, 6, 9],    // 8 -> 5, 6, 9 (Waiting Chair 0)
+            [8, 10],      // 9 -> 8, 10 (Waiting Chairs 1-2)
+            [9]           // 10 -> 9 (Waiting Chair 3)
+        ]
+
         // 7. Airy 330pt wall height so 277pt sunlit windows sit comfortably inside the cream wall
         let wallHeightPt: CGFloat = 330
         let topCorner = isoToScreen(tx: 0, ty: 0)
@@ -299,6 +332,8 @@ public struct SalonFloorLayout: Equatable, Sendable {
             waitingRugAnchor: waitingRugAnchor,
             cornerPlants: cornerPlants,
             walkwayWaypoints: walkwayWaypoints,
+            roamNodes: roamNodes,
+            roamEdges: roamEdges,
             roomBounds: roomBounds,
             idleRoamingBounds: idleRoamingBounds
         )
