@@ -575,7 +575,7 @@ public struct LiveQueueScreen: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 14)
                     .frame(minWidth: 64, minHeight: 33)
                     .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
@@ -583,6 +583,7 @@ public struct LiveQueueScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .layoutPriority(2)
         }
         .padding(10)
         .background(FairQTheme.cardSurface)
@@ -680,7 +681,7 @@ public struct LiveQueueScreen: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(FairQTheme.espresso)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 14)
                     .frame(minWidth: 64, minHeight: 33)
                     .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
@@ -688,6 +689,7 @@ public struct LiveQueueScreen: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .layoutPriority(2)
         }
         .padding(10)
         .background(FairQTheme.onBreakCardSurface)
