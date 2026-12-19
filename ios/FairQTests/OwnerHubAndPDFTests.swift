@@ -1,3 +1,4 @@
+import CoreGraphics
 import PDFKit
 import XCTest
 @testable import FairQApp
@@ -171,5 +172,115 @@ final class OwnerHubAndPDFTests: XCTestCase {
         // Queue action error surfaces cleanly instead of failing silently
         liveQueue.clockIn(techId: "non-existent-id")
         XCTAssertNotNil(liveQueue.lastErrorMessage)
+    }
+
+    func testAddTechnicianHonorsExplicitPresetAndRejectsGenderMismatch() {
+        let liveQueue = LiveQueueViewModel(salonName: "Salon", shiftDate: "2026-12-19", initialTechnicians: [])
+        let hub = OwnerHubViewModel(liveQueue: liveQueue)
+
+        let chosenMale = hub.addTechnician(displayName: "Minh", pin4: "4321", gender: .male, presetId: "tech_m_05")
+        XCTAssertEqual(chosenMale?.presetId, "tech_m_05")
+
+        let mismatched = hub.addTechnician(displayName: "Linh", pin4: "1234", gender: .female, presetId: "tech_m_02")
+        XCTAssertNil(mismatched)
+        XCTAssertNotNil(hub.lastErrorMessage)
+    }
+
+    func testUniformTintProcessorTintsClothingOnlyAndPreservesSkinAndFace() throws {
+        UniformTintProcessor.clearCache()
+        let width = 20
+        let height = 100
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+
+        func setPixel(x: Int, y: Int, r: UInt8, g: UInt8, b: UInt8, a: UInt8 = 255) {
+            let i = y * bytesPerRow + x * 4
+            pixels[i] = r
+            pixels[i + 1] = g
+            pixels[i + 2] = b
+            pixels[i + 3] = a
+        }
+
+        // Fill character bounding box y = 0..<100
+        for y in 0..<height {
+            for x in 4..<16 {
+                if y < 30 {
+                    // Head/face region (warm skin tone)
+                    setPixel(x: x, y: y, r: 235, g: 190, b: 155)
+                } else if y >= 45 && y <= 75 {
+                    if x >= 12 {
+                        // Hand/forearm skin inside clothing band
+                        setPixel(x: x, y: y, r: 230, g: 185, b: 150)
+                    } else if x == 4 {
+                        // Dark #4A3528 outline pixel
+                        setPixel(x: x, y: y, r: 45, g: 32, b: 24)
+                    } else {
+                        // Neutral light-gray scrub clothing
+                        setPixel(x: x, y: y, r: 210, g: 215, b: 220)
+                    }
+                } else {
+                    // Non-transparent silhouette filler
+                    setPixel(x: x, y: y, r: 180, g: 180, b: 180)
+                }
+            }
+        }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let sourceCtx = try XCTUnwrap(CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        let sourceImg = try XCTUnwrap(sourceCtx.makeImage())
+
+        // Apply bright blue uniform tint (#2060E0)
+        let tintedImg = try XCTUnwrap(
+            UniformTintProcessor.tintedClothingImage(from: sourceImg, uniformHex: "#2060E0", cacheKey: "test_blue")
+        )
+
+        var outPixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let outCtx = try XCTUnwrap(CGContext(
+            data: &outPixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        outCtx.draw(tintedImg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        func rgbAt(x: Int, y: Int) -> (r: Int, g: Int, b: Int) {
+            let i = y * bytesPerRow + x * 4
+            return (Int(outPixels[i]), Int(outPixels[i + 1]), Int(outPixels[i + 2]))
+        }
+
+        // 1. Face pixel (y = 15, x = 8) stays untouched
+        let face = rgbAt(x: 8, y: 15)
+        XCTAssertEqual(face.r, 235)
+        XCTAssertEqual(face.g, 190)
+        XCTAssertEqual(face.b, 155)
+
+        // 2. Hand skin pixel inside clothing band (y = 60, x = 13) stays untouched
+        let hand = rgbAt(x: 13, y: 60)
+        XCTAssertEqual(hand.r, 230)
+        XCTAssertEqual(hand.g, 185)
+        XCTAssertEqual(hand.b, 150)
+
+        // 3. Dark outline pixel (y = 60, x = 4) stays untouched
+        let outline = rgbAt(x: 4, y: 60)
+        XCTAssertEqual(outline.r, 45)
+        XCTAssertEqual(outline.g, 32)
+        XCTAssertEqual(outline.b, 24)
+
+        // 4. Clothing pixel (y = 60, x = 8) shifts strongly to blue (B >> R)
+        let cloth = rgbAt(x: 8, y: 60)
+        XCTAssertGreaterThan(cloth.b, cloth.r + 100)
+        XCTAssertGreaterThan(cloth.b, 170)
     }
 }

@@ -188,7 +188,8 @@ public final class OwnerHubViewModel: ObservableObject {
     public func addTechnician(
         displayName: String,
         pin4: String,
-        gender: CharacterPresetGender? = nil
+        gender: CharacterPresetGender? = nil,
+        presetId explicitPresetId: String? = nil
     ) -> QueuedTechnician? {
         guard let normalized = TextNormalizer.normalizeSingleLine(displayName) else {
             lastErrorMessage = "Technician name cannot be blank."
@@ -205,7 +206,20 @@ public final class OwnerHubViewModel: ObservableObject {
         }
 
         let presetId: String
-        if let gender {
+        if let explicitPresetId {
+            guard SalonConstants.starterPresetIds.contains(explicitPresetId) else {
+                lastErrorMessage = "Invalid avatar preset."
+                return nil
+            }
+            if let gender {
+                let expectedPrefix = (gender == .male ? "tech_m_" : "tech_f_")
+                guard explicitPresetId.hasPrefix(expectedPrefix) else {
+                    lastErrorMessage = "Selected avatar does not match the chosen gender."
+                    return nil
+                }
+            }
+            presetId = explicitPresetId
+        } else if let gender {
             let pool = CuratedCharacterPreset.allPresets
                 .filter { $0.gender == gender }
                 .map(\.presetId)
