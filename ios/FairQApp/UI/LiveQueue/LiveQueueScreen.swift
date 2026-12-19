@@ -473,7 +473,7 @@ public struct LiveQueueScreen: View {
                 sectionHeader(localization.string(for: "queue.status.available"))
                 rosterSectionRows(items: snap.idle, columns: columns) { idx, tech in
                     let rowId = rosterRowId(techId: tech.id, state: .idle)
-                    idleCard(tech: tech, isUpNext: idx == 0, avatarSize: isCompactAvatar ? 36 : 44)
+                    idleCard(tech: tech, isUpNext: idx == 0, avatarSize: isCompactAvatar ? 36 : 44, isCompact: isCompactAvatar)
                         .id(rowId)
                 }
             }
@@ -544,65 +544,64 @@ public struct LiveQueueScreen: View {
         .padding(.bottom, 2)
     }
 
-    private func idleCard(tech: QueuedTechnician, isUpNext: Bool, avatarSize: CGFloat) -> some View {
+    private func idleCard(tech: QueuedTechnician, isUpNext: Bool, avatarSize: CGFloat, isCompact: Bool) -> some View {
         let isHighlighted = viewModel.highlightedTechIds.contains(tech.id)
-        return HStack(spacing: 10) {
-            BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
-                .accessibilityHidden(true)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: avatarSize, cache: viewModel.characterCache)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(tech.displayName)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(tech.displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(FairQTheme.espresso)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        if tech.isLateActive {
+                            Text(localization.string(for: "queue.badge.late"))
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(FairQTheme.lateAmberText)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(FairQTheme.lateAmberBg)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) \(localization.string(for: "queue.unit.pts"))")
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+
+                Spacer(minLength: 6)
+
+                if isUpNext && !isCompact {
+                    upNextPill(fullWidth: false)
+                }
+
+                Button {
+                    viewModel.activeModal = .breakPrompt(techId: tech.id)
+                } label: {
+                    Text(localization.string(for: "queue.action.break"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(FairQTheme.espresso)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    if tech.isLateActive {
-                        Text(localization.string(for: "queue.badge.late"))
-                            .font(.caption2.weight(.bold))
-                            .foregroundColor(FairQTheme.lateAmberText)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(FairQTheme.lateAmberBg)
-                            .clipShape(Capsule())
-                    }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 14)
+                        .frame(minWidth: 64, minHeight: 33)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
+                        .contentShape(Rectangle())
                 }
-                Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) \(localization.string(for: "queue.unit.pts"))")
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundColor(FairQTheme.espressoSecondary)
+                .buttonStyle(.plain)
+                .layoutPriority(2)
             }
 
-            Spacer(minLength: 6)
-
-            if isUpNext {
-                Text(localization.string(for: "queue.badge.up_next"))
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(FairQTheme.upNextGoldText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(FairQTheme.upNextGoldBg)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 0.8))
-                    .shadow(color: FairQTheme.highlightGlow.opacity(0.65), radius: 5, x: 0, y: 0)
-                    .fixedSize()
+            if isUpNext && isCompact {
+                upNextPill(fullWidth: true)
             }
-
-            Button {
-                viewModel.activeModal = .breakPrompt(techId: tech.id)
-            } label: {
-                Text(localization.string(for: "queue.action.break"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(FairQTheme.espresso)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 14)
-                    .frame(minWidth: 64, minHeight: 33)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(FairQTheme.cardSurface))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(FairQTheme.borderWarm, lineWidth: 1))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .layoutPriority(2)
         }
         .padding(10)
         .background(FairQTheme.cardSurface)
@@ -618,6 +617,20 @@ public struct LiveQueueScreen: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: isHighlighted)
         .contentShape(Rectangle())
         .onTapGesture { dismissExpandedBusyCard() }
+    }
+
+    private func upNextPill(fullWidth: Bool) -> some View {
+        Text(localization.string(for: "queue.badge.up_next"))
+            .font(.caption2.weight(.bold))
+            .foregroundColor(FairQTheme.upNextGoldText)
+            .padding(.horizontal, 8)
+            .padding(.vertical, fullWidth ? 5 : 4)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background(FairQTheme.upNextGoldBg)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 0.8))
+            .shadow(color: FairQTheme.highlightGlow.opacity(0.65), radius: 5, x: 0, y: 0)
+            .fixedSize(horizontal: !fullWidth, vertical: true)
     }
 
     private func busyCard(tech: QueuedTechnician, avatarSize: CGFloat) -> some View {
