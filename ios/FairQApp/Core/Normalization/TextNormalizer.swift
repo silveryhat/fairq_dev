@@ -45,4 +45,51 @@ public enum TextNormalizer {
         guard !stripped.isEmpty else { return nil }
         return stripped.uppercased(with: posixLocale)
     }
+
+    /// Parses a non-negative dollar amount (e.g. "35", "35.5", "35.50", "$40.00") into integer cents.
+    /// Rejects non-numeric characters, negative numbers, multiple decimal points, > 2 decimal digits,
+    /// and amounts exceeding $10,000.00.
+    public static func parsePriceCents(_ input: String) -> Int? {
+        let cleaned = input
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "$", with: "")
+            .replacingOccurrences(of: ",", with: "")
+        guard !cleaned.isEmpty else { return nil }
+
+        let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2 else { return nil }
+
+        let wholePart = parts[0]
+        let fracPart = parts.count == 2 ? parts[1] : ""
+        guard !wholePart.isEmpty || !fracPart.isEmpty else { return nil }
+        guard wholePart.allSatisfy(\.isNumber),
+              fracPart.allSatisfy(\.isNumber),
+              fracPart.count <= 2 else {
+            return nil
+        }
+
+        let dollars: Int
+        if wholePart.isEmpty {
+            dollars = 0
+        } else if let parsedDollars = Int(wholePart), parsedDollars <= 10_000 {
+            dollars = parsedDollars
+        } else {
+            return nil
+        }
+
+        let cents: Int
+        switch fracPart.count {
+        case 0:
+            cents = 0
+        case 1:
+            guard let digit = Int(fracPart) else { return nil }
+            cents = digit * 10
+        default:
+            guard let twoDigits = Int(fracPart) else { return nil }
+            cents = twoDigits
+        }
+
+        let total = dollars * 100 + cents
+        return total <= 1_000_000 ? total : nil
+    }
 }

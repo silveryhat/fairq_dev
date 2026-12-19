@@ -118,11 +118,7 @@ struct FairQApp: App {
                                     viewModel: liveQueueViewModel,
                                     liveDisplayManager: liveDisplayManager,
                                     onOpenOwnerHub: {
-                                        ownerHubViewModel.selectedTab = .salonInfo
-                                        liveQueueViewModel.isExternallyObscured = true
-                                        withAnimation(.easeInOut(duration: 0.2)) {
-                                            activePortal = .ownerHub
-                                        }
+                                        presentOwnerAuthenticatedHub(tab: .salonInfo)
                                     },
                                     onOpenTechPortal: {
                                         liveQueueViewModel.isExternallyObscured = true
@@ -131,11 +127,7 @@ struct FairQApp: App {
                                         }
                                     },
                                     onOpenUpgradeToPro: {
-                                        ownerHubViewModel.selectedTab = .membership
-                                        liveQueueViewModel.isExternallyObscured = true
-                                        withAnimation(.easeInOut(duration: 0.2)) {
-                                            activePortal = .ownerHub
-                                        }
+                                        presentOwnerAuthenticatedHub(tab: .membership)
                                     }
                                 )
                                 .blur(radius: activePortal != nil ? 10 : 0)
@@ -218,5 +210,26 @@ struct FairQApp: App {
                 }
             }
         }
+    }
+
+    private func presentOwnerAuthenticatedHub(tab: OwnerHubTab) {
+        let storedHash: String? = (try? onboardingCoordinator.keychainStore.get(.ownerCredentialHash)) ?? nil
+        let hasOwnerCredential = !(storedHash?.isEmpty ?? true)
+        let openHub: () -> Void = {
+            ownerHubViewModel.selectedTab = tab
+            liveQueueViewModel.isExternallyObscured = true
+            withAnimation(.easeInOut(duration: 0.2)) {
+                activePortal = .ownerHub
+            }
+        }
+        guard hasOwnerCredential else {
+            openHub()
+            return
+        }
+        liveQueueViewModel.activeAuthRequest = AdaptiveAuthRequest(
+            title: localization.string(for: "hub.title"),
+            mode: .ownerOnly(ownerMode: liveQueueViewModel.ownerAuthMode, context: .ownerHubLogin),
+            onAuthorized: openHub
+        )
     }
 }

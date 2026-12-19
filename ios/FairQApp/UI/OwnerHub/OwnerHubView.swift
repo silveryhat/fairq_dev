@@ -23,8 +23,10 @@ public struct OwnerHubView: View {
     @State private var newServiceStation: StationType = .nailDesk
     @State private var editingService: CatalogServiceOption?
 
-    @State private var showShareSheet: Bool = false
+    @State private var shareFileItem: OwnerHubShareFile?
+    @State private var pendingRestoreFile: OwnerHubShareFile?
     @State private var showOfferCodeSheet: Bool = false
+    @State private var backupErrorMessage: String?
 
     public init(
         viewModel: OwnerHubViewModel,
@@ -113,11 +115,35 @@ public struct OwnerHubView: View {
                 case .backupAndReset:
                     Tab6BackupAndResetView(
                         viewModel: viewModel,
+                        onExportBackup: { password in
+                            do {
+                                let url = try viewModel.exportEncryptedBackup(
+                                    password: password,
+                                    language: localization.language
+                                )
+                                backupErrorMessage = nil
+                                shareFileItem = OwnerHubShareFile(url: url)
+                            } catch {
+                                backupErrorMessage = "Could not export backup. Please check your backup password."
+                            }
+                        },
+                        onImportBackupURL: { url in
+                            backupErrorMessage = nil
+                            pendingRestoreFile = OwnerHubShareFile(url: url)
+                        },
                         onFactoryResetCompleted: onFactoryResetCompleted
                     )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if let backupErrorMessage, viewModel.selectedTab == .backupAndReset {
+                Text(backupErrorMessage)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.red)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+            }
 
             // Free-tier online-only Banner Ad Slot (collapses with zero gap when paid/offline/sensitive screen or modal open)
             BannerAdSlotView(
@@ -127,7 +153,8 @@ public struct OwnerHubView: View {
                     currentTier: viewModel.entitlementState.currentTier,
                     screen: .authenticatedOwnerHub,
                     isOnline: isOnline,
-                    isSensitiveModalOrSheetOpen: showShareSheet
+                    isSensitiveModalOrSheetOpen: shareFileItem != nil
+                        || pendingRestoreFile != nil
                         || showOfferCodeSheet
                         || editingTech != nil
                         || editingService != nil
@@ -137,10 +164,17 @@ public struct OwnerHubView: View {
             )
         }
         .background(FairQTheme.ivoryBackground.ignoresSafeArea())
-        .sheet(isPresented: $showShareSheet) {
-            if let url = viewModel.exportedPDFURL {
-                ActivityShareSheet(items: [url])
-            }
+        .sheet(item: $shareFileItem) { item in
+            ActivityShareSheet(items: [item.url])
+        }
+        .sheet(item: $pendingRestoreFile) { item in
+            Tab6RestorePasswordSheet(
+                fileURL: item.url,
+                onRestore: { password in
+                    _ = try await viewModel.restoreEncryptedBackup(from: item.url, password: password)
+                }
+            )
+            .environmentObject(localization)
         }
         .sheet(item: $editingTech) { tech in
             EditTechnicianSheet(
@@ -208,6 +242,11 @@ public struct OwnerHubView: View {
         Form {
             Section(header: Text("Salon Identity & Timezone")) {
                 TextField("Salon Name", text: $viewModel.liveQueue.salonName)
+                if TextNormalizer.normalizeSingleLine(viewModel.liveQueue.salonName) == nil {
+                    Text("Salon name cannot be blank.")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
                 TextField("Salon Address (Optional)", text: $viewModel.salonAddress)
                 Picker("Timezone", selection: Binding(
                     get: { viewModel.timezoneIdentifier },
@@ -550,22 +589,30 @@ public struct OwnerHubView: View {
             Section(header: Text("Add Service")) {
                 TextField("Service Name", text: $newServiceName)
                 TextField("Price ($)", text: $newServicePrice).keyboardType(.decimalPad)
+                if TextNormalizer.parsePriceCents(newServicePrice) == nil {
+                    Text("Enter a valid non-negative price (e.g. 35 or 35.50).")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
                 Picker("Station", selection: $newServiceStation) {
                     Text("Nail Desk").tag(StationType.nailDesk)
                     Text("Pedicure Chair").tag(StationType.pedicure)
                 }
                 Button("Save Service") {
-                    let cents = Int(((Double(newServicePrice) ?? 0) * 100).rounded())
+                    guard let cents = TextNormalizer.parsePriceCents(newServicePrice) else { return }
                     if viewModel.addService(
                         name: newServiceName,
-                        priceCents: max(0, cents),
+                        priceCents: cents,
                         stationType: newServiceStation,
                         categoryName: SalonConstants.protectedCategoryCanonicalName
                     ) {
                         newServiceName = ""
                     }
                 }
-                .disabled(TextNormalizer.normalizeSingleLine(newServiceName) == nil)
+                .disabled(
+                    TextNormalizer.normalizeSingleLine(newServiceName) == nil ||
+                    TextNormalizer.parsePriceCents(newServicePrice) == nil
+                )
             }
 
             if let err = viewModel.lastErrorMessage {
@@ -636,8 +683,8 @@ public struct OwnerHubView: View {
                 }
                 Toggle("Omit Dollar Values in PDF", isOn: $viewModel.omitDollarValuesInPDF)
                 Button {
-                    if (try? viewModel.exportActiveShiftPDF(localization: localization)) != nil {
-                        showShareSheet = true
+                    if let url = try? viewModel.exportActiveShiftPDF(localization: localization) {
+                        shareFileItem = OwnerHubShareFile(url: url)
                     }
                 } label: {
                     Label("Export UTF-8 PDF (Bundled NotoSans)", systemImage: "square.and.arrow.up")
@@ -670,16 +717,38 @@ public struct OwnerHubView: View {
 
             Section(header: Text("Plans")) {
                 Button("Upgrade to Standard ($12/mo — up to 12 techs, 2 live displays)") {
-                    Task { _ = await viewModel.storeAdapter.purchase(productId: FairQProductIDs.standardMonthly) }
+                    Task { await viewModel.purchaseSubscription(productId: FairQProductIDs.standardMonthly) }
                 }
+                .disabled(viewModel.isProcessingPurchase)
+
                 Button("Upgrade to Pro ($18/mo — up to 25 techs, 5 live displays)") {
-                    Task { _ = await viewModel.storeAdapter.purchase(productId: FairQProductIDs.proMonthly) }
+                    Task { await viewModel.purchaseSubscription(productId: FairQProductIDs.proMonthly) }
                 }
+                .disabled(viewModel.isProcessingPurchase)
+
                 Button(localization.string(for: "hub.membership.redeem_code")) {
                     presentOfferCodeRedemption()
                 }
+                .disabled(viewModel.isProcessingPurchase)
+
                 Button("Restore Purchases") {
                     Task { await viewModel.restorePurchases() }
+                }
+                .disabled(viewModel.isProcessingPurchase)
+
+                if viewModel.isProcessingPurchase {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Processing App Store request...")
+                            .font(.caption)
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                    }
+                }
+
+                if let status = viewModel.membershipStatusMessage {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundColor(FairQTheme.espressoSecondary)
                 }
             }
         }
@@ -867,6 +936,11 @@ private struct EditServiceSheet: View {
                     TextField("Category", text: $categoryName)
                     TextField("Price ($)", text: $priceDollars)
                         .keyboardType(.decimalPad)
+                    if TextNormalizer.parsePriceCents(priceDollars) == nil {
+                        Text("Enter a valid non-negative price (e.g. 35 or 35.50).")
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
                     Picker("Station", selection: $stationType) {
                         Text("Nail Desk").tag(StationType.nailDesk)
                         Text("Pedicure Chair").tag(StationType.pedicure)
@@ -888,14 +962,21 @@ private struct EditServiceSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let cents = max(0, Int(((Double(priceDollars) ?? 0) * 100).rounded()))
+                        guard let cents = TextNormalizer.parsePriceCents(priceDollars) else {
+                            errorMessage = "Please enter a valid non-negative price."
+                            return
+                        }
                         if onSave(name, cents, stationType, categoryName) {
                             dismiss()
                         } else {
-                            errorMessage = "Please enter a unique service name and valid price."
+                            errorMessage = "Please enter a unique service name, category, and valid price."
                         }
                     }
-                    .disabled(TextNormalizer.normalizeSingleLine(name) == nil)
+                    .disabled(
+                        TextNormalizer.normalizeSingleLine(name) == nil ||
+                        TextNormalizer.normalizeSingleLine(categoryName) == nil ||
+                        TextNormalizer.parsePriceCents(priceDollars) == nil
+                    )
                 }
             }
         }
@@ -934,6 +1015,113 @@ private struct LabeledContentRow: View {
             Text(value)
                 .foregroundColor(FairQTheme.espressoSecondary)
                 .font(.subheadline.bold().monospacedDigit())
+        }
+    }
+}
+
+private struct OwnerHubShareFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct Tab6RestorePasswordSheet: View {
+    let fileURL: URL
+    let onRestore: (String) async throws -> Void
+
+    @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var password: String = ""
+    @State private var revealPassword: Bool = false
+    @State private var isRestoring: Bool = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Encrypted Backup File (.fairqbackup)")) {
+                    Text(fileURL.lastPathComponent)
+                        .font(.subheadline.bold())
+                        .foregroundColor(FairQTheme.espresso)
+                        .lineLimit(1)
+                    Text("Restoring replaces the active salon on this device after verification.")
+                        .font(.caption)
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                }
+
+                Section(header: Text("Backup Password")) {
+                    HStack {
+                        Group {
+                            if revealPassword {
+                                TextField("Enter Backup Password", text: $password)
+                            } else {
+                                SecureField("Enter Backup Password", text: $password)
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+
+                        Button {
+                            revealPassword.toggle()
+                        } label: {
+                            Image(systemName: revealPassword ? "eye.slash" : "eye")
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                }
+
+                Section {
+                    Button {
+                        Task { await runRestore() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if isRestoring {
+                                ProgressView()
+                            } else {
+                                Text("Restore Salon")
+                                    .font(.headline)
+                            }
+                            Spacer()
+                        }
+                    }
+                    .disabled(TextNormalizer.normalizeBackupPassword(password) == nil || isRestoring)
+                }
+            }
+            .navigationTitle("Restore Backup")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localization.string(for: "common.cancel")) {
+                        dismiss()
+                    }
+                    .disabled(isRestoring)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    @MainActor
+    private func runRestore() async {
+        isRestoring = true
+        errorMessage = nil
+        defer { isRestoring = false }
+        do {
+            try await onRestore(password)
+            dismiss()
+        } catch {
+            errorMessage = "Could not restore backup. Please verify the file and password."
         }
     }
 }

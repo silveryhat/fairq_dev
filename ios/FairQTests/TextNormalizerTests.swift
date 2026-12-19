@@ -39,4 +39,19 @@ final class TextNormalizerTests: XCTestCase {
     func testRecoveryKeyBlankOrOnlySeparatorsReturnsNil() {
         XCTAssertNil(TextNormalizer.canonicalizeRecoveryKey("  -- -  "))
     }
+
+    func testParsePriceCentsValidAndInvalidInputs() {
+        XCTAssertEqual(TextNormalizer.parsePriceCents("35"), 3500)
+        XCTAssertEqual(TextNormalizer.parsePriceCents("$40.5"), 4050)
+        XCTAssertEqual(TextNormalizer.parsePriceCents(" 1,250.75 "), 125_075)
+        XCTAssertEqual(TextNormalizer.parsePriceCents(".50"), 50)
+        XCTAssertEqual(TextNormalizer.parsePriceCents("0"), 0)
+
+        XCTAssertNil(TextNormalizer.parsePriceCents(""))
+        XCTAssertNil(TextNormalizer.parsePriceCents("abc"))
+        XCTAssertNil(TextNormalizer.parsePriceCents("-10"))
+        XCTAssertNil(TextNormalizer.parsePriceCents("12.3.4"))
+        XCTAssertNil(TextNormalizer.parsePriceCents("12.345"))
+        XCTAssertNil(TextNormalizer.parsePriceCents("999999"))
+    }
 }

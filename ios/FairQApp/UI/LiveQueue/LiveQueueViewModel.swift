@@ -138,6 +138,7 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var catalogServices: [CatalogServiceOption]
     @Published public var tapReactionByTechId: [String: String] = [:]
     @Published public var isExternallyObscured: Bool = false
+    @Published public var lastErrorMessage: String?
     /// Category (A) PBKDF2-HMAC-SHA256 hashes keyed by `techId` (never stores plaintext PINs).
     @Published public var pinHashesByTechId: [String: String] = [:]
     /// Archived historical services across prior shift sessions (for Tab 4 & Technician Portal My Records).
@@ -177,6 +178,11 @@ public final class LiveQueueViewModel: ObservableObject {
         self.authService = authService
         self.ownerAuthMode = ownerAuthMode
         self.persistenceStore = persistenceStore
+        self.persistenceStore?.onError = { [weak self] message in
+            Task { @MainActor [weak self] in
+                self?.lastErrorMessage = message
+            }
+        }
     }
 
     public func hydrate(from snapshot: SalonHydrationSnapshot) {
@@ -354,6 +360,7 @@ public final class LiveQueueViewModel: ObservableObject {
                 nowMs: nowMs,
                 state: &shiftState
             )
+            lastErrorMessage = nil
             var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
                 entry = appendEvent(StructuredEventPayload(type: .techClockIn, parameters: ["tech": tech.displayName]), at: now)
@@ -361,7 +368,7 @@ public final class LiveQueueViewModel: ObservableObject {
             }
             persistQueueState(appendedEvent: entry, nowMs: nowMs)
         } catch {
-            // Surface errors in UI when needed
+            lastErrorMessage = Self.describeQueueError(error)
         }
     }
 
@@ -381,6 +388,7 @@ public final class LiveQueueViewModel: ObservableObject {
                 nowMs: nowMs,
                 state: &shiftState
             )
+            lastErrorMessage = nil
             if saveCustomToCatalog {
                 for item in items {
                     let normName = TextNormalizer.normalizeSingleLine(item.serviceName) ?? item.serviceName
@@ -420,13 +428,16 @@ public final class LiveQueueViewModel: ObservableObject {
             }
             persistQueueState(appendedEvent: entry, nowMs: nowMs)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
     }
 
     public func finishActiveService(for techId: String, now: Date = Date()) {
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         do {
             let finished = try FairTurnQueueEngine.finishActiveService(for: techId, nowMs: nowMs, state: &shiftState)
+            lastErrorMessage = nil
             reconcileSeatAfterTransition(for: techId)
             var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
@@ -446,7 +457,9 @@ public final class LiveQueueViewModel: ObservableObject {
             }
             persistQueueState(appendedEvent: entry, nowMs: nowMs)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
     }
 
     public func modifyVoid(serviceId: String) {
@@ -454,10 +467,13 @@ public final class LiveQueueViewModel: ObservableObject {
         let holderId = svc.assignedTechId
         do {
             try FairTurnQueueEngine.modifyVoid(serviceId: serviceId, state: &shiftState)
+            lastErrorMessage = nil
             reconcileSeatAfterTransition(for: holderId)
             persistQueueState()
             triggerFeedback(affectedTechIds: [holderId], scrollTo: holderId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
     }
 
     public func modifyReplace(serviceId: String, replacement: AssignServiceInput) {
@@ -465,10 +481,13 @@ public final class LiveQueueViewModel: ObservableObject {
         let holderId = svc.assignedTechId
         do {
             _ = try FairTurnQueueEngine.modifyReplace(serviceId: serviceId, replacement: replacement, state: &shiftState)
+            lastErrorMessage = nil
             reconcileSeatAfterTransition(for: holderId)
             persistQueueState()
             triggerFeedback(affectedTechIds: [holderId], scrollTo: holderId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
     }
 
     public func transfer(
@@ -485,17 +504,21 @@ public final class LiveQueueViewModel: ObservableObject {
                 keptTenthsByServiceId: keptTenthsByServiceId,
                 state: &shiftState
             )
+            lastErrorMessage = nil
             reconcileSeatAfterTransition(for: sourceTechId)
             reconcileSeatAfterTransition(for: recipientTechId)
             persistQueueState()
             triggerFeedback(affectedTechIds: [sourceTechId, recipientTechId], scrollTo: recipientTechId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
     }
 
     public func goOnBreak(techId: String, remark: BreakRemark, now: Date = Date()) {
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         do {
             try FairTurnQueueEngine.goOnBreak(techId: techId, remark: remark, nowMs: nowMs, state: &shiftState)
+            lastErrorMessage = nil
             stationMap.seatsByTechId.removeValue(forKey: techId)
             var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
@@ -504,19 +527,44 @@ public final class LiveQueueViewModel: ObservableObject {
             }
             persistQueueState(appendedEvent: entry, nowMs: nowMs)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
     }
 
     public func returnFromBreak(techId: String, now: Date = Date()) {
         do {
             try FairTurnQueueEngine.returnFromBreak(techId: techId, state: &shiftState)
+            lastErrorMessage = nil
             var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
                 entry = appendEvent(StructuredEventPayload(type: .techBreakEnd, parameters: ["tech": tech.displayName]), at: now)
             }
             persistQueueState(appendedEvent: entry)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
-        } catch {}
+        } catch {
+            lastErrorMessage = Self.describeQueueError(error)
+        }
+    }
+
+    private static func describeQueueError(_ error: Error) -> String {
+        guard let queueError = error as? QueueEngineError else {
+            return error.localizedDescription
+        }
+        switch queueError {
+        case .technicianNotFound: return "Technician could not be found."
+        case .technicianNotEligibleToClockIn: return "Technician is not eligible to clock in."
+        case .technicianAlreadyClockedIn: return "Technician is already clocked in."
+        case .technicianNotClockedIn: return "Technician must be clocked in first."
+        case .technicianNotIdle: return "Technician must finish active or queued services first."
+        case .technicianNotOnBreak: return "Technician is not currently on break."
+        case .technicianHasActiveOrQueuedServices: return "Technician still has active or queued services."
+        case .serviceNotFound: return "Selected service could not be found."
+        case .serviceNotModifiable: return "This service can no longer be modified."
+        case .invalidTransferTarget: return "Select a valid clocked-in recipient technician."
+        case .invalidSplitAmount: return "Split points must be between 0 and the service's points."
+        case .emptyServiceBatch: return "Select at least one service to assign."
+        }
     }
 
     private func persistQueueState(

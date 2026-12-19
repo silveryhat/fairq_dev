@@ -137,6 +137,11 @@ public struct AssignServiceModalView: View {
                             TextField("Service Name", text: $customName)
                             TextField("Price ($)", text: $customPriceDollars)
                                 .keyboardType(.decimalPad)
+                            if TextNormalizer.parsePriceCents(customPriceDollars) == nil {
+                                Text("Enter a valid non-negative price (e.g. 35 or 35.50).")
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            }
                             Picker("Station", selection: $customStation) {
                                 Text("Nail Desk").tag(StationType.nailDesk)
                                 Text("Pedicure Chair").tag(StationType.pedicure)
@@ -250,7 +255,7 @@ public struct AssignServiceModalView: View {
 
     private var naturalBaseTenths: Int {
         if useCustomService {
-            let cents = max(0, Int(((Double(customPriceDollars) ?? 0) * 100).rounded()))
+            let cents = TextNormalizer.parsePriceCents(customPriceDollars) ?? 0
             return QueueMath.baseTenths(priceCents: cents)
         }
         guard selectedCatalogIds.count == 1,
@@ -326,7 +331,8 @@ public struct AssignServiceModalView: View {
     private var canSubmit: Bool {
         guard !selectedTechId.isEmpty else { return false }
         if useCustomService {
-            return TextNormalizer.normalizeSingleLine(customName) != nil
+            return TextNormalizer.normalizeSingleLine(customName) != nil &&
+                TextNormalizer.parsePriceCents(customPriceDollars) != nil
         }
         return !selectedCatalogIds.isEmpty
     }
@@ -334,7 +340,7 @@ public struct AssignServiceModalView: View {
     private func buildInputs() -> [AssignServiceInput] {
         let redPct = isAppointment ? viewModel.appointmentReductionPct : 0
         if useCustomService {
-            let cents = max(0, Int(((Double(customPriceDollars) ?? 0) * 100).rounded()))
+            let cents = TextNormalizer.parsePriceCents(customPriceDollars) ?? 0
             let base = QueueMath.baseTenths(priceCents: cents)
             let overridden = max(0, min(500, base + overrideDeltaTenths))
             return [

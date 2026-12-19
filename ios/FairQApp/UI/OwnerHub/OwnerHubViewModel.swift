@@ -36,6 +36,9 @@ public final class OwnerHubViewModel: ObservableObject {
     @Published public var entitlementCache: CategoryCEntitlementCache
     @Published public var entitlementBanners: [EntitlementBanner] = []
     @Published public var exportedPDFURL: URL?
+    @Published public var exportedBackupURL: URL?
+    @Published public var isProcessingPurchase: Bool = false
+    @Published public var membershipStatusMessage: String?
     @Published public var lastErrorMessage: String?
     @Published public var nextTechCreationSeq: Int = 0
 
@@ -403,7 +406,11 @@ public final class OwnerHubViewModel: ObservableObject {
             lastErrorMessage = "A service with that name already exists."
             return false
         }
-        let resolvedCategory = TextNormalizer.normalizeSingleLine(categoryName) ?? liveQueue.catalogServices[idx].categoryName
+        let resolvedCategory = TextNormalizer.normalizeSingleLine(categoryName)
+        guard let resolvedCategory else {
+            lastErrorMessage = "Category cannot be blank."
+            return false
+        }
         let updated = CatalogServiceOption(
             id: id,
             categoryName: resolvedCategory,
@@ -458,25 +465,149 @@ public final class OwnerHubViewModel: ObservableObject {
         return url
     }
 
-    // MARK: - Tab 5: Membership Refresh / Restore
+    // MARK: - Tab 5: Membership Refresh / Purchase / Restore
 
-    public func restorePurchases() async {
-        let result = await storeAdapter.restorePurchases()
-        if case .online(let snapshot) = result {
+    public func purchaseSubscription(productId: String) async {
+        guard !isProcessingPurchase else { return }
+        isProcessingPurchase = true
+        membershipStatusMessage = nil
+        defer { isProcessingPurchase = false }
+
+        let result = await storeAdapter.purchase(productId: productId)
+        switch result {
+        case .purchased(let snapshot):
             let transition = EntitlementStateMachine.applyOnlineRefresh(
                 snapshot: snapshot,
                 cache: &entitlementCache,
                 salonState: &entitlementState
             )
             entitlementBanners = transition.banners
-            for entTech in entitlementState.technicians {
-                if var tech = liveQueue.shiftState.technicians[entTech.id] {
-                    tech.activeStatus = entTech.activeStatus
-                    liveQueue.shiftState.technicians[entTech.id] = tech
-                }
-            }
+            syncTechnicianStatusesFromEntitlement()
             persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
             persistSalonConfig()
+            membershipStatusMessage = "Subscription updated to \(entitlementState.currentTier.rawValue.capitalized)."
+        case .pending:
+            membershipStatusMessage = "Purchase is pending approval."
+        case .userCancelled:
+            membershipStatusMessage = nil
+        case .failed(let message):
+            membershipStatusMessage = "Purchase failed: \(message)"
+        }
+    }
+
+    public func restorePurchases() async {
+        guard !isProcessingPurchase else { return }
+        isProcessingPurchase = true
+        membershipStatusMessage = nil
+        defer { isProcessingPurchase = false }
+
+        let result = await storeAdapter.restorePurchases()
+        switch result {
+        case .online(let snapshot):
+            let transition = EntitlementStateMachine.applyOnlineRefresh(
+                snapshot: snapshot,
+                cache: &entitlementCache,
+                salonState: &entitlementState
+            )
+            entitlementBanners = transition.banners
+            syncTechnicianStatusesFromEntitlement()
+            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+            persistSalonConfig()
+            membershipStatusMessage = "Purchases restored (\(entitlementState.currentTier.rawValue.capitalized))."
+        case .unreachable:
+            membershipStatusMessage = "Unable to reach the App Store. Check your internet connection and try again."
+        }
+    }
+
+    // MARK: - Tab 6: Encrypted Backup Export & Safe Restore
+
+    public func exportEncryptedBackup(
+        password: String,
+        language: AppLanguage,
+        keychain: KeychainStoring = KeychainStore()
+    ) throws -> URL {
+        guard let normalizedPassword = TextNormalizer.normalizeBackupPassword(password) else {
+            throw CryptoEngineError.invalidSecret
+        }
+        let storedOwnerHash: String? = (try? keychain.get(.ownerCredentialHash)) ?? nil
+        let storedRecoveryKey: String? = (try? keychain.get(.localRecoveryKey)) ?? nil
+        let ownerHash = storedOwnerHash ?? ""
+        let recoveryKey = storedRecoveryKey ?? ""
+
+        let payload = PortableSalonBackupPayload(
+            schemaVersion: 1,
+            sourcePlatform: "ios",
+            salonName: liveQueue.salonName,
+            appLanguage: language.rawValue,
+            lastResetDate: liveQueue.shiftState.lastResetDate,
+            cachedTier: entitlementState.currentTier,
+            pendingDowngradeTier: entitlementState.pendingDowngradeTier,
+            cloudBackupEnabled: false,
+            cloudKeyMode: .password,
+            ownerAuthMode: liveQueue.ownerAuthMode,
+            ownerCredentialHash: ownerHash,
+            localRecoveryKey: recoveryKey,
+            shiftState: liveQueue.shiftState
+        )
+        let archiveData = try OfflineBackupArchiveService.exportArchive(payload: payload, password: normalizedPassword)
+        let url = try OfflineBackupArchiveService.stageTemporaryBackupFile(
+            archiveData: archiveData,
+            salonName: liveQueue.salonName,
+            dateString: liveQueue.shiftState.shiftDate
+        )
+        exportedBackupURL = url
+        return url
+    }
+
+    public func restoreEncryptedBackup(
+        from url: URL,
+        password: String,
+        keychain: KeychainStoring = KeychainStore()
+    ) async throws -> SafeRestoreOutcome {
+        guard let normalizedPassword = TextNormalizer.normalizeBackupPassword(password) else {
+            throw CryptoEngineError.invalidSecret
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+        }
+        let archiveData = try Data(contentsOf: url)
+        let coordinator = SafeRestoreCoordinator(
+            keychain: keychain,
+            storeAdapter: storeAdapter,
+            clock: clock
+        )
+        let tz = TimeZone(identifier: timezoneIdentifier) ?? .current
+        let todayLocal = clock.todayLocalDateString(timeZone: tz)
+        let outcome = try await coordinator.executeSafeRestore(
+            archiveData: archiveData,
+            secret: normalizedPassword,
+            todayLocalDate: todayLocal,
+            initiatedFromOwnerHub: true,
+            categoryCCache: &entitlementCache
+        )
+        if let persistenceStore {
+            persistenceStore.persistRestoredSalon(outcome: outcome)
+            if let snapshot = try persistenceStore.loadHydrationSnapshot(keychainStore: keychain, clock: clock) {
+                hydrate(from: snapshot)
+                return outcome
+            }
+        }
+        liveQueue.salonName = outcome.restoredPayload.salonName
+        liveQueue.shiftState = outcome.restoredPayload.shiftState
+        entitlementState = outcome.finalSalonState
+        if let lang = AppLanguage(rawValue: outcome.restoredPayload.appLanguage) {
+            localization?.setLanguage(lang)
+        }
+        return outcome
+    }
+
+    private func syncTechnicianStatusesFromEntitlement() {
+        for entTech in entitlementState.technicians {
+            if var tech = liveQueue.shiftState.technicians[entTech.id] {
+                tech.activeStatus = entTech.activeStatus
+                liveQueue.shiftState.technicians[entTech.id] = tech
+            }
         }
     }
 

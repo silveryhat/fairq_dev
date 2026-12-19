@@ -46,7 +46,16 @@ public struct QuickSetupWizardView: View {
                 }
 
                 Section(header: Text(localization.string(for: "setup.owner_pin.title"))) {
-                    TextField(localization.string(for: "setup.owner_pin.placeholder"), text: $ownerPin6)
+                    TextField(
+                        localization.string(for: "setup.owner_pin.placeholder"),
+                        text: Binding(
+                            get: { ownerPin6 },
+                            set: { raw in
+                                let digits = raw.filter(\.isNumber)
+                                ownerPin6 = String(digits.prefix(6))
+                            }
+                        )
+                    )
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.center)
                         .font(.system(size: 32, weight: .bold, design: .monospaced))

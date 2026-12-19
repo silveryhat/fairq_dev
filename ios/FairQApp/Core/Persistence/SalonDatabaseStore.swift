@@ -87,9 +87,17 @@ public struct SalonConfigUpdateSnapshot: Sendable {
 /// so all salon configuration, technicians, shifts, services, split ledgers, and events survive cold restarts.
 public final class SalonDatabaseStore: @unchecked Sendable {
     public let databaseManager: DatabaseManager
+    public var onError: (@Sendable (String) -> Void)?
 
-    public init(databaseManager: DatabaseManager) {
+    public init(databaseManager: DatabaseManager, onError: (@Sendable (String) -> Void)? = nil) {
         self.databaseManager = databaseManager
+        self.onError = onError
+    }
+
+    private func reportPersistenceError(_ error: Error, context: String) {
+        let message = "Failed to save \(context): \(error.localizedDescription)"
+        NSLog("[FairQ Persistence] %@", message)
+        onError?(message)
     }
 
     public func hasSavedSalon() -> Bool {
@@ -446,7 +454,9 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 let nextOrder = try ServiceCategoryRecord.fetchCount(db)
                 try Self.upsertCatalogOption(option, sortOrder: nextOrder, createdAtMs: nowMs, in: db)
             }
-        } catch {}
+        } catch {
+            reportPersistenceError(error, context: "service catalog")
+        }
     }
 
     public func deleteCatalogService(id: String) {
@@ -457,7 +467,9 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     try existing.update(db)
                 }
             }
-        } catch {}
+        } catch {
+            reportPersistenceError(error, context: "service deletion")
+        }
     }
 
     // MARK: - Runtime State Persistence
@@ -487,7 +499,9 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     arguments: [state.lastResetDate, nowMs]
                 )
             }
-        } catch {}
+        } catch {
+            reportPersistenceError(error, context: "queue state")
+        }
     }
 
     public func recordMidnightReset(
@@ -535,7 +549,9 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     arguments: [state.lastResetDate, nowMs]
                 )
             }
-        } catch {}
+        } catch {
+            reportPersistenceError(error, context: "midnight reset")
+        }
     }
 
     public func updateSalonConfig(
@@ -572,7 +588,9 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 config.updatedAtMs = nowMs
                 try config.update(db)
             }
-        } catch {}
+        } catch {
+            reportPersistenceError(error, context: "salon settings")
+        }
     }
 
     public func persistRestoredSalon(
@@ -609,7 +627,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     ownerAuthMode: payload.ownerAuthMode.rawValue,
                     ownerPinHash: payload.ownerCredentialHash,
                     cloudBackupEnabled: payload.cloudBackupEnabled,
-                    cloudKeyMode: payload.cloudKeyMode.rawValue,
+                    cloudKeyMode: payload.cloudKeyMode == .recoveryKey ? "recovery_key" : "passphrase",
                     sourcePlatform: payload.sourcePlatform,
                     lastResetDate: state.lastResetDate,
                     cachedTier: outcome.finalSalonState.currentTier.rawValue,
@@ -635,7 +653,9 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 try Self.upsertShiftState(state, pinHashesByTechId: [:], nowMs: nowMs, in: db)
                 _ = try Self.loadOrSeedCatalogServices(in: db, nowMs: nowMs)
             }
-        } catch {}
+        } catch {
+            reportPersistenceError(error, context: "restored salon")
+        }
     }
 
     // MARK: - Internal SQLite Helpers

@@ -55,6 +55,31 @@ public struct LiveQueueScreen: View {
                     Divider().background(FairQTheme.borderWarm)
                 }
 
+                if let queueError = viewModel.lastErrorMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundColor(.red)
+                        Text(queueError)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(FairQTheme.espresso)
+                            .lineLimit(2)
+                        Spacer()
+                        Button {
+                            viewModel.lastErrorMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(FairQTheme.lateAmberBg)
+                    Divider().background(FairQTheme.borderWarm)
+                }
+
                 // Core Responsive Workspace
                 if isTablet {
                     tabletWorkspace(size: geo.size)

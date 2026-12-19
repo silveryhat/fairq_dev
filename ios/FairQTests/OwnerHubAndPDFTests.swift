@@ -162,5 +162,14 @@ final class OwnerHubAndPDFTests: XCTestCase {
         hub.deleteService(id: preset.id)
         XCTAssertEqual(liveQueue.catalogServices.count, beforeDelete - 1)
         XCTAssertNil(liveQueue.catalogServices.first(where: { $0.id == preset.id }))
+
+        // Blank category rejected
+        let second = liveQueue.catalogServices.first!
+        XCTAssertFalse(hub.updateService(id: second.id, name: second.name, priceCents: second.priceCents, stationType: second.stationType, categoryName: "   "))
+        XCTAssertNotNil(hub.lastErrorMessage)
+
+        // Queue action error surfaces cleanly instead of failing silently
+        liveQueue.clockIn(techId: "non-existent-id")
+        XCTAssertNotNil(liveQueue.lastErrorMessage)
     }
 }
