@@ -6,6 +6,7 @@ import UIKit
 /// and Free-tier BannerAdSlotView governed strictly by `AdVisibilityPolicy`.
 public struct OwnerHubView: View {
     @ObservedObject public var viewModel: OwnerHubViewModel
+    public var liveDisplayManager: LiveDisplayManager?
     @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     public var isOnline: Bool
@@ -21,10 +22,12 @@ public struct OwnerHubView: View {
 
     public init(
         viewModel: OwnerHubViewModel,
+        liveDisplayManager: LiveDisplayManager? = nil,
         isOnline: Bool = true,
         onReturnToQueue: @escaping () -> Void
     ) {
         self.viewModel = viewModel
+        self.liveDisplayManager = liveDisplayManager
         self.isOnline = isOnline
         self.onReturnToQueue = onReturnToQueue
     }
@@ -64,6 +67,7 @@ public struct OwnerHubView: View {
                     tabButton(.technicians, title: localization.string(for: "hub.tab.technicians"))
                     tabButton(.services, title: localization.string(for: "hub.tab.services"))
                     tabButton(.history, title: localization.string(for: "hub.tab.history"))
+                    tabButton(.liveDisplay, title: localization.string(for: "hub.tab.live_display"))
                     tabButton(.membership, title: localization.string(for: "hub.tab.membership"))
                     tabButton(.backupAndReset, title: localization.string(for: "hub.tab.backup"))
                 }
@@ -82,6 +86,23 @@ public struct OwnerHubView: View {
                 case .technicians: techniciansTab
                 case .services: servicesTab
                 case .history: historyTab
+                case .liveDisplay:
+                    if let manager = liveDisplayManager {
+                        LiveDisplaySettingsTabView(manager: manager) {
+                            viewModel.selectedTab = .membership
+                        }
+                    } else {
+                        LiveDisplaySettingsTabView(
+                            manager: LiveDisplayManager(
+                                liveQueue: viewModel.liveQueue,
+                                ownerHub: viewModel,
+                                localization: localization,
+                                enableSystemSideEffects: false
+                            )
+                        ) {
+                            viewModel.selectedTab = .membership
+                        }
+                    }
                 case .membership: membershipTab
                 case .backupAndReset: Tab6BackupAndResetView(viewModel: viewModel)
                 }
@@ -438,10 +459,10 @@ public struct OwnerHubView: View {
             }
 
             Section(header: Text("Plans")) {
-                Button("Upgrade to Standard ($12/mo — up to 12 techs)") {
+                Button("Upgrade to Standard ($12/mo — up to 12 techs, 2 live displays)") {
                     Task { _ = await viewModel.storeAdapter.purchase(productId: FairQProductIDs.standardMonthly) }
                 }
-                Button("Upgrade to Pro ($18/mo — up to 25 techs)") {
+                Button("Upgrade to Pro ($18/mo — up to 25 techs, 5 live displays)") {
                     Task { _ = await viewModel.storeAdapter.purchase(productId: FairQProductIDs.proMonthly) }
                 }
                 Button(localization.string(for: "hub.membership.redeem_code")) {

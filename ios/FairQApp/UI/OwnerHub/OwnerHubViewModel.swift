@@ -7,6 +7,7 @@ public enum OwnerHubTab: String, CaseIterable, Identifiable {
     case technicians
     case services
     case history
+    case liveDisplay
     case membership
     case backupAndReset
 

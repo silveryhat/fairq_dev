@@ -27,6 +27,19 @@ public enum SubscriptionTier: String, Codable, Equatable, Comparable, CaseIterab
         }
     }
 
+    /// Maximum simultaneous local Wi-Fi Live Queue Display viewers allowed for this plan.
+    public var liveDisplayViewerCap: Int {
+        switch self {
+        case .free: return 0
+        case .standard: return 2
+        case .pro: return 5
+        }
+    }
+
+    public var supportsLiveDisplay: Bool {
+        liveDisplayViewerCap > 0
+    }
+
     public var isPaid: Bool {
         self != .free
     }

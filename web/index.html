@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nail Salon FairQ — Fair Turn Rotation for Busy Nail Salons</title>
+  <meta name="description" content="A calm, transparent 2.5D isometric front-desk turn rotation app for nail salons. Built for shared iPads and phones, fully bilingual in English and Vietnamese.">
+  <meta name="theme-color" content="#FAF3E8">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Nail Salon FairQ — Fair Turn Rotation for Busy Nail Salons">
+  <meta property="og:description" content="A calm, transparent 2.5D isometric front-desk turn rotation app for nail salons. Built for shared iPads and phones, offline-first, and bilingual in English and Vietnamese.">
+  <meta property="og:image" content="assets/app_icon.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/png" href="assets/app_icon.png">
+  <link rel="apple-touch-icon" href="assets/app_icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Spectral:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#demo" data-i18n="nav.skip">Skip to interactive demo</a>
+
+  <!-- Top Navigation -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Nail Salon FairQ">
+        <span class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+            <circle cx="18" cy="18" r="16.5" fill="#FFFDF9" stroke="#E4D6C3" stroke-width="1.5"/>
+            <path d="M18 9.2C15.8 13 15.8 18.8 18 23.2C20.2 18.8 20.2 13 18 9.2Z" fill="#6F998E"/>
+            <path d="M18 23.2C13.6 21.8 10.6 17.8 10.5 13.8C13.8 14.5 16.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
+            <path d="M18 23.2C22.4 21.8 25.4 17.8 25.5 13.8C22.2 14.5 19.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
+            <path d="M12.2 25.2H23.8" stroke="#C87A5A" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">Nail Salon FairQ</span>
+      </a>
+
+      <div class="header-actions">
+        <nav class="header-nav-pills" aria-label="Primary navigation">
+          <a class="nav-pill" href="#demo" data-i18n="nav.demo">Live Demo</a>
+          <a class="nav-pill" href="#fair-math" data-i18n="nav.how">How It Works</a>
+        </nav>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi" aria-pressed="false">Tiếng Việt</button>
+        </div>
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          id="mobile-menu-btn"
+          aria-expanded="false"
+          aria-controls="mobile-menu-panel"
+          aria-label="Menu"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+          <span data-i18n="nav.menu">Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-menu-panel" id="mobile-menu-panel" hidden>
+      <div class="container mobile-menu-inner">
+        <nav class="mobile-menu-links" aria-label="Mobile navigation">
+          <a class="mobile-menu-link" href="#demo" data-i18n="nav.demo">Live Demo</a>
+          <a class="mobile-menu-link" href="#fair-math" data-i18n="nav.how">How It Works</a>
+        </nav>
+        <div class="mobile-menu-lang">
+          <div class="lang-toggle" role="group" aria-label="Language">
+            <button type="button" class="lang-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang="vi" aria-pressed="false">Tiếng Việt</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section + Live Three.js 3D Salon Diorama -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title" data-i18n="hero.title">Fair turns for busy nail salons.</h1>
+          <p class="hero-lead" data-i18n="hero.lead">
+            A calm front-desk kiosk that pairs an interactive 2.5D salon floor with exact 1:10 turn-point rotation—built for shared iPads and phones, offline-first, and bilingual in English and Vietnamese.
+          </p>
+
+          <div class="hero-ctas" id="download">
+            <a class="btn btn-primary btn-lg" href="#app-store-soon" id="app-store-btn">
+              <svg class="btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+              </svg>
+              <span data-i18n="hero.cta.appstore">Free on the App Store</span>
+            </a>
+          </div>
+
+          <p class="hero-platform-note" data-i18n="hero.platform">
+            For iPad &amp; iPhone (iOS 15+) · Works 100% offline · Android coming soon
+          </p>
+
+          <dl class="hero-facts">
+            <div class="hero-fact">
+              <dt data-i18n="hero.fact1.val">$10 = 1.0 pt</dt>
+              <dd data-i18n="hero.fact1.label">Exact 0.1-pt ledger, zero guesswork</dd>
+            </div>
+            <div class="hero-fact">
+              <dt data-i18n="hero.fact2.val">EN · VI</dt>
+              <dd data-i18n="hero.fact2.label">Instant live language toggle</dd>
+            </div>
+            <div class="hero-fact">
+              <dt data-i18n="hero.fact3.val">Up to 25</dt>
+              <dd data-i18n="hero.fact3.label">Stations scale automatically</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- 5-Configuration Salon Floor Showcase Carousel -->
+        <div class="hero-stage" aria-label="Salon floor configuration showcase">
+          <div class="showcase-carousel" id="showcase-carousel">
+            <div class="showcase-stage">
+              <div class="showcase-track" id="showcase-track"></div>
+            </div>
+
+            <div class="showcase-bar">
+              <div class="showcase-caption">
+                <h2 class="showcase-name" id="showcase-name">Classic Warm Oak &amp; Space Gray</h2>
+                <p class="showcase-meta" id="showcase-meta"></p>
+              </div>
+              <div class="showcase-dots" id="showcase-dots" role="tablist" aria-label="Salon configurations"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Live Demo Section (Directly Below Hero) -->
+    <section class="demo-section" id="demo">
+      <div class="container">
+        <div class="section-intro demo-intro">
+          <div>
+            <h2 class="section-title" data-i18n="demo.title">Try the real FairQ front desk right here</h2>
+            <p class="section-subtitle" data-i18n="demo.subtitle">
+              Assign walk-ins or appointments, split transfers by dollar amount, tap idle technicians to say hi, feed the koi fish, toggle the wall sconces, or customize the salon decor—no download required.
+            </p>
+          </div>
+        </div>
+
+        <!-- Kiosk App Frame -->
+        <div class="kiosk-shell">
+          <!-- Top Bar -->
+          <div class="kiosk-topbar">
+            <div class="kiosk-salon-id">
+              <span class="brand-emblem brand-emblem-sm" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="26" height="26" fill="none">
+                  <circle cx="18" cy="18" r="16.5" fill="#FFFDF9" stroke="#E4D6C3" stroke-width="1.5"/>
+                  <path d="M18 9.2C15.8 13 15.8 18.8 18 23.2C20.2 18.8 20.2 13 18 9.2Z" fill="#6F998E"/>
+                  <path d="M18 23.2C13.6 21.8 10.6 17.8 10.5 13.8C13.8 14.5 16.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
+                  <path d="M18 23.2C22.4 21.8 25.4 17.8 25.5 13.8C22.2 14.5 19.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
+                </svg>
+              </span>
+              <span class="kiosk-salon-name" data-i18n="demo.salon_name">Lotus Nail &amp; Spa (Demo)</span>
+            </div>
+
+            <div class="kiosk-topbar-right">
+              <div class="kiosk-stats" id="demo-stats-bar">
+                <span class="stat-pill stat-served" id="stat-served">Served: 0</span>
+                <span class="stat-pill stat-busy" id="stat-busy">Busy: 2</span>
+                <span class="stat-pill stat-idle" id="stat-idle">Idle: 3</span>
+                <span class="stat-pill stat-late" id="stat-late">Late: 0</span>
+              </div>
+
+              <button type="button" class="kiosk-reset-btn" id="demo-reset-btn" title="Reset Demo Salon">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+                <span data-i18n="demo.reset">Reset</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Split Workspace: 2.5D Salon Floor (Left) + Live Queue Roster (Right) -->
+          <div class="kiosk-workspace">
+            <div class="kiosk-floor-pane">
+              <canvas id="demo-floor-canvas" aria-label="Interactive 2.5D isometric nail salon floor"></canvas>
+              <div class="floor-toast" id="demo-floor-toast" role="status" aria-live="polite"></div>
+
+              <div class="floor-overlay-bar">
+                <div class="mode-pill-toggle" role="group" aria-label="Floor animation mode">
+                  <button type="button" class="mode-pill is-active" data-floor-mode="live" data-i18n="demo.mode.live">Live</button>
+                  <button type="button" class="mode-pill" data-floor-mode="static" data-i18n="demo.mode.static">Static</button>
+                </div>
+              </div>
+            </div>
+
+            <aside class="kiosk-roster-pane" aria-label="Live Fair Turn Queue">
+              <div class="roster-action-bar">
+                <button type="button" class="btn btn-primary roster-assign-btn" id="demo-open-assign">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                  </svg>
+                  <span data-i18n="demo.btn.assign">Assign</span>
+                </button>
+                <button type="button" class="btn btn-outline roster-clockin-btn" id="demo-open-clockin">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14"/>
+                  </svg>
+                  <span data-i18n="demo.btn.clockin">Clock In</span>
+                </button>
+              </div>
+
+              <div class="roster-scroll" id="demo-roster-list"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing CTA Section -->
+    <section class="closing-cta-section" id="get-fairq">
+      <div class="container">
+        <div class="closing-cta-card">
+          <div class="closing-cta-copy">
+            <h2 class="section-title" data-i18n="cta.title">Bring calm, fair turns to your front desk</h2>
+            <p class="closing-cta-subtitle" data-i18n="cta.subtitle">
+              Start with your whole team in under two minutes—bilingual in English and Vietnamese, 100% offline-ready, and free for up to 4 technicians.
+            </p>
+          </div>
+          <div class="closing-cta-actions">
+            <a class="btn btn-primary btn-lg" href="#app-store-soon">
+              <svg class="btn-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+              </svg>
+              <span data-i18n="hero.cta.appstore">Free on the App Store</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Combined Editorial Proof Band: 1:10 Fair Turn Math <-> Built for Real Nail Salons -->
+    <section class="story-band" id="fair-math">
+      <div class="container story-split">
+        <div class="story-copy-panel" id="story-copy-panel" data-parallax="0.06">
+          <div class="story-copy story-copy-face is-active" data-copy-side="front">
+            <h2 class="section-title" data-i18n="math.title">Every turn is transparent down to 0.1 point</h2>
+            <p class="story-text" data-i18n="math.body">
+              No hidden algorithms or front-desk favoritism. Every service converts cleanly at $10 = 1.0 pt, sorts available technicians by lowest daily points (breaking ties by earliest idle timestamp), and records every appointment reduction, late grace, and split transfer in a readable shift log.
+            </p>
+            <ul class="story-list">
+              <li>
+                <strong data-i18n="math.item1.title">Walk-Ins &amp; Appointments</strong>
+                <span data-i18n="math.item1.desc">Apply configurable appointment point reductions automatically, or adjust a single service's points on the fly with clear preview copy.</span>
+              </li>
+              <li>
+                <strong data-i18n="math.item2.title">Clean Dollar Split Transfers</strong>
+                <span data-i18n="math.item2.desc">Hand off a manicure or pedicure mid-service with a live dollar slider so both technicians get exact credit.</span>
+              </li>
+              <li>
+                <strong data-i18n="math.item3.title">Optional Late-Arrival Rule</strong>
+                <span data-i18n="math.item3.desc">Automatically applies a fair catch-up penalty when a technician clocks in past your salon's grace window.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="story-copy story-copy-face" data-copy-side="back" aria-hidden="true">
+            <h2 class="section-title" data-i18n="salon.title">Designed for the way nail salons actually run</h2>
+            <p class="story-text" data-i18n="salon.body">
+              From bilingual front desks to patchy salon Wi-Fi, FairQ stays fast, private, and calm all day—without forcing cloud accounts or monthly per-seat fees.
+            </p>
+            <ul class="story-list">
+              <li>
+                <strong data-i18n="salon.item1.title">True English &amp; Tiếng Việt Parity</strong>
+                <span data-i18n="salon.item1.desc">Switch the entire kiosk, event log, and exported shift PDF reports between English and Vietnamese in one tap.</span>
+              </li>
+              <li>
+                <strong data-i18n="salon.item2.title">Offline-First with Encrypted Backups</strong>
+                <span data-i18n="salon.item2.desc">All queue and shift data stay locally in SQLite on your device. Export AES-256 encrypted .fairqbackup archives anytime.</span>
+              </li>
+              <li>
+                <strong data-i18n="salon.item3.title">Owner Hub &amp; Technician Portal</strong>
+                <span data-i18n="salon.item3.desc">PIN-protected owner settings, custom service menus, PDF shift summaries, and a self-service tech portal for avatars &amp; 30/60/90-day turn records.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="flip-card-stage" data-parallax="-0.06">
+          <canvas
+            id="proof-flip-canvas"
+            class="flip-3d-canvas"
+            role="button"
+            tabindex="0"
+            aria-pressed="false"
+            aria-label="3D Fair Turn Ledger Example card — click to rotate"
+          ></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Salon-Style Ornamental Divider -->
+    <div class="salon-divider" aria-hidden="true">
+      <div class="container salon-divider-inner">
+        <span class="salon-divider-line"></span>
+        <span class="salon-divider-emblem">
+          <svg viewBox="0 0 64 32" width="56" height="28" fill="none">
+            <path d="M8 16C14 16 18 13 22 10C19.5 14 19.5 18 22 22C18 19 14 16 8 16Z" fill="#C87A5A" opacity="0.45"/>
+            <path d="M56 16C50 16 46 13 42 10C44.5 14 44.5 18 42 22C46 19 50 16 56 16Z" fill="#C87A5A" opacity="0.45"/>
+            <path d="M32 5C29.4 10.2 29.4 17.6 32 23.5C34.6 17.6 34.6 10.2 32 5Z" fill="#6F998E"/>
+            <path d="M32 23.5C26.4 21.8 22.8 17.2 22.6 12.2C26.8 13.1 30.1 17.2 32 23.5Z" fill="#6F998E" opacity="0.72"/>
+            <path d="M32 23.5C37.6 21.8 41.2 17.2 41.4 12.2C37.2 13.1 33.9 17.2 32 23.5Z" fill="#6F998E" opacity="0.72"/>
+            <path d="M24 26.5H40" stroke="#C87A5A" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="salon-divider-line"></span>
+      </div>
+    </div>
+
+    <!-- FAQ Accordion Section -->
+    <section class="faq-section" id="faq" aria-labelledby="faq-heading">
+      <div class="container faq-container">
+        <div class="faq-header">
+          <h2 class="section-title" id="faq-heading" data-i18n="faq.title">Common questions from salon owners</h2>
+          <p class="section-subtitle" data-i18n="faq.subtitle">Simple, honest answers—no tech jargon required.</p>
+        </div>
+
+        <div class="faq-list" id="faq-list">
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q1">What does FairQ actually do for my salon?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a1">It replaces your paper turn list or whiteboard. Whenever a client walks in, FairQ shows you who is next so every technician gets a fair turn without arguing.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q2">How does it decide who goes next?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a2">Every $10 of work equals 1.0 point. Whoever has the fewest points goes next. If two people have the same points, the one who has been waiting longer goes first.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q3">Do I need Wi-Fi or the internet for it to work?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a3">No! FairQ works 100% offline. Even if your salon's Wi-Fi goes down on a busy Saturday, your turn list keeps working normally.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q4">Can my team use it in Vietnamese and English?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a4">Yes. Tap the language button at the top and everything—buttons, service names, and reports—switches between English and Vietnamese right away.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q5">What if a technician hands off a client halfway through?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a5">Tap Transfer, pick the second technician, and slide the dollar bar to split the price. Both technicians get the exact right points.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q6">What happens to appointments or technicians who arrive late?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a6">You can turn on automatic point rules for appointments and late arrivals in Owner Settings. Once you set them, FairQ does the math for you every time.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q7">Do my technicians need to download anything on their own phones?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a7">No. You only need one iPad or iPhone at your front desk. Everyone's turns, breaks, and points are managed right there.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q8">Can technicians change their own points or settings?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a8">No. Your Owner Hub is locked with a secret 6-digit PIN that only you know, so no one can change the rules or erase turns.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q9">What happens at the end of the night? Do I have to erase everything?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a9">No! You can save or print a PDF summary of the day, and FairQ automatically resets everyone's points to zero at midnight for a fresh start tomorrow.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span class="faq-q" data-i18n="faq.q10">How much does it cost to try?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel" hidden>
+              <p data-i18n="faq.a10">It is free to start with up to 4 technicians—no credit card needed. You only upgrade if you have a bigger team.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <!-- Trust Pillars Strip -->
+      <div class="footer-trust-strip">
+        <div class="trust-pillar">
+          <span class="trust-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+            </svg>
+          </span>
+          <div>
+            <strong data-i18n="footer.trust1.title">100% Offline-First</strong>
+            <span data-i18n="footer.trust1.desc">On-device SQLite—works even when salon Wi-Fi drops</span>
+          </div>
+        </div>
+        <div class="trust-pillar">
+          <span class="trust-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          </span>
+          <div>
+            <strong data-i18n="footer.trust2.title">AES-256 Encrypted Backups</strong>
+            <span data-i18n="footer.trust2.desc">PIN-locked Owner Hub &amp; Keychain-secured credentials</span>
+          </div>
+        </div>
+        <div class="trust-pillar">
+          <span class="trust-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+            </svg>
+          </span>
+          <div>
+            <strong data-i18n="footer.trust3.title">True EN &amp; Tiếng Việt Parity</strong>
+            <span data-i18n="footer.trust3.desc">Every button, shift log &amp; PDF report in both languages</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Footer Columns -->
+      <div class="footer-grid">
+        <div class="footer-brand-col">
+          <a class="footer-brand-lockup" href="#top">
+            <span class="brand-emblem" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                <circle cx="18" cy="18" r="16.5" fill="#FFFDF9" stroke="#E4D6C3" stroke-width="1.5"/>
+                <path d="M18 9.2C15.8 13 15.8 18.8 18 23.2C20.2 18.8 20.2 13 18 9.2Z" fill="#6F998E"/>
+                <path d="M18 23.2C13.6 21.8 10.6 17.8 10.5 13.8C13.8 14.5 16.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
+                <path d="M18 23.2C22.4 21.8 25.4 17.8 25.5 13.8C22.2 14.5 19.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
+                <path d="M12.2 25.2H23.8" stroke="#C87A5A" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="brand-name">Nail Salon FairQ</span>
+          </a>
+          <p class="footer-mission" data-i18n="footer.tagline">Calm, fair turn rotation for modern nail salons—built for shared front-desk iPads and iPhones.</p>
+          <span class="footer-platform-badge" data-i18n="footer.badge">iOS 15+ · No Cloud Account Required</span>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-col-title" data-i18n="footer.col1.title">Built for Fairness</h3>
+          <ul class="footer-col-list">
+            <li data-i18n="footer.col1.i1">$10 = 1.0 pt transparent ledger</li>
+            <li data-i18n="footer.col1.i2">Live dollar-split transfers</li>
+            <li data-i18n="footer.col1.i3">Clean midnight auto-reset</li>
+            <li data-i18n="footer.col1.i4">Exportable shift PDF summaries</li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-col-title" data-i18n="footer.col2.title">Resources</h3>
+          <ul class="footer-col-list footer-nav-list">
+            <li><a href="#get-fairq" data-i18n="hero.cta.appstore">Download on the App Store</a></li>
+            <li><a href="#faq" data-i18n="footer.faq_link">Owner FAQ</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Bottom Legal Bar -->
+      <div class="footer-bottom">
+        <div class="footer-meta">
+          <button type="button" class="footer-link-btn" id="open-privacy-btn" data-i18n="footer.privacy">Privacy</button>
+        </div>
+        <span class="footer-copyright">© 2026 Nail Salon FairQ</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Interactive Demo Modals -->
+  <div class="modal-backdrop" id="demo-modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="demo-modal-title">
+      <div class="modal-header">
+        <button type="button" class="modal-link" id="demo-modal-cancel" data-i18n="common.cancel">Cancel</button>
+        <h3 class="modal-title" id="demo-modal-title">Assign</h3>
+        <button type="button" class="modal-link modal-link-primary" id="demo-modal-confirm" data-i18n="common.confirm">Confirm</button>
+      </div>
+      <div class="modal-body" id="demo-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- App Store Placeholder Toast -->
+  <div class="page-toast" id="page-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="demo.js?v=7"></script>
+  <script type="module" src="flip3d.js?v=7"></script>
+</body>
+</html>

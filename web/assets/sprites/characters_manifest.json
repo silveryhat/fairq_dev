@@ -1,0 +1,656 @@
+{
+  "pivot_px": {
+    "x": 200,
+    "y": 434
+  },
+  "fish_pivot_px": {
+    "x": 128,
+    "y": 96
+  },
+  "techs": {
+    "tech_m_01": {
+      "idle": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_01_idle_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_01_idle_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "walk": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_01_walk_SE.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_01_walk_NW.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_work": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_01_seated_work_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_01_seated_work_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "wave": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_01_wave_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_01_wave_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "air_kiss": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_01_air_kiss_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_01_air_kiss_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    },
+    "tech_f_01": {
+      "idle": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_01_idle_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_01_idle_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "walk": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_01_walk_SE.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_01_walk_NW.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_work": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_01_seated_work_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_01_seated_work_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "wave": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_01_wave_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_01_wave_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "air_kiss": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_01_air_kiss_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_01_air_kiss_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    },
+    "tech_m_02": {
+      "idle": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_02_idle_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_02_idle_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "walk": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_02_walk_SE.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_02_walk_NW.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_work": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_02_seated_work_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_02_seated_work_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "wave": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_02_wave_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_02_wave_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "air_kiss": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_02_air_kiss_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_02_air_kiss_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    },
+    "tech_f_02": {
+      "idle": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_02_idle_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 10,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_02_idle_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 10,
+          "fps": 12
+        }
+      },
+      "walk": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_02_walk_SE.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_02_walk_NW.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_work": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_02_seated_work_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_02_seated_work_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "wave": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_02_wave_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_02_wave_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "air_kiss": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_02_air_kiss_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_02_air_kiss_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    },
+    "tech_f_03": {
+      "idle": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_03_idle_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 10,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_03_idle_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 10,
+          "fps": 12
+        }
+      },
+      "walk": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_03_walk_SE.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_03_walk_NW.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_work": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_03_seated_work_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_03_seated_work_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "wave": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_03_wave_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_03_wave_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "air_kiss": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_f_03_air_kiss_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_f_03_air_kiss_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    },
+    "tech_m_03": {
+      "idle": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_03_idle_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_03_idle_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "walk": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_03_walk_SE.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_03_walk_NW.png",
+          "frame_w": 200,
+          "frame_h": 264,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_work": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_03_seated_work_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_03_seated_work_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "wave": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_03_wave_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_03_wave_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "air_kiss": {
+        "SE": {
+          "file": "assets/sprites/characters/tech_m_03_air_kiss_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/tech_m_03_air_kiss_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    }
+  },
+  "clients": {
+    "client_f_01": {
+      "seated_nail": {
+        "SE": {
+          "file": "assets/sprites/characters/client_f_01_seated_nail_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/client_f_01_seated_nail_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_pedi": {
+        "SE": {
+          "file": "assets/sprites/characters/client_f_01_seated_pedi_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/client_f_01_seated_pedi_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_waiting": {
+        "SE": {
+          "file": "assets/sprites/characters/client_f_01_seated_waiting_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/client_f_01_seated_waiting_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    },
+    "client_m_01": {
+      "seated_nail": {
+        "SE": {
+          "file": "assets/sprites/characters/client_m_01_seated_nail_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/client_m_01_seated_nail_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_pedi": {
+        "SE": {
+          "file": "assets/sprites/characters/client_m_01_seated_pedi_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/client_m_01_seated_pedi_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      },
+      "seated_waiting": {
+        "SE": {
+          "file": "assets/sprites/characters/client_m_01_seated_waiting_SE.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        },
+        "NW": {
+          "file": "assets/sprites/characters/client_m_01_seated_waiting_NW.png",
+          "frame_w": 200,
+          "frame_h": 240,
+          "frame_count": 12,
+          "fps": 12
+        }
+      }
+    }
+  },
+  "fish": {
+    "fish_gold": {
+      "SE": {
+        "file": "assets/sprites/characters/fish_gold_SE.png",
+        "frame_w": 256,
+        "frame_h": 192,
+        "frame_count": 4,
+        "fps": 6
+      },
+      "NW": {
+        "file": "assets/sprites/characters/fish_gold_NW.png",
+        "frame_w": 256,
+        "frame_h": 192,
+        "frame_count": 4,
+        "fps": 6
+      }
+    },
+    "fish_blue": {
+      "SE": {
+        "file": "assets/sprites/characters/fish_blue_SE.png",
+        "frame_w": 256,
+        "frame_h": 192,
+        "frame_count": 4,
+        "fps": 6
+      },
+      "NW": {
+        "file": "assets/sprites/characters/fish_blue_NW.png",
+        "frame_w": 256,
+        "frame_h": 192,
+        "frame_count": 4,
+        "fps": 6
+      }
+    },
+    "fish_yellow": {
+      "SE": {
+        "file": "assets/sprites/characters/fish_yellow_SE.png",
+        "frame_w": 256,
+        "frame_h": 192,
+        "frame_count": 4,
+        "fps": 6
+      },
+      "NW": {
+        "file": "assets/sprites/characters/fish_yellow_NW.png",
+        "frame_w": 256,
+        "frame_h": 192,
+        "frame_count": 4,
+        "fps": 6
+      }
+    }
+  }
+}

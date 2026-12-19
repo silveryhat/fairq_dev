@@ -35,6 +35,7 @@ public enum QueueActiveModal: Identifiable, Equatable {
     case transfer(techId: String)
     case breakPrompt(techId: String)
     case eventLog
+    case liveDisplay
 
     public var id: String {
         switch self {
@@ -45,6 +46,7 @@ public enum QueueActiveModal: Identifiable, Equatable {
         case .transfer(let id): return "transfer_\(id)"
         case .breakPrompt(let id): return "break_\(id)"
         case .eventLog: return "eventLog"
+        case .liveDisplay: return "liveDisplay"
         }
     }
 }

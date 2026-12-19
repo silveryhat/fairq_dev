@@ -50,6 +50,9 @@ targets:
       properties:
         CFBundleDisplayName: FairQ
         NSFaceIDUsageDescription: "Use Face ID to quickly unlock FairQ for the salon owner or technicians."
+        NSLocalNetworkUsageDescription: "FairQ uses your local salon Wi-Fi network to share a view-only Live Queue Display with nearby staff phones or waiting-room TVs."
+        NSBonjourServices:
+          - _http._tcp
         UILaunchScreen: {}
         UIUserInterfaceStyle: Light
         UISupportedInterfaceOrientations:

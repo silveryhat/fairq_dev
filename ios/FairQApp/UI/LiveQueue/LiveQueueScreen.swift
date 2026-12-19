@@ -15,23 +15,29 @@ public struct LiveQueueScreen: View {
     @State private var expandedBusyTechId: String?
     @State private var expandDismissTask: Task<Void, Never>?
     public var customHeaderTitle: String?
+    public var liveDisplayManager: LiveDisplayManager?
     public var onOpenOwnerHub: (() -> Void)?
     public var onOpenTechPortal: (() -> Void)?
+    public var onOpenUpgradeToPro: (() -> Void)?
     public var onOpenDemoSettings: (() -> Void)?
     public var onDemoCTA: (() -> Void)?
 
     public init(
         viewModel: LiveQueueViewModel,
         customHeaderTitle: String? = nil,
+        liveDisplayManager: LiveDisplayManager? = nil,
         onOpenOwnerHub: (() -> Void)? = nil,
         onOpenTechPortal: (() -> Void)? = nil,
+        onOpenUpgradeToPro: (() -> Void)? = nil,
         onOpenDemoSettings: (() -> Void)? = nil,
         onDemoCTA: (() -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.customHeaderTitle = customHeaderTitle
+        self.liveDisplayManager = liveDisplayManager
         self.onOpenOwnerHub = onOpenOwnerHub
         self.onOpenTechPortal = onOpenTechPortal
+        self.onOpenUpgradeToPro = onOpenUpgradeToPro
         self.onOpenDemoSettings = onOpenDemoSettings
         self.onDemoCTA = onDemoCTA
     }
@@ -787,6 +793,15 @@ public struct LiveQueueScreen: View {
             tipBarButton(icon: "list.bullet.rectangle", label: localization.string(for: "queue.tip.event_log"), showLabel: isTablet) {
                 viewModel.activeModal = .eventLog
             }
+            if let liveDisplayManager {
+                LiveDisplayTipBarButton(
+                    manager: liveDisplayManager,
+                    label: localization.string(for: "queue.tip.live_display"),
+                    showLabel: isTablet
+                ) {
+                    viewModel.activeModal = .liveDisplay
+                }
+            }
             if let onOpenDemoSettings {
                 tipBarButton(icon: "slider.horizontal.3", label: localization.string(for: "queue.tip.demo_settings"), showLabel: isTablet) {
                     onOpenDemoSettings()
@@ -923,6 +938,59 @@ public struct LiveQueueScreen: View {
             BreakPromptModalView(viewModel: viewModel, techId: techId)
         case .eventLog:
             EventLogModalView(viewModel: viewModel)
+        case .liveDisplay:
+            if let liveDisplayManager {
+                LiveDisplayQRModalView(
+                    manager: liveDisplayManager,
+                    onUpgradeToPro: onOpenUpgradeToPro
+                )
+            }
+        }
+    }
+}
+
+private struct LiveDisplayTipBarButton: View {
+    @ObservedObject var manager: LiveDisplayManager
+    let label: String
+    let showLabel: Bool
+    let action: () -> Void
+
+    var body: some View {
+        if manager.shouldShowBottomBarButton {
+            Button(action: action) {
+                HStack(spacing: 5) {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "tv.and.mediabox")
+                            .font(.subheadline.weight(.semibold))
+                        Circle()
+                            .fill(manager.status.isRunning ? FairQTheme.statIdleText : FairQTheme.lateAmberText)
+                            .frame(width: 7, height: 7)
+                            .offset(x: 3, y: -2)
+                    }
+                    if showLabel {
+                        Text(label)
+                            .font(.caption.weight(.semibold))
+                    }
+                    if manager.connectedViewerCount > 0 {
+                        Text("\(manager.connectedViewerCount)/\(manager.viewerLimit)")
+                            .font(.caption2.bold().monospacedDigit())
+                            .foregroundColor(manager.isAtViewerLimit ? FairQTheme.upNextCoralText : FairQTheme.statIdleText)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(manager.isAtViewerLimit ? FairQTheme.upNextCoralBg : FairQTheme.statIdleBg)
+                            .cornerRadius(999)
+                    }
+                }
+                .foregroundColor(FairQTheme.espresso)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(FairQTheme.chromeSurface)
+                .cornerRadius(8)
+                .frame(minWidth: 38, minHeight: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
         }
     }
 }

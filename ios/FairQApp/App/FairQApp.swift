@@ -2,11 +2,12 @@ import SwiftUI
 
 @main
 struct FairQApp: App {
-    @StateObject private var localization = LocalizationManager()
+    @StateObject private var localization: LocalizationManager
     @StateObject private var themeManager = FairQThemeManager.shared
     @StateObject private var liveQueueViewModel: LiveQueueViewModel
     @StateObject private var ownerHubViewModel: OwnerHubViewModel
     @StateObject private var techPortalViewModel: TechnicianPortalViewModel
+    @StateObject private var liveDisplayManager: LiveDisplayManager
     @StateObject private var onboardingCoordinator: OnboardingCoordinator
 
     @State private var activePortal: ActivePortalOverlay?
@@ -24,6 +25,7 @@ struct FairQApp: App {
     }
 
     init() {
+        let loc = LocalizationManager()
         let dbManager = try? PersistenceBootstrap.launch(keychainStore: KeychainStore()).databaseManager
         let liveQueue = LiveQueueViewModel()
         let ownerHub = OwnerHubViewModel(liveQueue: liveQueue)
@@ -34,10 +36,17 @@ struct FairQApp: App {
             uniformModeProvider: { ownerHub.uniformMode },
             uniformColorHexProvider: { ownerHub.uniformColorHex }
         )
+        let liveDisplay = LiveDisplayManager(
+            liveQueue: liveQueue,
+            ownerHub: ownerHub,
+            localization: loc
+        )
 
+        _localization = StateObject(wrappedValue: loc)
         _liveQueueViewModel = StateObject(wrappedValue: liveQueue)
         _ownerHubViewModel = StateObject(wrappedValue: ownerHub)
         _techPortalViewModel = StateObject(wrappedValue: techPortal)
+        _liveDisplayManager = StateObject(wrappedValue: liveDisplay)
         _onboardingCoordinator = StateObject(
             wrappedValue: OnboardingCoordinator(databaseManager: dbManager)
         )
@@ -75,6 +84,7 @@ struct FairQApp: App {
                     case .liveQueue:
                         LiveQueueScreen(
                             viewModel: liveQueueViewModel,
+                            liveDisplayManager: liveDisplayManager,
                             onOpenOwnerHub: {
                                 liveQueueViewModel.isExternallyObscured = true
                                 activePortal = .ownerHub
@@ -82,6 +92,11 @@ struct FairQApp: App {
                             onOpenTechPortal: {
                                 liveQueueViewModel.isExternallyObscured = true
                                 activePortal = .technicianPortal
+                            },
+                            onOpenUpgradeToPro: {
+                                ownerHubViewModel.selectedTab = .membership
+                                liveQueueViewModel.isExternallyObscured = true
+                                activePortal = .ownerHub
                             }
                         )
                         .fullScreenCover(item: $activePortal, onDismiss: {
@@ -89,7 +104,10 @@ struct FairQApp: App {
                         }) { overlay in
                             switch overlay {
                             case .ownerHub:
-                                OwnerHubView(viewModel: ownerHubViewModel) {
+                                OwnerHubView(
+                                    viewModel: ownerHubViewModel,
+                                    liveDisplayManager: liveDisplayManager
+                                ) {
                                     activePortal = nil
                                 }
                                 .environmentObject(localization)
@@ -105,6 +123,12 @@ struct FairQApp: App {
             }
             .environmentObject(localization)
             .preferredColorScheme(.light)
+            .onAppear {
+                liveDisplayManager.isLiveQueueRouteActive = (onboardingCoordinator.route == .liveQueue)
+            }
+            .onChange(of: onboardingCoordinator.route) { newRoute in
+                liveDisplayManager.isLiveQueueRouteActive = (newRoute == .liveQueue)
+            }
         }
     }
 }
