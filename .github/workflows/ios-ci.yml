@@ -65,7 +65,7 @@ jobs:
   build-unsigned-ipa:
     name: Build Unsigned .ipa (Sideloadly)
     needs: test
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
     runs-on: macos-15-intel
     steps:
       - name: Checkout repository
