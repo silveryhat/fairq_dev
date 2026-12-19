@@ -13,15 +13,16 @@ Follow these steps in order before ending a work session:
 - If sprites or localization files were touched in this session, confirm `python build_assets.py --target validate` exits `0` and record the verified `en.json` / `vi.json` key parity count.
 - Note any environment checks or changes on the current machine (Work PC vs. Home PC).
 
-## 2. Update Source-of-Truth Docs (`fairq_app.md` & `shared/nail_salon_fairq_spec.txt`) as Needed
-Check whether anything completed or discovered in this session makes `fairq_app.md` or `shared/nail_salon_fairq_spec.txt` out of date—specifically:
-- New or recalibrated sprite sizes, `@1x/@2x/@3x` offsets, `pivot_px`, occlusion overlays, or 7-layer station draw orders.
-- Changes to asset manifests (`characters_manifest.json`, `furniture_manifest.json`), folder layout, or pipeline commands.
-- Completed milestones (e.g., Milestone T0 asset completion), architectural decisions, or newly added/deleted production scripts.
+## 2. Audit & Update Source-of-Truth Docs (`shared/nail_salon_fairq_spec.txt` & `fairq_app.md`)
+Do NOT only check the last few turns—cross-check **this session's work, recent `git log` commits, and `.agents/rules/handover.md`** against `shared/nail_salon_fairq_spec.txt` and `fairq_app.md` to catch any feature or milestone not yet documented in the source-of-truth docs. Specifically check for:
+- **New or changed product features & UX flows:** New screens, tabs, modals, settings, themes, tier/entitlement rules, privacy/security/networking behaviors, or Info.plist/manifest permissions (e.g., Live Queue Display, new Owner Hub / Technician Portal capabilities, Offer Codes, new floor decor/interactions).
+- **New architecture modules, milestones & Phase 2 Android parity:** New `Core/` or `UI/` subsystems, new milestones (`T11+`), XCTest exit gates, pre-release guardrails, and updated 1-to-1 platform swap mappings in `fairq_app.md` Section 4.
+- **Asset & pipeline changes:** New or recalibrated sprite sizes, `@1x/@2x/@3x` offsets, `pivot_px`, occlusion overlays, station draw orders, asset manifests (`characters_manifest.json`, `furniture_manifest.json`), folder layout, or newly added/deleted production scripts.
 
 **Rules for doc updates:**
-- If updates are needed, make **targeted, minimal edits** only to the affected sections in `fairq_app.md` and/or `shared/nail_salon_fairq_spec.txt`—never rewrite unrelated sections.
-- If nothing spec-relevant changed during this session, leave both files untouched.
+- **Reproducible detail (never terse one-liners for new features):** When a new feature or major milestone is added, document it in enough detail across `shared/nail_salon_fairq_spec.txt` (business rules, tier caps, security/privacy invariants, edge cases, UI controls) and `fairq_app.md` (milestone tasks, file/module responsibilities, platform APIs, exit gates, Phase 2 Android mapping) that a new agent reading only those two files can build the exact same feature without missing any function.
+- **Targeted edits:** Make targeted additions/updates only to the affected sections—never rewrite unrelated sections.
+- If a thorough check confirms both files are already completely up to date with all implemented features and recent commits, leave both untouched and confirm that in Step 4.
 
 ## 3. Update `.agents/rules/handover.md`
 Keep the YAML frontmatter (`trigger: always_on`) intact at the very top, preserve the **Sections 0–5** structure, and keep the file compact (**≤ 14 KB / ~120 lines**, well under the 24 KB rule truncation cap) by condensing older completed QA passes into concise one-line summaries. Update each section as follows:

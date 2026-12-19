@@ -420,8 +420,9 @@ private struct AuthenticatedTechnicianPortalView: View {
                 if viewModel.isUniformModeActive {
                     HStack(spacing: 10) {
                         Circle()
-                            .fill(FairQTheme.sageTeal)
+                            .fill(Color.fromHex(viewModel.uniformColorHex))
                             .frame(width: 18, height: 18)
+                            .overlay(Circle().stroke(FairQTheme.borderWarm, lineWidth: 1))
                         Text("\(localization.string(for: "portal.character.uniform_notice")) (\(viewModel.uniformColorHex))")
                             .font(.caption.weight(.medium))
                             .foregroundColor(FairQTheme.espresso)

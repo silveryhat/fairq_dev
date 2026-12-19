@@ -127,4 +127,40 @@ final class OwnerHubAndPDFTests: XCTestCase {
         liveQueue.finishActiveService(for: t1!.id)
         XCTAssertTrue(hub.softDeleteTechnician(techId: t1!.id))
     }
+
+    func testSalonSettingsDefaultsGenderAddEditTechAndEditDeleteServices() {
+        let liveQueue = LiveQueueViewModel(shiftState: ShiftState(), furnitureStore: nil, characterCache: nil)
+        liveQueue.bellChimeEnabled = false
+        let hub = OwnerHubViewModel(
+            liveQueue: liveQueue,
+            entitlementState: SalonEntitlementState(currentTier: .free)
+        )
+
+        // Default tab is Salon
+        XCTAssertEqual(hub.selectedTab, .salonInfo)
+
+        // Gender-aware technician creation
+        let maleTech = hub.addTechnician(displayName: "Kevin", pin4: "1234", gender: .male)
+        XCTAssertEqual(maleTech?.presetId, "tech_m_01")
+        let femaleTech = hub.addTechnician(displayName: "Bebe", pin4: "5678", gender: .female)
+        XCTAssertEqual(femaleTech?.presetId, "tech_f_01")
+
+        // Edit technician name, avatar preset, and PIN
+        XCTAssertTrue(hub.updateTechnician(techId: maleTech!.id, displayName: "Kevin Tran", presetId: "tech_m_03", newPin4: "9876"))
+        XCTAssertEqual(liveQueue.shiftState.technicians[maleTech!.id]?.displayName, "Kevin Tran")
+        XCTAssertEqual(liveQueue.shiftState.technicians[maleTech!.id]?.presetId, "tech_m_03")
+
+        // Edit preset service
+        let preset = liveQueue.catalogServices.first!
+        XCTAssertTrue(hub.updateService(id: preset.id, name: "Signature Manicure", priceCents: 3200, stationType: .nailDesk, categoryName: "Manicures"))
+        let updated = liveQueue.catalogServices.first(where: { $0.id == preset.id })
+        XCTAssertEqual(updated?.name, "Signature Manicure")
+        XCTAssertEqual(updated?.priceCents, 3200)
+
+        // Delete preset service
+        let beforeDelete = liveQueue.catalogServices.count
+        hub.deleteService(id: preset.id)
+        XCTAssertEqual(liveQueue.catalogServices.count, beforeDelete - 1)
+        XCTAssertNil(liveQueue.catalogServices.first(where: { $0.id == preset.id }))
+    }
 }

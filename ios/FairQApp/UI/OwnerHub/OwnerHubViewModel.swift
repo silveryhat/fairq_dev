@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 
 public enum OwnerHubTab: String, CaseIterable, Identifiable {
-    case dashboard
     case salonInfo
     case technicians
     case services
@@ -21,11 +20,17 @@ public enum UniformMode: String, CaseIterable, Codable, Sendable {
 
 @MainActor
 public final class OwnerHubViewModel: ObservableObject {
-    @Published public var selectedTab: OwnerHubTab = .dashboard
-    @Published public var salonAddress: String = ""
+    @Published public var selectedTab: OwnerHubTab = .salonInfo
+    @Published public var salonAddress: String = "" {
+        didSet { if !isHydrating { persistSalonConfig() } }
+    }
     @Published public var timezoneIdentifier: String = TimeZone.current.identifier
-    @Published public var uniformMode: UniformMode = .presetColors
-    @Published public var uniformColorHex: String = "#6F998E"
+    @Published public var uniformMode: UniformMode = .presetColors {
+        didSet { if !isHydrating { persistSalonConfig() } }
+    }
+    @Published public var uniformColorHex: String = "#6F998E" {
+        didSet { if !isHydrating { persistSalonConfig() } }
+    }
     @Published public var omitDollarValuesInPDF: Bool = false
     @Published public var entitlementState: SalonEntitlementState
     @Published public var entitlementCache: CategoryCEntitlementCache
@@ -38,6 +43,9 @@ public final class OwnerHubViewModel: ObservableObject {
     public let storeAdapter: StoreAdapter
     public let adProvider: any BannerAdProvider
     public let clock: ClockProviding
+    public let persistenceStore: SalonDatabaseStore?
+    private weak var localization: LocalizationManager?
+    private var isHydrating: Bool = false
 
     public init(
         liveQueue: LiveQueueViewModel,
@@ -45,7 +53,9 @@ public final class OwnerHubViewModel: ObservableObject {
         entitlementCache: CategoryCEntitlementCache = CategoryCEntitlementCache(),
         storeAdapter: StoreAdapter = StoreKit2Adapter(),
         adProvider: (any BannerAdProvider)? = nil,
-        clock: ClockProviding = SystemClock()
+        clock: ClockProviding = SystemClock(),
+        persistenceStore: SalonDatabaseStore? = nil,
+        localization: LocalizationManager? = nil
     ) {
         self.liveQueue = liveQueue
         self.entitlementState = entitlementState
@@ -53,7 +63,58 @@ public final class OwnerHubViewModel: ObservableObject {
         self.storeAdapter = storeAdapter
         self.adProvider = adProvider ?? NoOpBannerAdProvider()
         self.clock = clock
+        self.persistenceStore = persistenceStore ?? liveQueue.persistenceStore
+        self.localization = localization
         self.nextTechCreationSeq = liveQueue.shiftState.technicians.count
+        self.liveQueue.onConfigChanged = { [weak self] in
+            self?.persistSalonConfig()
+        }
+    }
+
+    public func hydrate(from snapshot: SalonHydrationSnapshot) {
+        isHydrating = true
+        defer { isHydrating = false }
+
+        liveQueue.hydrate(from: snapshot)
+        salonAddress = snapshot.salonAddress
+        timezoneIdentifier = snapshot.timezoneIdentifier
+        uniformMode = snapshot.uniformMode
+        uniformColorHex = snapshot.uniformColorHex
+        nextTechCreationSeq = snapshot.nextTechCreationSeq
+        entitlementState = SalonEntitlementState(
+            isInitializedSalon: true,
+            currentTier: snapshot.cachedTier,
+            pendingDowngradeTier: snapshot.pendingDowngradeTier
+        )
+        syncEntitlementTechnicians()
+        localization?.setLanguage(snapshot.appLanguage)
+        if FairQThemeManager.shared.currentTheme != snapshot.uiTheme {
+            FairQThemeManager.shared.currentTheme = snapshot.uiTheme
+        }
+    }
+
+    public func persistSalonConfig() {
+        guard !isHydrating, let persistenceStore else { return }
+        let snapshot = SalonConfigUpdateSnapshot(
+            salonName: liveQueue.salonName,
+            salonAddress: salonAddress,
+            timezoneIdentifier: timezoneIdentifier,
+            appLanguage: localization?.language ?? .en,
+            renderMode: liveQueue.renderMode,
+            uiTheme: FairQThemeManager.shared.currentTheme,
+            seasonalTheme: liveQueue.seasonalTheme,
+            uniformMode: uniformMode,
+            uniformColorHex: uniformColorHex,
+            lateRuleEnabled: liveQueue.shiftState.lateRule.enabled,
+            lateRuleGraceMinutes: liveQueue.shiftState.lateRule.graceMinutes,
+            appointmentReductionPct: liveQueue.appointmentReductionPct,
+            bellChimeEnabled: liveQueue.bellChimeEnabled,
+            rosterDensity: liveQueue.rosterDensity,
+            lastResetDate: liveQueue.shiftState.lastResetDate,
+            cachedTier: entitlementState.currentTier,
+            pendingDowngradeTier: entitlementState.pendingDowngradeTier
+        )
+        persistenceStore.updateSalonConfig(snapshot)
     }
 
     public var activeShiftMetrics: ShiftMetricsSummary {
@@ -76,27 +137,56 @@ public final class OwnerHubViewModel: ObservableObject {
         let postDate = clock.todayLocalDateString(timeZone: newTZ)
         let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
 
-        _ = MidnightResetEngine.applyTimezoneChangeGuard(
+        let prevSessionId = liveQueue.shiftState.shiftSessionId
+        let outcome = MidnightResetEngine.applyTimezoneChangeGuard(
             preChangeTodayLocalDate: preDate,
             postChangeTodayLocalDate: postDate,
             nowMs: nowMs,
             state: &liveQueue.shiftState
         )
         timezoneIdentifier = newTimezoneId
+
+        if outcome.ranPreChangeMidnightReset {
+            let newSessionId = liveQueue.shiftState.shiftSessionId
+            let closedServices = liveQueue.shiftState.services.values.filter { $0.shiftSessionId == prevSessionId }
+            if !closedServices.isEmpty {
+                let existingIds = Set(liveQueue.historicalServices.map(\.id))
+                liveQueue.historicalServices.append(contentsOf: closedServices.filter { !existingIds.contains($0.id) })
+            }
+            liveQueue.shiftState.services = liveQueue.shiftState.services.filter { $0.shiftSessionId == newSessionId }
+            liveQueue.stationMap.seatsByTechId.removeAll()
+            liveQueue.eventLog.removeAll()
+            persistenceStore?.recordMidnightReset(
+                closedShiftSessionId: prevSessionId,
+                newShiftSessionId: newSessionId,
+                newShiftDate: liveQueue.shiftState.shiftDate,
+                state: liveQueue.shiftState,
+                pinHashesByTechId: liveQueue.pinHashesByTechId,
+                nowMs: nowMs
+            )
+        }
+        persistSalonConfig()
     }
 
     public func setLateRuleEnabled(_ enabled: Bool) {
         FairTurnQueueEngine.setLateRuleEnabled(enabled, state: &liveQueue.shiftState)
+        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+        persistSalonConfig()
     }
 
     public func setLateRuleGraceMinutes(_ minutes: Int) {
         liveQueue.shiftState.lateRule.graceMinutes = min(max(minutes, 0), 120)
+        persistSalonConfig()
     }
 
     // MARK: - Tab 2: My Technicians (Deterministic Starter Preset, Soft-Delete, Compaction & Reactivation)
 
     @discardableResult
-    public func addTechnician(displayName: String, pin4: String) -> QueuedTechnician? {
+    public func addTechnician(
+        displayName: String,
+        pin4: String,
+        gender: CharacterPresetGender? = nil
+    ) -> QueuedTechnician? {
         guard let normalized = TextNormalizer.normalizeSingleLine(displayName) else {
             lastErrorMessage = "Technician name cannot be blank."
             return nil
@@ -111,7 +201,27 @@ public final class OwnerHubViewModel: ObservableObject {
             return nil
         }
 
-        let presetId = SalonConstants.starterPresetId(forCreationSeq: nextTechCreationSeq)
+        let presetId: String
+        if let gender {
+            let pool = CuratedCharacterPreset.allPresets
+                .filter { $0.gender == gender }
+                .map(\.presetId)
+            let usedInPool = Set(
+                liveQueue.shiftState.technicians.values
+                    .filter { $0.activeStatus != .deleted }
+                    .map(\.presetId)
+            )
+            if let firstUnused = pool.first(where: { !usedInPool.contains($0) }) {
+                presetId = firstUnused
+            } else {
+                let genderCount = liveQueue.shiftState.technicians.values
+                    .filter { $0.presetId.hasPrefix(gender == .male ? "tech_m_" : "tech_f_") }
+                    .count
+                presetId = pool[genderCount % max(1, pool.count)]
+            }
+        } else {
+            presetId = SalonConstants.starterPresetId(forCreationSeq: nextTechCreationSeq)
+        }
         nextTechCreationSeq += 1
 
         let tech = QueuedTechnician(
@@ -125,8 +235,60 @@ public final class OwnerHubViewModel: ObservableObject {
             liveQueue.pinHashesByTechId[tech.id] = pinHash
         }
         syncEntitlementTechnicians()
+        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
         lastErrorMessage = nil
         return tech
+    }
+
+    @discardableResult
+    public func updateTechnician(
+        techId: String,
+        displayName: String,
+        presetId: String,
+        newPin4: String? = nil
+    ) -> Bool {
+        guard var tech = liveQueue.shiftState.technicians[techId], tech.activeStatus != .deleted else {
+            lastErrorMessage = "Technician not found."
+            return false
+        }
+        guard let normalized = TextNormalizer.normalizeSingleLine(displayName) else {
+            lastErrorMessage = "Technician name cannot be blank."
+            return false
+        }
+        guard SalonConstants.starterPresetIds.contains(presetId) else {
+            lastErrorMessage = "Invalid avatar preset."
+            return false
+        }
+        if let pin4 = newPin4, !pin4.isEmpty {
+            guard AuthService.validateTechPin(pin4) else {
+                lastErrorMessage = "Technician PIN must be 4 digits."
+                return false
+            }
+            if let pinHash = try? CryptoEngine.hashCredential(pin4) {
+                liveQueue.pinHashesByTechId[techId] = pinHash
+                liveQueue.authService.resetTechLockout(techId: techId)
+            }
+        }
+
+        let previousPresetId = tech.presetId
+        tech.displayName = normalized
+        tech.presetId = presetId
+        liveQueue.shiftState.technicians[techId] = tech
+
+        if previousPresetId != presetId, let cache = liveQueue.characterCache {
+            let stillInUse = liveQueue.shiftState.technicians.values.contains {
+                $0.id != techId && $0.activeStatus == .active && $0.presetId == previousPresetId
+            }
+            if !stillInUse {
+                cache.evictTech(presetId: previousPresetId)
+            }
+            _ = cache.bustAvatar2D(presetId: presetId)
+            _ = cache.techSheet(presetId: presetId, anim: "idle", angle: .se)
+        }
+
+        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+        lastErrorMessage = nil
+        return true
     }
 
     public func softDeleteTechnician(techId: String) -> Bool {
@@ -150,6 +312,8 @@ public final class OwnerHubViewModel: ObservableObject {
                     salonState: &entitlementState
                 )
             }
+            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+            persistSalonConfig()
             lastErrorMessage = nil
             return true
         } catch {
@@ -170,6 +334,7 @@ public final class OwnerHubViewModel: ObservableObject {
         tech.activeStatus = .active
         liveQueue.shiftState.technicians[techId] = tech
         syncEntitlementTechnicians()
+        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
         lastErrorMessage = nil
         return true
     }
@@ -180,6 +345,7 @@ public final class OwnerHubViewModel: ObservableObject {
             liveQueue.pinHashesByTechId[techId] = pinHash
         }
         liveQueue.authService.resetTechLockout(techId: techId)
+        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
         return pin
     }
 
@@ -198,18 +364,64 @@ public final class OwnerHubViewModel: ObservableObject {
             lastErrorMessage = "A service with that name already exists."
             return false
         }
-        liveQueue.catalogServices.append(
-            CatalogServiceOption(
-                id: UUID().uuidString,
-                categoryName: categoryName,
-                name: normalized,
-                priceCents: priceCents,
-                customBaseTenths: nil,
-                stationType: stationType
-            )
+        let newOption = CatalogServiceOption(
+            id: UUID().uuidString,
+            categoryName: categoryName,
+            name: normalized,
+            priceCents: priceCents,
+            customBaseTenths: nil,
+            stationType: stationType
         )
+        liveQueue.catalogServices.append(newOption)
+        persistenceStore?.saveCatalogService(newOption)
         lastErrorMessage = nil
         return true
+    }
+
+    @discardableResult
+    public func updateService(
+        id: String,
+        name: String,
+        priceCents: Int,
+        stationType: StationType,
+        categoryName: String
+    ) -> Bool {
+        guard let idx = liveQueue.catalogServices.firstIndex(where: { $0.id == id }) else {
+            lastErrorMessage = "Service not found."
+            return false
+        }
+        guard let normalized = TextNormalizer.normalizeSingleLine(name), priceCents >= 0 else {
+            lastErrorMessage = "Invalid service name or price."
+            return false
+        }
+        let duplicate = liveQueue.catalogServices.contains {
+            $0.id != id &&
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .caseInsensitiveCompare(normalized) == .orderedSame
+        }
+        guard !duplicate else {
+            lastErrorMessage = "A service with that name already exists."
+            return false
+        }
+        let resolvedCategory = TextNormalizer.normalizeSingleLine(categoryName) ?? liveQueue.catalogServices[idx].categoryName
+        let updated = CatalogServiceOption(
+            id: id,
+            categoryName: resolvedCategory,
+            name: normalized,
+            priceCents: priceCents,
+            customBaseTenths: liveQueue.catalogServices[idx].customBaseTenths,
+            stationType: stationType
+        )
+        liveQueue.catalogServices[idx] = updated
+        persistenceStore?.saveCatalogService(updated)
+        lastErrorMessage = nil
+        return true
+    }
+
+    public func deleteService(id: String) {
+        liveQueue.catalogServices.removeAll { $0.id == id }
+        persistenceStore?.deleteCatalogService(id: id)
+        lastErrorMessage = nil
     }
 
     // MARK: - Tab 4: Bundled-Font PDF Export
@@ -257,6 +469,14 @@ public final class OwnerHubViewModel: ObservableObject {
                 salonState: &entitlementState
             )
             entitlementBanners = transition.banners
+            for entTech in entitlementState.technicians {
+                if var tech = liveQueue.shiftState.technicians[entTech.id] {
+                    tech.activeStatus = entTech.activeStatus
+                    liveQueue.shiftState.technicians[entTech.id] = tech
+                }
+            }
+            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+            persistSalonConfig()
         }
     }
 

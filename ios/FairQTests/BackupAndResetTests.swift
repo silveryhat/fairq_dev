@@ -221,7 +221,7 @@ final class BackupAndResetTests: XCTestCase {
         XCTAssertNil(freshCatC.restoreDate)
     }
 
-    func testFactoryResetCountdownClampingAcrossRebootAndWipeRetainsCategoryC() throws {
+    func testImmediateFactoryResetValidatesInputsAndWipeRetainsCategoryC() throws {
         let db = try DatabaseManager(directoryURL: tempDir)
         XCTAssertTrue(FileManager.default.fileExists(atPath: db.databaseURL.path))
 
@@ -232,35 +232,30 @@ final class BackupAndResetTests: XCTestCase {
         try keychain.set("pro", for: .storeVerifiedTier)
         try keychain.set("2026-12-16", for: .lastUnlockedDate)
 
-        let resetMgr = FactoryResetManager(keychain: keychain, clock: clock)
+        let resetMgr = FactoryResetManager(keychain: keychain)
 
         // Wrong salon name rejected
         XCTAssertThrowsError(
-            try resetMgr.initiateReset(enteredSalonName: "Wrong Salon", expectedSalonName: "Royal Nail & Spa", ownerCredential: "654321", authService: auth)
+            try resetMgr.executeImmediateReset(
+                enteredSalonName: "Wrong Salon",
+                expectedSalonName: "Royal Nail & Spa",
+                ownerCredential: "654321",
+                authService: auth,
+                databaseDirectoryURL: tempDir
+            )
         ) { error in
             XCTAssertEqual(error as? FactoryResetError, .salonNameMismatch)
         }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: db.databaseURL.path))
 
-        // Valid normalized salon name + Owner PIN schedules 1-hour reset
-        try resetMgr.initiateReset(
+        // Valid normalized salon name + Owner PIN immediately wipes SQLite DB + Category (A) + Category (B), RETAINING Category (C)!
+        try resetMgr.executeImmediateReset(
             enteredSalonName: "  Royal Nail & Spa  ",
             expectedSalonName: "Royal Nail & Spa",
             ownerCredential: "654321",
-            authService: auth
+            authService: auth,
+            databaseDirectoryURL: tempDir
         )
-        XCTAssertEqual(resetMgr.bannerMinutesRemaining(), 60)
-
-        // Simulate app relaunch + backward clock tampering (-5 hours): remaining clamps to <= 3600s (60 min)!
-        clock.bootSessionId = "boot-2"
-        clock.monotonicUptimeSeconds = 100
-        clock.nowWallClock = clock.nowWallClock.addingTimeInterval(-5 * 3600)
-        XCTAssertEqual(resetMgr.remainingSeconds(), 3600)
-        XCTAssertEqual(resetMgr.bannerMinutesRemaining(), 60)
-        XCTAssertFalse(try resetMgr.executeIfDue(databaseDirectoryURL: tempDir))
-
-        // Advance past 1 hour -> executeIfDue wipes SQLite DB + Category (A) + Category (B), RETAINING Category (C)!
-        clock.nowWallClock = clock.nowWallClock.addingTimeInterval(6 * 3600 + 5)
-        XCTAssertTrue(try resetMgr.executeIfDue(databaseDirectoryURL: tempDir))
         XCTAssertFalse(FileManager.default.fileExists(atPath: db.databaseURL.path))
         XCTAssertNil(try keychain.get(.ownerCredentialHash))
         XCTAssertNil(try keychain.get(.lastUnlockedDate))

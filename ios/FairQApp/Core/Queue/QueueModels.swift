@@ -32,7 +32,7 @@ public struct LateRuleConfig: Codable, Equatable, Sendable {
     }
 }
 
-public struct QueuedTechnician: Codable, Equatable, Sendable {
+public struct QueuedTechnician: Identifiable, Codable, Equatable, Sendable {
     public var id: String
     public var displayName: String
     public var presetId: String

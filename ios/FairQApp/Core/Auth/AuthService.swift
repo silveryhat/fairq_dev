@@ -12,7 +12,6 @@ public enum AuthPromptContext: Equatable, Sendable {
     case ownerOverride
     case dualPinOwner
     case tab6SecurityConfirmation
-    case factoryResetCancellation
     case factoryResetInitiation
     case postRestoreGate
 
@@ -23,7 +22,7 @@ public enum AuthPromptContext: Equatable, Sendable {
         case .factoryResetInitiation, .postRestoreGate:
             return false
         case .dailyLockUnlock, .ownerHubLogin, .ownerOverride, .dualPinOwner,
-             .tab6SecurityConfirmation, .factoryResetCancellation:
+             .tab6SecurityConfirmation:
             return true
         }
     }

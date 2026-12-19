@@ -220,11 +220,12 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
   3. Build standalone First-Launch Quick Setup Wizard (defaults, Store-Only Tier Resolution, mandatory PIN + Recovery Key save confirmation).
 - Exit Gate: Verify Sandbox state never leaks to SQLite and Quick Setup initializes both last_reset_date and last_unlocked_date.
 
-### Milestone T8 — Owner Management Hub (Dashboard & Tabs 1-5 + Bundled-Font PDF Export)
+### Milestone T8 — Salon Settings (Tabs & Bundled-Font PDF Export)
 - Tasks:
-  1. Build persistent header ("View / Open Queue"), Owner Dashboard (live shift_session_id stats, banners), and Tab 1 (with embedded 0-fps static floor preview, Mon-Sun hours, Uniform Mode/Color setting, Timezone Change Guard).
-  2. Build Tab 2 (My Technicians: deterministic starter `preset_id` assignment across the 12 curated presets on add, PIN gen/reset, soft-delete + compaction/downgrade hooks), Tab 3 (Salon Services: US starter catalog, protected "Add-ons / Custom", Appointment Reduction %), and Tab 5 (Membership + StoreKit 2 paywall).
-  3. Build Tab 4 (Shift History + offline UTF-8 PDF export): MUST render exclusively using the bundled NotoSans / DejaVuSans .ttf font from shared/Fonts/ (NEVER iOS SF Pro / systemFont) so Vietnamese diacritics, layout, and pagination match Phase 2 Android PdfDocument output, supporting "Omit Dollar Values" + native Share Sheet.
+  1. Build 85% × 85% blurred modal presentation (`FairQApp.swift`), persistent header ("Close"), default **Salon** tab (with non-interactive full-floor 0-fps static preview below Interface Theme, App Language under Timezone, Uniform Settings with native `ColorPicker` wheel + live mini tech preview, Additional Queue Logics combining Late Rule + Appointment Point Reduction %, Mon-Sun hours, Timezone Change Guard), and **History** tab (merged live shift summary + offline UTF-8 PDF export).
+  2. Build **Technicians** tab (gender picker, numeric 4-digit PIN, edit name/gender/avatar/PIN, soft-delete + compaction/downgrade hooks), **Services** tab (US starter catalog, protected "Add-ons / Custom", edit/delete any service), and **Membership** tab (StoreKit 2 paywall + Offer Codes).
+  3. Build **History** offline UTF-8 PDF export: MUST render exclusively using the bundled NotoSans / DejaVuSans .ttf font from shared/Fonts/ (NEVER iOS SF Pro / systemFont) so Vietnamese diacritics, layout, and pagination match Phase 2 Android PdfDocument output, supporting "Omit Dollar Values" + native Share Sheet.
+  4. Wire full runtime SQLite persistence (`SalonDatabaseStore.swift`, `v2_runtime_persistence_columns` migration) for cold-launch hydration, queue mutations, technicians/services CRUD, and midnight resets.
 - Exit Gate: Exported Vietnamese & English PDFs render all diacritics cleanly with bundled .ttf font; Tab 1 static preview updates immediately on edits.
 
 ### Milestone T9 — Tab 6 Backup/Restore, CloudSyncOrchestrator, .fairqbackup & Factory Reset
@@ -232,7 +233,7 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
   1. Implement .fairqbackup local export (temp excluded cache dir, UIActivityViewController Share Sheet with custom UTType + password reminder) and import (UIDocumentPickerViewController + "Open In" routing).
   2. Strictly separate CloudBackupProvider protocol (CloudKitProvider on iOS; GoogleDriveAppDataProvider on Phase 2 Android) from the platform-neutral CloudSyncOrchestrator (State Matrix 1 -> 2 -> 3 -> 4, Post-Restore Unlinked State).
   3. Implement Safe Restore Sequence (Pre-Restore Gate -> Sealing -> Phase 1 Date Check -> Phase 2 Target Entitlement -> Phase 3 Quota/Reconciliation -> Post-Restore Auth Gate).
-  4. Implement 1-Hour Factory Reset (Salon Name + PIN confirmation, monotonic + clamped wall-clock countdown, cross-screen banner + Cancel, full wipe retaining Category (C)).
+  4. Implement Immediate Factory Reset (exact Salon Name + Owner PIN confirmation + alert, immediate wipe of SQLite DB + Category (A) + Category (B) retaining Category (C)).
 - Exit Gate: Test same-platform online/offline restore, simulated cross-platform .fairqbackup restore, and Factory Reset expiration across app relaunch.
 
 ### Milestone T10 — Technician Portal & Final Spec Audit
@@ -240,6 +241,20 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
   1. Build Technician Portal (2D Avatar Picker excluding deleted, My Profile, 2.5D Curated Character Preset Picker letting technicians switch among the 12 Female/Male presets with animated 2.5D + 2D bust preview and live floor/roster cache refresh, My Records 30/60/90 days).
   2. Run full regression pass against every requirement in shared/nail_salon_fairq_spec.txt (and asset preset spec overrides documented above).
 - Exit Gate: Full XCTest suite green + Simulator verification on iPad & iPhone in both en and vi.
+
+### Milestone T11 — Local Wi-Fi Live Queue Display (Read-Only HTTP/SSE Viewer)
+- Tasks:
+  1. Declare `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_http._tcp`) in `ios/project.yml` so iOS 15+ permits local LAN `NWListener` sockets on the salon Wi-Fi.
+  2. Implement `Core/LiveDisplay/` (decoupled from SwiftUI views for clean Phase 2 Android parity):
+     - `LiveDisplayModels.swift` & `LiveDisplayPrivacy`: Defines `LiveDisplayMode` (`floor_and_roster`, `roster_only`), `LiveDisplayStatus` (`disabled`, `waitingForWifi`, `running(url, port)`, `failed`), `LiveDisplayThemeColors` (mapping all 4 `InterfaceTheme` presets), `LiveDisplayFloorSnapshot` (single-source-of-truth coordinates serialized from `SalonFloorLayout`), `LiveDisplayStateSnapshot` (`schemaVersion: 1`), and `LiveDisplayPrivacy.buildSnapshot(...)` (strictly omitting TURN pts, prices, phone numbers, PINs, and emptying roster/floor when Daily Lock `isLocked == true`; plus `abbreviateClientName` `"First L."`).
+     - `LiveDisplayViewerRegistry.swift`: Thread-safe `NSLock` slot manager with CSPRNG 8-char unambiguous token (`23456789ABCDEFGHJKMNPQRSTUVWXYZ`), constant-time token validation, persistent `deviceId` slot replacement on browser refresh, paid-tier caps (`Free`: 0, `Standard`: 2, `Pro`: 5), `updateLimit(_:)` excess eviction, and `rotateTokenAndDisconnectAll()`.
+     - `LiveDisplayHTTPServer.swift`: Pure-Swift `NWListener` HTTP/1.1 + SSE server on preferred TCP port `8484` (ephemeral fallback if busy) + POSIX `getifaddrs` Wi-Fi IPv4 discovery (`en0` preferred, skipping `127.x` and `169.254.x.x`). Strictly rejects non-`GET`/`HEAD` (`405`), validates `?k=<token>` (`403` / SSE `event: unauthorized`), serves `/`, `/index.html`, `/state`, `/events?k=<token>&d=<deviceId>` (with 15s `: keepalive` heartbeats, `event: state`, `event: limit`, `event: unauthorized`), `/font/NotoSans-Regular.ttf`, and `/assets/<path>` guarded by `safeAssetURL` path-traversal checks (`.png`/`.json` only inside bundled `Assets/`).
+     - `LiveDisplayHTMLTemplate.swift`: Passive zero-interaction HTML5/CSS/JS viewer (`pointer-events: none; user-select: none`, CSP headers, `NotoSans-Regular.ttf` `@font-face`, `localStorage` `deviceId`, `EventSource` + `/state` bootstrap, `floor_and_roster` 2.5D HTML5 `<canvas>` renderer using `SalonFloorLayout` coordinates & bundled sprite sheets, `roster_only` cards + waiting list, Daily Lock `"Salon Closed"` overlay, and `limit` 10s auto-retry overlay).
+     - `LiveDisplayManager.swift`: `@MainActor` coordinator observing `LiveQueueViewModel` (`100ms` debounced push), `OwnerHubViewModel` tier changes, `LocalizationManager`, `FairQThemeManager`, `UIApplication` foreground/background lifecycle (pausing without rotating token), `NWPathMonitor`, `UIApplication.shared.isIdleTimerDisabled` screen-awake policy, and `CIQRCodeGenerator` (`240pt`, level `M`) QR image generation. *(Pre-release guardrail: `qaUnlockBypassEnabled` MUST be removed before App Store release.)*
+  3. Build Front-Desk UI:
+     - `UI/OwnerHub/LiveDisplaySettingsTabView.swift`: Dedicated `Live Display` tab in `OwnerHubView` (Free preview + upgrade CTA/toggle routing to Membership; Paid screen-awake acknowledgement, master toggle, Display Mode picker, viewer count, and `"Disconnect All & New QR"`).
+     - `UI/Modals/LiveDisplayQRModalView.swift` & `LiveQueueScreen.swift` bottom Tip Bar button (shown next to `Event Log` only when unlocked, enabled, and awake-acknowledged; displays live status, `active/limit` pill, Pro upgrade banner when Standard hits `2/2`, QR code + copyable URL, 4-step instructions, and `"Disconnect All & New QR"` alert).
+- Exit Gate: `LiveDisplayTests` verify token validation, viewer cap replacement/eviction, path-traversal rejection, `405`/`403` HTTP enforcement, privacy filtering & Daily Lock redaction, and `isIdleTimerDisabled` / tier-downgrade lifecycle.
 
 
 4. PHASE 2 ANDROID PORT ROADMAP (WHEN READY AFTER iOS)
@@ -253,4 +268,5 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
   - CoreGraphics/Metal Sprite Sheet Cache -> Skia / Compose ImageBitmap `CharacterSpriteSheetCache` (frame slicing + GPU `scale(-1f, 1f)` mirroring + LRU eviction)
   - UIGraphicsPDFRenderer -> android.graphics.pdf.PdfDocument + StaticLayout using bundled .ttf font
   - UIActivityViewController / UIDocumentPickerViewController -> FileProvider content:// (application/octet-stream) + Intent.ACTION_SEND / SAF ACTION_CREATE_DOCUMENT / ACTION_OPEN_DOCUMENT
+  - LiveDisplayHTTPServer (`NWListener`) + `NWPathMonitor` + `isIdleTimerDisabled` + `CIQRCodeGenerator` -> Embedded Ktor CIO / local `ServerSocket` HTTP+SSE server on port `8484` + `ConnectivityManager.NetworkCallback` (Wi-Fi IPv4) + `WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON` + ZXing QR bitmap (reusing the exact `LiveDisplayStateSnapshot` JSON schema and HTML5/JS viewer template)
 - Verification Gate: Android JUnit suite MUST decrypt all iOS-generated golden .fairqbackup files in shared/test_vectors/crypto/ and pass all shared/test_vectors/queue/ assertions before UI QA.

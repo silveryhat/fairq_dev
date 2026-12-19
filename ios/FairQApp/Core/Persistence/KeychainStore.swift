@@ -25,8 +25,6 @@ public enum KeychainCategoryBKey: String, CaseIterable, Sendable {
     case biometricsEnabled = "biometrics_enabled"
     case cachedCloudPassphrase = "cached_cloud_passphrase"
     case cloudSyncStateJSON = "cloud_sync_state_json"
-    case factoryResetExecuteAt = "factory_reset_execute_at"
-    case factoryResetMonotonicAnchor = "factory_reset_monotonic_anchor"
 }
 
 /// Keys belonging to Category (C): Device-Local Store Entitlement Cache & Anchors.

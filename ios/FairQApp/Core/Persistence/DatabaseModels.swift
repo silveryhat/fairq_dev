@@ -73,8 +73,65 @@ public struct SalonConfigRecord: Codable, FetchableRecord, PersistableRecord, Eq
     public var lastResetDate: String?
     public var cachedTier: String
     public var pendingDowngradeTier: String?
+    public var appointmentReductionPct: Int = 0
+    public var bellChimeEnabled: Bool = true
+    public var rosterDensity: String = "normal"
     public var createdAtMs: Int64
     public var updatedAtMs: Int64
+
+    public init(
+        id: Int64 = 1,
+        salonName: String,
+        salonAddress: String? = nil,
+        timezoneIdentifier: String,
+        appLanguage: String,
+        floorPresetMode: String,
+        uiTheme: String,
+        seasonalTheme: String,
+        uniformMode: String,
+        uniformColorHex: String? = nil,
+        lateRuleEnabled: Bool,
+        lateRuleGraceMinutes: Int,
+        ownerAuthMode: String,
+        ownerPinHash: String? = nil,
+        cloudBackupEnabled: Bool,
+        cloudKeyMode: String,
+        sourcePlatform: String,
+        lastResetDate: String? = nil,
+        cachedTier: String,
+        pendingDowngradeTier: String? = nil,
+        appointmentReductionPct: Int = 0,
+        bellChimeEnabled: Bool = true,
+        rosterDensity: String = "normal",
+        createdAtMs: Int64,
+        updatedAtMs: Int64
+    ) {
+        self.id = id
+        self.salonName = salonName
+        self.salonAddress = salonAddress
+        self.timezoneIdentifier = timezoneIdentifier
+        self.appLanguage = appLanguage
+        self.floorPresetMode = floorPresetMode
+        self.uiTheme = uiTheme
+        self.seasonalTheme = seasonalTheme
+        self.uniformMode = uniformMode
+        self.uniformColorHex = uniformColorHex
+        self.lateRuleEnabled = lateRuleEnabled
+        self.lateRuleGraceMinutes = lateRuleGraceMinutes
+        self.ownerAuthMode = ownerAuthMode
+        self.ownerPinHash = ownerPinHash
+        self.cloudBackupEnabled = cloudBackupEnabled
+        self.cloudKeyMode = cloudKeyMode
+        self.sourcePlatform = sourcePlatform
+        self.lastResetDate = lastResetDate
+        self.cachedTier = cachedTier
+        self.pendingDowngradeTier = pendingDowngradeTier
+        self.appointmentReductionPct = appointmentReductionPct
+        self.bellChimeEnabled = bellChimeEnabled
+        self.rosterDensity = rosterDensity
+        self.createdAtMs = createdAtMs
+        self.updatedAtMs = updatedAtMs
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -97,6 +154,9 @@ public struct SalonConfigRecord: Codable, FetchableRecord, PersistableRecord, Eq
         case lastResetDate = "last_reset_date"
         case cachedTier = "cached_tier"
         case pendingDowngradeTier = "pending_downgrade_tier"
+        case appointmentReductionPct = "appointment_reduction_pct"
+        case bellChimeEnabled = "bell_chime_enabled"
+        case rosterDensity = "roster_density"
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
     }
@@ -134,8 +194,52 @@ public struct TechnicianRecord: Codable, FetchableRecord, PersistableRecord, Equ
     public var isLateActive: Bool
     public var latePermanentlyCleared: Bool
     public var clockedInAtMs: Int64?
+    public var turnPointsTenths: Int = 0
+    public var breakStartedAtMs: Int64?
+    public var breakRemark: String?
+    public var lateSinceMs: Int64?
     public var createdAtMs: Int64
     public var updatedAtMs: Int64
+
+    public init(
+        id: String,
+        displayName: String,
+        presetId: String,
+        creationSeq: Int,
+        pinHash: String,
+        activeStatus: String,
+        isClockedIn: Bool,
+        queueState: String,
+        queueOrder: Int,
+        isLateActive: Bool,
+        latePermanentlyCleared: Bool,
+        clockedInAtMs: Int64? = nil,
+        turnPointsTenths: Int = 0,
+        breakStartedAtMs: Int64? = nil,
+        breakRemark: String? = nil,
+        lateSinceMs: Int64? = nil,
+        createdAtMs: Int64,
+        updatedAtMs: Int64
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.presetId = presetId
+        self.creationSeq = creationSeq
+        self.pinHash = pinHash
+        self.activeStatus = activeStatus
+        self.isClockedIn = isClockedIn
+        self.queueState = queueState
+        self.queueOrder = queueOrder
+        self.isLateActive = isLateActive
+        self.latePermanentlyCleared = latePermanentlyCleared
+        self.clockedInAtMs = clockedInAtMs
+        self.turnPointsTenths = turnPointsTenths
+        self.breakStartedAtMs = breakStartedAtMs
+        self.breakRemark = breakRemark
+        self.lateSinceMs = lateSinceMs
+        self.createdAtMs = createdAtMs
+        self.updatedAtMs = updatedAtMs
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -150,6 +254,10 @@ public struct TechnicianRecord: Codable, FetchableRecord, PersistableRecord, Equ
         case isLateActive = "is_late_active"
         case latePermanentlyCleared = "late_permanently_cleared"
         case clockedInAtMs = "clocked_in_at_ms"
+        case turnPointsTenths = "turn_points_tenths"
+        case breakStartedAtMs = "break_started_at_ms"
+        case breakRemark = "break_remark"
+        case lateSinceMs = "late_since_ms"
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
     }
@@ -235,8 +343,51 @@ public struct ServiceAssignmentRecord: Codable, FetchableRecord, PersistableReco
     public var finalTenths: Int
     public var status: String
     public var isAppointment: Bool
+    public var assignedTechId: String?
+    public var queueOrder: Int = 0
+    public var serviceSequenceId: Int = 0
     public var assignedAtMs: Int64
     public var finishedAtMs: Int64?
+
+    public init(
+        id: String,
+        shiftSessionId: String,
+        clientGroupId: String,
+        rootClientGroupId: String,
+        serviceId: String? = nil,
+        serviceNameSnapshot: String,
+        priceCentsSnapshot: Int,
+        stationType: String,
+        baseTenths: Int,
+        reductionPct: Int,
+        finalTenths: Int,
+        status: String,
+        isAppointment: Bool,
+        assignedTechId: String? = nil,
+        queueOrder: Int = 0,
+        serviceSequenceId: Int = 0,
+        assignedAtMs: Int64,
+        finishedAtMs: Int64? = nil
+    ) {
+        self.id = id
+        self.shiftSessionId = shiftSessionId
+        self.clientGroupId = clientGroupId
+        self.rootClientGroupId = rootClientGroupId
+        self.serviceId = serviceId
+        self.serviceNameSnapshot = serviceNameSnapshot
+        self.priceCentsSnapshot = priceCentsSnapshot
+        self.stationType = stationType
+        self.baseTenths = baseTenths
+        self.reductionPct = reductionPct
+        self.finalTenths = finalTenths
+        self.status = status
+        self.isAppointment = isAppointment
+        self.assignedTechId = assignedTechId
+        self.queueOrder = queueOrder
+        self.serviceSequenceId = serviceSequenceId
+        self.assignedAtMs = assignedAtMs
+        self.finishedAtMs = finishedAtMs
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -252,6 +403,9 @@ public struct ServiceAssignmentRecord: Codable, FetchableRecord, PersistableReco
         case finalTenths = "final_tenths"
         case status
         case isAppointment = "is_appointment"
+        case assignedTechId = "assigned_tech_id"
+        case queueOrder = "queue_order"
+        case serviceSequenceId = "service_sequence_id"
         case assignedAtMs = "assigned_at_ms"
         case finishedAtMs = "finished_at_ms"
     }

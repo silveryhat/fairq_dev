@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct FairQApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var localization: LocalizationManager
     @StateObject private var themeManager = FairQThemeManager.shared
     @StateObject private var liveQueueViewModel: LiveQueueViewModel
@@ -11,6 +12,7 @@ struct FairQApp: App {
     @StateObject private var onboardingCoordinator: OnboardingCoordinator
 
     @State private var activePortal: ActivePortalOverlay?
+    private let persistenceStore: SalonDatabaseStore?
 
     private enum ActivePortalOverlay: Identifiable {
         case ownerHub
@@ -26,9 +28,25 @@ struct FairQApp: App {
 
     init() {
         let loc = LocalizationManager()
-        let dbManager = try? PersistenceBootstrap.launch(keychainStore: KeychainStore()).databaseManager
-        let liveQueue = LiveQueueViewModel()
-        let ownerHub = OwnerHubViewModel(liveQueue: liveQueue)
+        let isUnitTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        let keychain = KeychainStore()
+        let dbManager = isUnitTesting ? nil : (try? PersistenceBootstrap.launch(keychainStore: keychain).databaseManager)
+        let store = dbManager.map { SalonDatabaseStore(databaseManager: $0) }
+        self.persistenceStore = store
+
+        let liveQueue = LiveQueueViewModel(persistenceStore: store)
+        let ownerHub = OwnerHubViewModel(
+            liveQueue: liveQueue,
+            persistenceStore: store,
+            localization: loc
+        )
+
+        if let store,
+           let snapshot = try? store.loadHydrationSnapshot(keychainStore: keychain) {
+            ownerHub.hydrate(from: snapshot)
+            liveQueue.runMidnightResetIfNeeded(timezoneIdentifier: ownerHub.timezoneIdentifier)
+        }
+
         let techPortal = TechnicianPortalViewModel(
             liveQueue: liveQueue,
             databaseManager: dbManager,
@@ -65,6 +83,13 @@ struct FairQApp: App {
                     switch onboardingCoordinator.route {
                     case .quickStartOverSandbox:
                         QuickStartOverlayContainer(coordinator: onboardingCoordinator) { outcome in
+                            if let persistenceStore {
+                                persistenceStore.persistRestoredSalon(outcome: outcome)
+                                if let snapshot = try? persistenceStore.loadHydrationSnapshot(keychainStore: onboardingCoordinator.keychainStore) {
+                                    ownerHubViewModel.hydrate(from: snapshot)
+                                    return
+                                }
+                            }
                             liveQueueViewModel.salonName = outcome.restoredPayload.salonName
                             liveQueueViewModel.shiftState = outcome.restoredPayload.shiftState
                             ownerHubViewModel.entitlementState = outcome.finalSalonState
@@ -76,46 +101,94 @@ struct FairQApp: App {
                         InteractiveSandboxView(coordinator: onboardingCoordinator)
                     case .quickSetupWizard:
                         QuickSetupWizardView(coordinator: onboardingCoordinator) { config in
-                            liveQueueViewModel.salonName = config.salonName
-                            if let lang = AppLanguage(rawValue: config.appLanguage) {
-                                localization.setLanguage(lang)
+                            if let persistenceStore,
+                               let snapshot = try? persistenceStore.loadHydrationSnapshot(keychainStore: onboardingCoordinator.keychainStore) {
+                                ownerHubViewModel.hydrate(from: snapshot)
+                            } else {
+                                liveQueueViewModel.salonName = config.salonName
+                                if let lang = AppLanguage(rawValue: config.appLanguage) {
+                                    localization.setLanguage(lang)
+                                }
                             }
                         }
                     case .liveQueue:
-                        LiveQueueScreen(
-                            viewModel: liveQueueViewModel,
-                            liveDisplayManager: liveDisplayManager,
-                            onOpenOwnerHub: {
-                                liveQueueViewModel.isExternallyObscured = true
-                                activePortal = .ownerHub
-                            },
-                            onOpenTechPortal: {
-                                liveQueueViewModel.isExternallyObscured = true
-                                activePortal = .technicianPortal
-                            },
-                            onOpenUpgradeToPro: {
-                                ownerHubViewModel.selectedTab = .membership
-                                liveQueueViewModel.isExternallyObscured = true
-                                activePortal = .ownerHub
-                            }
-                        )
-                        .fullScreenCover(item: $activePortal, onDismiss: {
-                            liveQueueViewModel.isExternallyObscured = false
-                        }) { overlay in
-                            switch overlay {
-                            case .ownerHub:
-                                OwnerHubView(
-                                    viewModel: ownerHubViewModel,
-                                    liveDisplayManager: liveDisplayManager
-                                ) {
-                                    activePortal = nil
+                        GeometryReader { geo in
+                            ZStack {
+                                LiveQueueScreen(
+                                    viewModel: liveQueueViewModel,
+                                    liveDisplayManager: liveDisplayManager,
+                                    onOpenOwnerHub: {
+                                        ownerHubViewModel.selectedTab = .salonInfo
+                                        liveQueueViewModel.isExternallyObscured = true
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            activePortal = .ownerHub
+                                        }
+                                    },
+                                    onOpenTechPortal: {
+                                        liveQueueViewModel.isExternallyObscured = true
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            activePortal = .technicianPortal
+                                        }
+                                    },
+                                    onOpenUpgradeToPro: {
+                                        ownerHubViewModel.selectedTab = .membership
+                                        liveQueueViewModel.isExternallyObscured = true
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            activePortal = .ownerHub
+                                        }
+                                    }
+                                )
+                                .blur(radius: activePortal != nil ? 10 : 0)
+                                .allowsHitTesting(activePortal == nil)
+
+                                if let overlay = activePortal {
+                                    Color.black.opacity(0.28)
+                                        .ignoresSafeArea()
+                                        .transition(.opacity)
+
+                                    Group {
+                                        switch overlay {
+                                        case .ownerHub:
+                                            OwnerHubView(
+                                                viewModel: ownerHubViewModel,
+                                                liveDisplayManager: liveDisplayManager,
+                                                onFactoryResetCompleted: {
+                                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                                        activePortal = nil
+                                                    }
+                                                    liveQueueViewModel.isExternallyObscured = false
+                                                    onboardingCoordinator.resetSandbox()
+                                                    onboardingCoordinator.route = .quickStartOverSandbox
+                                                }
+                                            ) {
+                                                withAnimation(.easeInOut(duration: 0.2)) {
+                                                    activePortal = nil
+                                                }
+                                                liveQueueViewModel.isExternallyObscured = false
+                                            }
+                                            .environmentObject(localization)
+                                        case .technicianPortal:
+                                            TechnicianPortalFlowView(viewModel: techPortalViewModel) {
+                                                withAnimation(.easeInOut(duration: 0.2)) {
+                                                    activePortal = nil
+                                                }
+                                                liveQueueViewModel.isExternallyObscured = false
+                                            }
+                                            .environmentObject(localization)
+                                        }
+                                    }
+                                    .frame(
+                                        width: geo.size.width * 0.85,
+                                        height: geo.size.height * 0.85
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                    )
+                                    .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                                 }
-                                .environmentObject(localization)
-                            case .technicianPortal:
-                                TechnicianPortalFlowView(viewModel: techPortalViewModel) {
-                                    activePortal = nil
-                                }
-                                .environmentObject(localization)
                             }
                         }
                     }
@@ -128,6 +201,21 @@ struct FairQApp: App {
             }
             .onChange(of: onboardingCoordinator.route) { newRoute in
                 liveDisplayManager.isLiveQueueRouteActive = (newRoute == .liveQueue)
+            }
+            .onChange(of: localization.language) { _ in
+                if onboardingCoordinator.route == .liveQueue {
+                    ownerHubViewModel.persistSalonConfig()
+                }
+            }
+            .onChange(of: themeManager.currentTheme) { _ in
+                if onboardingCoordinator.route == .liveQueue {
+                    ownerHubViewModel.persistSalonConfig()
+                }
+            }
+            .onChange(of: scenePhase) { newPhase in
+                if newPhase == .active && onboardingCoordinator.route == .liveQueue {
+                    liveQueueViewModel.runMidnightResetIfNeeded(timezoneIdentifier: ownerHubViewModel.timezoneIdentifier)
+                }
             }
         }
     }

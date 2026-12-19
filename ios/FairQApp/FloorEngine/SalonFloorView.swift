@@ -52,6 +52,7 @@ public struct SalonFloorView: View {
     public let activeTechnicianCount: Int
     public let renderMode: FloorRenderMode
     public let isObscured: Bool
+    public let isInteractionEnabled: Bool
     public let seasonalTheme: SeasonalFloorTheme
     public let floorTileStyle: FloorTileStyle
     public let wallSlatStyle: WallSlatStyle
@@ -116,6 +117,7 @@ public struct SalonFloorView: View {
         activeTechnicianCount: Int,
         renderMode: FloorRenderMode = .live,
         isObscured: Bool = false,
+        isInteractionEnabled: Bool = true,
         seasonalTheme: SeasonalFloorTheme = .none,
         floorTileStyle: FloorTileStyle = .oakPlank,
         wallSlatStyle: WallSlatStyle = .warmOak,
@@ -132,6 +134,7 @@ public struct SalonFloorView: View {
         self.activeTechnicianCount = activeTechnicianCount
         self.renderMode = renderMode
         self.isObscured = isObscured
+        self.isInteractionEnabled = isInteractionEnabled
         self.seasonalTheme = seasonalTheme
         self.floorTileStyle = floorTileStyle
         self.wallSlatStyle = wallSlatStyle
@@ -200,46 +203,48 @@ public struct SalonFloorView: View {
                     drawSeasonalThemeAccents(context: &context, layout: layout)
                 }
             }
-            .overlay(
-                FloorPinchPanOverlay(
-                    onPanDelta: { delta in
-                        lastInteractionDate = Date()
-                        userOffset.width += delta.width
-                        userOffset.height += delta.height
-                    },
-                    onPinchDelta: { scaleDelta, anchor in
-                        lastInteractionDate = Date()
-                        let oldScale = userScale
-                        let newScale = min(max(oldScale * scaleDelta, 0.4), 7.0)
-                        let ratio = newScale / oldScale
-                        let oldEffX = smartFit.offset.x + userOffset.width
-                        let oldEffY = smartFit.offset.y + userOffset.height
-                        let newEffX = anchor.x - (anchor.x - oldEffX) * ratio
-                        let newEffY = anchor.y - (anchor.y - oldEffY) * ratio
-                        userScale = newScale
-                        userOffset = CGSize(
-                            width: newEffX - smartFit.offset.x,
-                            height: newEffY - smartFit.offset.y
-                        )
-                    },
-                    onSingleTap: { tapPoint in
-                        lastInteractionDate = Date()
-                        handleCanvasTap(
-                            at: tapPoint,
-                            layout: layout,
-                            effectiveScale: effectiveScale,
-                            effectiveOffset: effectiveOffset
-                        )
-                    },
-                    onDoubleTap: {
-                        lastInteractionDate = Date()
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            userScale = 1.0
-                            userOffset = .zero
+            .overlay {
+                if isInteractionEnabled {
+                    FloorPinchPanOverlay(
+                        onPanDelta: { delta in
+                            lastInteractionDate = Date()
+                            userOffset.width += delta.width
+                            userOffset.height += delta.height
+                        },
+                        onPinchDelta: { scaleDelta, anchor in
+                            lastInteractionDate = Date()
+                            let oldScale = userScale
+                            let newScale = min(max(oldScale * scaleDelta, 0.4), 7.0)
+                            let ratio = newScale / oldScale
+                            let oldEffX = smartFit.offset.x + userOffset.width
+                            let oldEffY = smartFit.offset.y + userOffset.height
+                            let newEffX = anchor.x - (anchor.x - oldEffX) * ratio
+                            let newEffY = anchor.y - (anchor.y - oldEffY) * ratio
+                            userScale = newScale
+                            userOffset = CGSize(
+                                width: newEffX - smartFit.offset.x,
+                                height: newEffY - smartFit.offset.y
+                            )
+                        },
+                        onSingleTap: { tapPoint in
+                            lastInteractionDate = Date()
+                            handleCanvasTap(
+                                at: tapPoint,
+                                layout: layout,
+                                effectiveScale: effectiveScale,
+                                effectiveOffset: effectiveOffset
+                            )
+                        },
+                        onDoubleTap: {
+                            lastInteractionDate = Date()
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                userScale = 1.0
+                                userOffset = .zero
+                            }
                         }
-                    }
-                )
-            )
+                    )
+                }
+            }
             .overlay(alignment: .top) {
                 if let toast = floorToastMessage {
                     Text(toast)

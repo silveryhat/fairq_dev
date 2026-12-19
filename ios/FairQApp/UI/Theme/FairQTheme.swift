@@ -1,4 +1,37 @@
 import SwiftUI
+import UIKit
+
+public extension Color {
+    /// Parses a `#RRGGBB` hex string into a SwiftUI `Color`.
+    static func fromHex(_ hex: String, fallback: Color = FairQTheme.sageTeal) -> Color {
+        let cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
+        guard cleaned.count == 6, let value = UInt64(cleaned, radix: 16) else {
+            return fallback
+        }
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+
+    /// Converts a SwiftUI `Color` to an uppercase `#RRGGBB` hex string.
+    func toHexString() -> String {
+        let uiColor = UIColor(self)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard uiColor.getRed(&r, green: &g, blue: &b, alpha: &a) else {
+            return "#6F998E"
+        }
+        return String(
+            format: "#%02X%02X%02X",
+            Int(round(min(max(r, 0), 1) * 255)),
+            Int(round(min(max(g, 0), 1) * 255)),
+            Int(round(min(max(b, 0), 1) * 255))
+        )
+    }
+}
 
 /// Selectable interface color themes for Nail Salon FairQ.
 public enum InterfaceTheme: String, Codable, CaseIterable, Sendable {

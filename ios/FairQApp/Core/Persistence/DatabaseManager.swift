@@ -246,6 +246,27 @@ public final class DatabaseManager: @unchecked Sendable {
             try Self.ensureProtectedCategoryExists(in: db)
         }
 
+        migrator.registerMigration("v2_runtime_persistence_columns") { db in
+            try db.alter(table: "salon_config") { t in
+                t.add(column: "appointment_reduction_pct", .integer).notNull().defaults(to: 0)
+                t.add(column: "bell_chime_enabled", .boolean).notNull().defaults(to: true)
+                t.add(column: "roster_density", .text).notNull().defaults(to: "normal")
+            }
+
+            try db.alter(table: "technicians") { t in
+                t.add(column: "turn_points_tenths", .integer).notNull().defaults(to: 0)
+                t.add(column: "break_started_at_ms", .integer)
+                t.add(column: "break_remark", .text)
+                t.add(column: "late_since_ms", .integer)
+            }
+
+            try db.alter(table: "service_assignments") { t in
+                t.add(column: "assigned_tech_id", .text)
+                t.add(column: "queue_order", .integer).notNull().defaults(to: 0)
+                t.add(column: "service_sequence_id", .integer).notNull().defaults(to: 0)
+            }
+        }
+
         return migrator
     }
 }

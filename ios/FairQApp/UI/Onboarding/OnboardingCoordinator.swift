@@ -268,6 +268,7 @@ public final class OnboardingCoordinator: ObservableObject {
                     closedAtMs: nil
                 )
                 try shift.insert(db)
+                try SalonDatabaseStore.seedStarterCatalog(in: db, nowMs: nowMs)
             }
         }
 

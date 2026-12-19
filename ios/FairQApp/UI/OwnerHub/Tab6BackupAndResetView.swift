@@ -5,7 +5,7 @@ public extension UTType {
     static let fairqBackup = UTType(exportedAs: "com.fairq.backup", conformingTo: .data)
 }
 
-/// Tab 6 — App Settings, Backup, Restore, Language & 1-Hour Factory Reset (Section 5D Tab 6).
+/// Backup & Reset tab — Offline Encrypted Backup (.fairqbackup) & Immediate Factory Reset.
 public struct Tab6BackupAndResetView: View {
     @ObservedObject public var viewModel: OwnerHubViewModel
     @EnvironmentObject private var localization: LocalizationManager
@@ -13,39 +13,32 @@ public struct Tab6BackupAndResetView: View {
     public let factoryResetManager: FactoryResetManager
     public let onExportBackup: (String) -> Void
     public let onImportBackupURL: (URL) -> Void
+    public let onFactoryResetCompleted: () -> Void
 
     @State private var backupPassword: String = ""
     @State private var revealPassword: Bool = false
     @State private var showImportPicker: Bool = false
     @State private var enteredResetSalonName: String = ""
     @State private var enteredResetOwnerPin: String = ""
+    @State private var showConfirmResetAlert: Bool = false
     @State private var statusBanner: String?
 
     public init(
         viewModel: OwnerHubViewModel,
         factoryResetManager: FactoryResetManager = FactoryResetManager(),
         onExportBackup: @escaping (String) -> Void = { _ in },
-        onImportBackupURL: @escaping (URL) -> Void = { _ in }
+        onImportBackupURL: @escaping (URL) -> Void = { _ in },
+        onFactoryResetCompleted: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.factoryResetManager = factoryResetManager
         self.onExportBackup = onExportBackup
         self.onImportBackupURL = onImportBackupURL
+        self.onFactoryResetCompleted = onFactoryResetCompleted
     }
 
     public var body: some View {
         Form {
-            Section(header: Text(localization.string(for: "setup.language.label"))) {
-                Picker("App Language", selection: Binding(
-                    get: { localization.language },
-                    set: { localization.setLanguage($0) }
-                )) {
-                    Text("English").tag(AppLanguage.en)
-                    Text("Tiếng Việt").tag(AppLanguage.vi)
-                }
-                .pickerStyle(.segmented)
-            }
-
             Section(header: Text("Offline Encrypted Backup (.fairqbackup)")) {
                 HStack {
                     Group {
@@ -84,45 +77,36 @@ public struct Tab6BackupAndResetView: View {
                 }
             }
 
-            Section(header: Text("1-Hour Factory Reset")) {
-                if let mins = factoryResetManager.bannerMinutesRemaining() {
-                    Text("Salon will be deleted in \(mins) minute(s)")
-                        .font(.subheadline.bold())
-                        .foregroundColor(.red)
-                    Button("Cancel Reset") {
-                        try? factoryResetManager.cancelReset()
-                        statusBanner = "Factory Reset canceled."
-                    }
-                    .foregroundColor(FairQTheme.sageTeal)
-                } else {
-                    TextField("Confirm exact Salon Name", text: $enteredResetSalonName)
-                        .autocorrectionDisabled(true)
-                    SecureField("Owner Master PIN / Passcode", text: $enteredResetOwnerPin)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled(true)
-                    Button("Schedule Factory Reset (1 Hour)", role: .destructive) {
-                        do {
-                            try factoryResetManager.initiateReset(
-                                enteredSalonName: enteredResetSalonName,
-                                expectedSalonName: viewModel.liveQueue.salonName,
-                                ownerCredential: enteredResetOwnerPin,
-                                authService: viewModel.liveQueue.authService
-                            )
-                            statusBanner = "Factory Reset scheduled (1 hour grace period)."
-                        } catch {
-                            statusBanner = "Salon name or Owner PIN/Passcode incorrect."
-                        }
-                    }
+            Section(header: Text("Factory Reset")) {
+                TextField("Confirm exact Salon Name", text: $enteredResetSalonName)
+                    .autocorrectionDisabled(true)
+                SecureField("Owner Master PIN / Passcode", text: $enteredResetOwnerPin)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                Button("Erase Salon & Reset Now", role: .destructive) {
+                    showConfirmResetAlert = true
                 }
+                .disabled(
+                    TextNormalizer.normalizeSingleLine(enteredResetSalonName) == nil ||
+                    enteredResetOwnerPin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
             }
 
             if let statusBanner {
                 Section {
                     Text(statusBanner)
                         .font(.caption)
-                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .foregroundColor(.red)
                 }
             }
+        }
+        .alert("Erase All Salon Data?", isPresented: $showConfirmResetAlert) {
+            Button("Erase Now", role: .destructive) {
+                performImmediateReset()
+            }
+            Button(localization.string(for: "common.cancel"), role: .cancel) {}
+        } message: {
+            Text("This immediately deletes all salon technicians, shift history, services, and settings on this device. This cannot be undone.")
         }
         .fileImporter(
             isPresented: $showImportPicker,
@@ -132,6 +116,23 @@ public struct Tab6BackupAndResetView: View {
             if case .success(let urls) = result, let first = urls.first {
                 onImportBackupURL(first)
             }
+        }
+    }
+
+    private func performImmediateReset() {
+        do {
+            try factoryResetManager.executeImmediateReset(
+                enteredSalonName: enteredResetSalonName,
+                expectedSalonName: viewModel.liveQueue.salonName,
+                ownerCredential: enteredResetOwnerPin,
+                authService: viewModel.liveQueue.authService
+            )
+            statusBanner = nil
+            enteredResetSalonName = ""
+            enteredResetOwnerPin = ""
+            onFactoryResetCompleted()
+        } catch {
+            statusBanner = "Salon name or Owner PIN/Passcode incorrect."
         }
     }
 }

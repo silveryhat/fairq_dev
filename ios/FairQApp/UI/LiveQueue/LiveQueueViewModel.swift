@@ -66,12 +66,20 @@ public struct AdaptiveAuthRequest: Identifiable {
 
 @MainActor
 public final class LiveQueueViewModel: ObservableObject {
-    @Published public var salonName: String
+    @Published public var salonName: String {
+        didSet { if !isHydrating { onConfigChanged?() } }
+    }
     @Published public var shiftState: ShiftState
     @Published public var stationMap: StationAssignmentMap
-    @Published public var renderMode: FloorRenderMode = .live
-    @Published public var rosterDensity: RosterDensity = .normal
-    @Published public var seasonalTheme: SeasonalFloorTheme = .none
+    @Published public var renderMode: FloorRenderMode = .live {
+        didSet { if !isHydrating { onConfigChanged?() } }
+    }
+    @Published public var rosterDensity: RosterDensity = .normal {
+        didSet { if !isHydrating { onConfigChanged?() } }
+    }
+    @Published public var seasonalTheme: SeasonalFloorTheme = .none {
+        didSet { if !isHydrating { onConfigChanged?() } }
+    }
     @Published public var floorTileStyle: FloorTileStyle = {
         if let raw = UserDefaults.standard.string(forKey: "fairq.floor_tile_style"),
            let saved = FloorTileStyle(rawValue: raw) {
@@ -116,8 +124,12 @@ public final class LiveQueueViewModel: ObservableObject {
             UserDefaults.standard.set(waterFountainStyle.rawValue, forKey: "fairq.water_fountain_style")
         }
     }
-    @Published public var bellChimeEnabled: Bool = true
-    @Published public var appointmentReductionPct: Int = 0
+    @Published public var bellChimeEnabled: Bool = true {
+        didSet { if !isHydrating { onConfigChanged?() } }
+    }
+    @Published public var appointmentReductionPct: Int = 0 {
+        didSet { if !isHydrating { onConfigChanged?() } }
+    }
     @Published public var eventLog: [LiveQueueEventEntry] = []
     @Published public var highlightedTechIds: Set<String> = []
     @Published public var scrollToTechId: String?
@@ -139,6 +151,9 @@ public final class LiveQueueViewModel: ObservableObject {
     public let aquarium: AquariumSimulation
     public let authService: AuthService
     public let ownerAuthMode: OwnerAuthMode
+    public let persistenceStore: SalonDatabaseStore?
+    public var onConfigChanged: (() -> Void)?
+    private var isHydrating: Bool = false
 
     public init(
         salonName: String = "Royal Nail & Spa",
@@ -149,7 +164,8 @@ public final class LiveQueueViewModel: ObservableObject {
         characterCache: CharacterSpriteSheetCache? = try? CharacterSpriteSheetCache.fromMainBundle(),
         aquarium: AquariumSimulation = AquariumSimulation(),
         authService: AuthService = AuthService(),
-        ownerAuthMode: OwnerAuthMode = .pin6
+        ownerAuthMode: OwnerAuthMode = .pin6,
+        persistenceStore: SalonDatabaseStore? = nil
     ) {
         self.salonName = salonName
         self.shiftState = shiftState
@@ -160,6 +176,77 @@ public final class LiveQueueViewModel: ObservableObject {
         self.aquarium = aquarium
         self.authService = authService
         self.ownerAuthMode = ownerAuthMode
+        self.persistenceStore = persistenceStore
+    }
+
+    public func hydrate(from snapshot: SalonHydrationSnapshot) {
+        isHydrating = true
+        defer { isHydrating = false }
+
+        salonName = snapshot.salonName
+        shiftState = snapshot.shiftState
+        stationMap = snapshot.stationMap
+        renderMode = snapshot.renderMode
+        rosterDensity = snapshot.rosterDensity
+        seasonalTheme = snapshot.seasonalTheme
+        bellChimeEnabled = snapshot.bellChimeEnabled
+        appointmentReductionPct = snapshot.appointmentReductionPct
+        pinHashesByTechId = snapshot.pinHashesByTechId
+        catalogServices = snapshot.catalogServices
+        historicalServices = snapshot.historicalServices
+        eventLog = snapshot.eventLog
+    }
+
+    @discardableResult
+    public func runMidnightResetIfNeeded(
+        clock: ClockProviding = SystemClock(),
+        timezoneIdentifier: String
+    ) -> Bool {
+        let tz = TimeZone(identifier: timezoneIdentifier) ?? .current
+        let todayLocal = clock.todayLocalDateString(timeZone: tz)
+        let now = clock.nowWallClock
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+
+        var workingState = shiftState
+        let outcome = MidnightResetEngine.evaluateDateCheck(
+            todayLocalDate: todayLocal,
+            nowMs: nowMs,
+            state: &workingState
+        )
+
+        switch outcome {
+        case .noResetNeeded:
+            if shiftState.clockTamperingDetected != workingState.clockTamperingDetected {
+                shiftState = workingState
+            }
+            return false
+        case .backwardClockTamperingDetected:
+            shiftState = workingState
+            return false
+        case .resetExecuted(let closedShiftSessionId, let newShiftSessionId, _):
+            let closedServices = workingState.services.values.filter { $0.shiftSessionId == closedShiftSessionId }
+            if !closedServices.isEmpty {
+                let existingIds = Set(historicalServices.map(\.id))
+                let toAdd = closedServices.filter { !existingIds.contains($0.id) }
+                historicalServices.append(contentsOf: toAdd)
+            }
+            workingState.services = workingState.services.filter { $0.shiftSessionId == newShiftSessionId }
+            shiftState = workingState
+            stationMap.seatsByTechId.removeAll()
+            eventLog.removeAll()
+
+            let resetEntry = appendEvent(StructuredEventPayload(type: .midnightReset), at: now)
+            persistenceStore?.recordMidnightReset(
+                closedShiftSessionId: closedShiftSessionId,
+                newShiftSessionId: newShiftSessionId,
+                newShiftDate: workingState.shiftDate,
+                state: workingState,
+                pinHashesByTechId: pinHashesByTechId,
+                appendedEvent: resetEntry,
+                nowMs: nowMs
+            )
+            return true
+        }
     }
 
     public var rosterSnapshot: RosterSnapshot {
@@ -267,10 +354,12 @@ public final class LiveQueueViewModel: ObservableObject {
                 nowMs: nowMs,
                 state: &shiftState
             )
+            var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
-                appendEvent(StructuredEventPayload(type: .techClockIn, parameters: ["tech": tech.displayName]), at: now)
+                entry = appendEvent(StructuredEventPayload(type: .techClockIn, parameters: ["tech": tech.displayName]), at: now)
                 triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
             }
+            persistQueueState(appendedEvent: entry, nowMs: nowMs)
         } catch {
             // Surface errors in UI when needed
         }
@@ -300,16 +389,16 @@ public final class LiveQueueViewModel: ObservableObject {
                             .caseInsensitiveCompare(normName) == .orderedSame
                     }
                     if !exists {
-                        catalogServices.append(
-                            CatalogServiceOption(
-                                id: UUID().uuidString,
-                                categoryName: SalonConstants.protectedCategoryCanonicalName,
-                                name: normName,
-                                priceCents: item.priceCents,
-                                customBaseTenths: nil,
-                                stationType: item.stationType
-                            )
+                        let option = CatalogServiceOption(
+                            id: UUID().uuidString,
+                            categoryName: SalonConstants.protectedCategoryCanonicalName,
+                            name: normName,
+                            priceCents: item.priceCents,
+                            customBaseTenths: nil,
+                            stationType: item.stationType
                         )
+                        catalogServices.append(option)
+                        persistenceStore?.saveCatalogService(option, nowMs: nowMs)
                     }
                 }
             }
@@ -322,12 +411,14 @@ public final class LiveQueueViewModel: ObservableObject {
                     pedicureChairCount: layout.pedicureStations.count
                 )
             }
+            var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId], let first = created.first {
-                appendEvent(
+                entry = appendEvent(
                     StructuredEventPayload(type: .serviceStarted, parameters: ["tech": tech.displayName, "service": first.serviceName]),
                     at: now
                 )
             }
+            persistQueueState(appendedEvent: entry, nowMs: nowMs)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
         } catch {}
     }
@@ -337,9 +428,10 @@ public final class LiveQueueViewModel: ObservableObject {
         do {
             let finished = try FairTurnQueueEngine.finishActiveService(for: techId, nowMs: nowMs, state: &shiftState)
             reconcileSeatAfterTransition(for: techId)
+            var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
                 let priceStr = String(format: "$%.2f", Double(finished.priceCents) / 100.0)
-                appendEvent(
+                entry = appendEvent(
                     StructuredEventPayload(
                         type: .serviceCompleted,
                         parameters: [
@@ -352,6 +444,7 @@ public final class LiveQueueViewModel: ObservableObject {
                     at: now
                 )
             }
+            persistQueueState(appendedEvent: entry, nowMs: nowMs)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
         } catch {}
     }
@@ -362,6 +455,7 @@ public final class LiveQueueViewModel: ObservableObject {
         do {
             try FairTurnQueueEngine.modifyVoid(serviceId: serviceId, state: &shiftState)
             reconcileSeatAfterTransition(for: holderId)
+            persistQueueState()
             triggerFeedback(affectedTechIds: [holderId], scrollTo: holderId)
         } catch {}
     }
@@ -372,6 +466,7 @@ public final class LiveQueueViewModel: ObservableObject {
         do {
             _ = try FairTurnQueueEngine.modifyReplace(serviceId: serviceId, replacement: replacement, state: &shiftState)
             reconcileSeatAfterTransition(for: holderId)
+            persistQueueState()
             triggerFeedback(affectedTechIds: [holderId], scrollTo: holderId)
         } catch {}
     }
@@ -392,6 +487,7 @@ public final class LiveQueueViewModel: ObservableObject {
             )
             reconcileSeatAfterTransition(for: sourceTechId)
             reconcileSeatAfterTransition(for: recipientTechId)
+            persistQueueState()
             triggerFeedback(affectedTechIds: [sourceTechId, recipientTechId], scrollTo: recipientTechId)
         } catch {}
     }
@@ -401,10 +497,12 @@ public final class LiveQueueViewModel: ObservableObject {
         do {
             try FairTurnQueueEngine.goOnBreak(techId: techId, remark: remark, nowMs: nowMs, state: &shiftState)
             stationMap.seatsByTechId.removeValue(forKey: techId)
+            var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
                 characterCache?.evictTech(presetId: tech.presetId)
-                appendEvent(StructuredEventPayload(type: .techBreakStart, parameters: ["tech": tech.displayName]), at: now)
+                entry = appendEvent(StructuredEventPayload(type: .techBreakStart, parameters: ["tech": tech.displayName]), at: now)
             }
+            persistQueueState(appendedEvent: entry, nowMs: nowMs)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
         } catch {}
     }
@@ -412,11 +510,25 @@ public final class LiveQueueViewModel: ObservableObject {
     public func returnFromBreak(techId: String, now: Date = Date()) {
         do {
             try FairTurnQueueEngine.returnFromBreak(techId: techId, state: &shiftState)
+            var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
-                appendEvent(StructuredEventPayload(type: .techBreakEnd, parameters: ["tech": tech.displayName]), at: now)
+                entry = appendEvent(StructuredEventPayload(type: .techBreakEnd, parameters: ["tech": tech.displayName]), at: now)
             }
+            persistQueueState(appendedEvent: entry)
             triggerFeedback(affectedTechIds: [techId], scrollTo: techId)
         } catch {}
+    }
+
+    private func persistQueueState(
+        appendedEvent: LiveQueueEventEntry? = nil,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        persistenceStore?.persistQueueState(
+            shiftState,
+            pinHashesByTechId: pinHashesByTechId,
+            appendedEvent: appendedEvent,
+            nowMs: nowMs
+        )
     }
 
     private func reconcileSeatAfterTransition(for techId: String) {
@@ -435,8 +547,11 @@ public final class LiveQueueViewModel: ObservableObject {
         }
     }
 
-    private func appendEvent(_ event: StructuredEventPayload, at date: Date) {
-        eventLog.insert(LiveQueueEventEntry(id: UUID().uuidString, event: event, timestamp: date), at: 0)
+    @discardableResult
+    private func appendEvent(_ event: StructuredEventPayload, at date: Date) -> LiveQueueEventEntry {
+        let entry = LiveQueueEventEntry(id: UUID().uuidString, event: event, timestamp: date)
+        eventLog.insert(entry, at: 0)
+        return entry
     }
 
     private func triggerFeedback(affectedTechIds: [String], scrollTo primaryId: String) {
