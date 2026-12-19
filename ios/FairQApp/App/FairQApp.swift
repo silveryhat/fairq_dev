@@ -170,7 +170,7 @@ struct FairQApp: App {
                                         }
                                     }
                                     .frame(
-                                        width: geo.size.width * 0.85,
+                                        width: geo.size.width * 0.75,
                                         height: geo.size.height * 0.85
                                     )
                                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

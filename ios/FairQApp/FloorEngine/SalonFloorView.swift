@@ -60,6 +60,7 @@ public struct SalonFloorView: View {
     public let waterFountainStyle: WaterFountainStyle
     public let uniformMode: UniformMode
     public let uniformColorHex: String
+    public let salonName: String
     public let technicians: [FloorTechRenderState]
     public let waitingClientPresetIds: [String]
     public let furnitureStore: FurnitureSpriteStore?
@@ -127,6 +128,7 @@ public struct SalonFloorView: View {
         waterFountainStyle: WaterFountainStyle = .zenBamboo,
         uniformMode: UniformMode = .presetColors,
         uniformColorHex: String = "#6F998E",
+        salonName: String = "",
         technicians: [FloorTechRenderState] = [],
         waitingClientPresetIds: [String] = [],
         furnitureStore: FurnitureSpriteStore? = nil,
@@ -146,6 +148,7 @@ public struct SalonFloorView: View {
         self.waterFountainStyle = waterFountainStyle
         self.uniformMode = uniformMode
         self.uniformColorHex = uniformColorHex
+        self.salonName = salonName
         self.technicians = technicians
         self.waitingClientPresetIds = waitingClientPresetIds
         self.furnitureStore = furnitureStore
@@ -1758,6 +1761,7 @@ public struct SalonFloorView: View {
     private func drawReceptionDesk(context: inout GraphicsContext, at anchor: CGPoint) {
         let deskScale: CGFloat = 1.5
         drawFurniture(&context, id: "reception_desk", angle: .sw, at: anchor, scale: deskScale)
+        drawReceptionDeskSalonName(context: &context, at: anchor, deskScale: deskScale)
         drawFurniture(
             &context,
             id: "reception_flower_vase",
@@ -1772,6 +1776,73 @@ public struct SalonFloorView: View {
             at: CGPoint(x: anchor.x - 26 * deskScale, y: anchor.y - 66 * deskScale),
             scale: 0.90 * deskScale
         )
+    }
+
+    private func drawReceptionDeskSalonName(
+        context: inout GraphicsContext,
+        at anchor: CGPoint,
+        deskScale: CGFloat
+    ) {
+        let trimmedName = salonName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return }
+
+        // Flat cream front panel bounds measured from reception_desk_ang_090_SW@2x.png (pivot (143, 157) @1x):
+        // Panel center (73.0, 128.5) @1x; top/bottom wood bezels slope at dy/dx = 0.442 (~23.85 deg).
+        let panelCenter = CGPoint(
+            x: anchor.x + (73.0 - 143.0) * deskScale,
+            y: anchor.y + (128.5 - 157.0) * deskScale
+        )
+        let bezelTheta = atan(0.442)
+        let maxTextWidth: CGFloat = 88.0 * deskScale
+        let maxTextHeight: CGFloat = 34.0 * deskScale
+        let inkColor = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255)
+
+        let baseFontSize: CGFloat = 20.0
+        let baseText = Text(trimmedName)
+            .font(.system(size: baseFontSize, weight: .semibold, design: .serif))
+            .tracking(0.3)
+            .foregroundColor(inkColor)
+        let baseMeasured = context.resolve(baseText)
+            .measure(in: CGSize(width: 10_000, height: 10_000))
+
+        let widthRatio = maxTextWidth / max(1.0, baseMeasured.width)
+        let heightRatio = maxTextHeight / max(1.0, baseMeasured.height)
+        let fitRatio = min(1.0, min(widthRatio, heightRatio))
+
+        let resolvedFontSize = max(6.0, baseFontSize * fitRatio)
+        let fittedResolved = context.resolve(
+            Text(trimmedName)
+                .font(.system(size: resolvedFontSize, weight: .semibold, design: .serif))
+                .tracking(0.2)
+                .foregroundColor(inkColor)
+        )
+        let fittedSize = fittedResolved.measure(in: CGSize(width: 10_000, height: 10_000))
+        let residualScale = min(
+            1.0,
+            min(
+                maxTextWidth / max(1.0, fittedSize.width),
+                maxTextHeight / max(1.0, fittedSize.height)
+            )
+        )
+
+        context.drawLayer { layer in
+            layer.translateBy(x: panelCenter.x, y: panelCenter.y)
+            // Isometric vertical-plane shear: baseline aligns with the 23.85 deg bezels while vertical stems stay upright.
+            layer.concatenate(
+                CGAffineTransform(
+                    a: cos(bezelTheta),
+                    b: sin(bezelTheta),
+                    c: 0,
+                    d: 1,
+                    tx: 0,
+                    ty: 0
+                )
+            )
+            if residualScale < 0.999 {
+                layer.scaleBy(x: residualScale, y: residualScale)
+            }
+            layer.draw(fittedResolved, at: .zero, anchor: .center)
+        }
     }
 
     private func drawWaitingChair(
@@ -2257,20 +2328,9 @@ public struct SalonFloorView: View {
         guard let sheet = characterCache?.clientSheet(clientPresetId: presetId, anim: anim, angle: angle) else { return }
         let frameIdx = Int(elapsed * Double(sheet.fps)) % max(1, sheet.frameCount)
         guard let frame = sheet.croppedFrame(at: frameIdx) else { return }
-        let renderImage: CGImage
-        if uniformMode == .salonUniform {
-            let key = "\(presetId)_\(anim)_\(angle.rawValue)_\(frameIdx)_\(uniformColorHex)"
-            renderImage = UniformTintProcessor.tintedClothingImage(
-                from: frame,
-                uniformHex: uniformColorHex,
-                cacheKey: key
-            ) ?? frame
-        } else {
-            renderImage = frame
-        }
         let origin = CGPoint(x: anchor.x - sheet.pivotPt.x, y: anchor.y - sheet.pivotPt.y)
         let rect = CGRect(origin: origin, size: sheet.frameSizePt)
-        drawCGImage(&context, image: renderImage, in: rect, flipX: sheet.flipX)
+        drawCGImage(&context, image: frame, in: rect, flipX: sheet.flipX)
     }
 
     private func drawCGImage(_ context: inout GraphicsContext, image: CGImage, in rect: CGRect, flipX: Bool) {

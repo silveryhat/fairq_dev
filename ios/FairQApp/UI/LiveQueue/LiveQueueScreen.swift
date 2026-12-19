@@ -136,35 +136,34 @@ public struct LiveQueueScreen: View {
             DefaultSalonLogoView(size: isTablet ? 32 : 28)
 
             Text(headerText)
-                .font(.system(size: isTablet ? 21 : 18, weight: .semibold, design: .serif))
+                .font(.system(size: isTablet ? 25 : 22, weight: .semibold, design: .serif))
                 .tracking(0.3)
                 .foregroundColor(FairQTheme.espresso)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
             Spacer()
-
-            // 3-Way Roster Toggle (Tablet only per Section 5B)
-            if isTablet {
-                HStack(spacing: 2) {
-                    pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact) {
-                        viewModel.rosterDensity = .compact
-                    }
-                    pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal) {
-                        viewModel.rosterDensity = .normal
-                    }
-                    pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full) {
-                        viewModel.rosterDensity = .full
-                    }
-                }
-                .padding(3)
-                .background(FairQTheme.chromeSurface)
-                .clipShape(Capsule())
-            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(FairQTheme.cardSurface)
+    }
+
+    private var rosterDensityTogglePill: some View {
+        HStack(spacing: 2) {
+            pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact) {
+                viewModel.rosterDensity = .compact
+            }
+            pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal) {
+                viewModel.rosterDensity = .normal
+            }
+            pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full) {
+                viewModel.rosterDensity = .full
+            }
+        }
+        .padding(3)
+        .background(FairQTheme.chromeSurface)
+        .clipShape(Capsule())
     }
 
     private func pillToggle(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -424,6 +423,7 @@ public struct LiveQueueScreen: View {
             waterFountainStyle: viewModel.waterFountainStyle,
             uniformMode: viewModel.uniformMode,
             uniformColorHex: viewModel.uniformColorHex,
+            salonName: viewModel.salonName,
             technicians: viewModel.floorTechRenderStates,
             waitingClientPresetIds: viewModel.waitingClientPresetIds,
             furnitureStore: viewModel.furnitureStore,
@@ -852,19 +852,10 @@ public struct LiveQueueScreen: View {
                 demoBottomCTAPill(action: onDemoCTA)
             } else {
                 Spacer()
+            }
 
-                if let latest = viewModel.eventLog.first {
-                    Button {
-                        viewModel.activeModal = .eventLog
-                    } label: {
-                        Text(localization.renderEvent(latest.event))
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .buttonStyle(.plain)
-                }
+            if isTablet {
+                rosterDensityTogglePill
             }
         }
         .padding(.horizontal, 12)

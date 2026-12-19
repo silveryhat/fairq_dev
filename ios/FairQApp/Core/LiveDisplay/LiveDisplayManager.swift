@@ -20,7 +20,6 @@ public final class LiveDisplayManager: ObservableObject {
     private enum StorageKeys {
         static let enabled = "fairq.live_display.enabled"
         static let mode = "fairq.live_display.mode"
-        static let awakeAcknowledged = "fairq.live_display.awake_acknowledged"
     }
 
     @Published public var isEnabled: Bool {
@@ -34,15 +33,6 @@ public final class LiveDisplayManager: ObservableObject {
         didSet {
             defaults.set(displayMode.rawValue, forKey: StorageKeys.mode)
             pushSnapshotNow()
-        }
-    }
-
-    @Published public var hasAcknowledgedScreenAwake: Bool {
-        didSet {
-            defaults.set(hasAcknowledgedScreenAwake, forKey: StorageKeys.awakeAcknowledged)
-            if !isQABypassActive && !hasAcknowledgedScreenAwake && isEnabled {
-                isEnabled = false
-            }
         }
     }
 
@@ -99,7 +89,6 @@ public final class LiveDisplayManager: ObservableObject {
 
         let initialTier = ownerHub.entitlementState.currentTier
         let savedEnabled = defaults.bool(forKey: StorageKeys.enabled)
-        let savedAwakeAck = defaults.bool(forKey: StorageKeys.awakeAcknowledged)
         let savedMode = defaults.string(forKey: StorageKeys.mode)
             .flatMap(LiveDisplayMode.init(rawValue:)) ?? .floorAndRoster
 
@@ -112,8 +101,7 @@ public final class LiveDisplayManager: ObservableObject {
         self.sessionToken = token
         self.currentTier = initialTier
         self.displayMode = savedMode
-        self.hasAcknowledgedScreenAwake = savedAwakeAck
-        self.isEnabled = savedEnabled && (qaBypassEnabled || (savedAwakeAck && initialTier.supportsLiveDisplay))
+        self.isEnabled = savedEnabled && (qaBypassEnabled || initialTier.supportsLiveDisplay)
         self.localIPAddress = ipAddressProvider()
 
         configureServerCallbacks()
@@ -148,7 +136,7 @@ public final class LiveDisplayManager: ObservableObject {
         if isQABypassActive {
             return isEnabled
         }
-        return isFeatureUnlocked && isEnabled && hasAcknowledgedScreenAwake
+        return isFeatureUnlocked && isEnabled
     }
 
     public var isAtViewerLimit: Bool {
@@ -172,11 +160,11 @@ public final class LiveDisplayManager: ObservableObject {
 
     // MARK: - Owner Controls
 
-    /// Enables or disables Live Queue Display. Returns `false` if blocked by Free tier or missing screen-awake acknowledgement.
+    /// Enables or disables Live Queue Display. Returns `false` if blocked by Free tier.
     @discardableResult
     public func setEnabled(_ enabled: Bool) -> Bool {
         if enabled && !isQABypassActive {
-            guard isFeatureUnlocked, hasAcknowledgedScreenAwake else {
+            guard isFeatureUnlocked else {
                 return false
             }
         }
@@ -244,7 +232,7 @@ public final class LiveDisplayManager: ObservableObject {
     public func reconcileServerState() {
         let canRunWithPolicy = isQABypassActive
             ? isEnabled
-            : (isFeatureUnlocked && isEnabled && hasAcknowledgedScreenAwake)
+            : (isFeatureUnlocked && isEnabled)
         let shouldRun = canRunWithPolicy
             && isLiveQueueRouteActive
             && isAppForeground
@@ -300,7 +288,7 @@ public final class LiveDisplayManager: ObservableObject {
         guard enableSystemSideEffects else { return }
         let canKeepAwake = isQABypassActive
             ? isEnabled
-            : (isFeatureUnlocked && isEnabled && hasAcknowledgedScreenAwake)
+            : (isFeatureUnlocked && isEnabled)
         let keepAwake = canKeepAwake
             && isLiveQueueRouteActive
             && isAppForeground

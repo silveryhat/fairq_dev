@@ -288,6 +288,87 @@ final class OwnerHubAndPDFTests: XCTestCase {
         XCTAssertGreaterThan(cloth.b, 170)
     }
 
+    func testUniformTintProcessorTintsLowerPantCuffsWhilePreservingNeutralShoes() throws {
+        UniformTintProcessor.clearCache()
+        let width = 20
+        let height = 100
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+
+        func setPixel(x: Int, y: Int, r: UInt8, g: UInt8, b: UInt8, a: UInt8 = 255) {
+            let i = y * bytesPerRow + x * 4
+            pixels[i] = r
+            pixels[i + 1] = g
+            pixels[i + 2] = b
+            pixels[i + 3] = a
+        }
+
+        // Colored scrub top + pant legs down to y = 92, with raised back shoe at y = 84..89 on the right
+        for y in 0..<height {
+            for x in 4..<16 {
+                if y < 35 {
+                    setPixel(x: x, y: y, r: 235, g: 190, b: 155) // head/skin
+                } else if y <= 92 {
+                    if y >= 84 && x >= 11 {
+                        // Raised neutral gray sneaker
+                        setPixel(x: x, y: y, r: 185, g: 185, b: 186)
+                    } else {
+                        // Slate-blue scrubs (same as tech_f_03)
+                        setPixel(x: x, y: y, r: 120, g: 143, b: 169)
+                    }
+                } else {
+                    // Front neutral gray sneaker
+                    setPixel(x: x, y: y, r: 185, g: 185, b: 186)
+                }
+            }
+        }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let sourceCtx = try XCTUnwrap(CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        let sourceImg = try XCTUnwrap(sourceCtx.makeImage())
+
+        // Apply bright yellow uniform tint (#F2E618)
+        let tintedImg = try XCTUnwrap(
+            UniformTintProcessor.tintedClothingImage(from: sourceImg, uniformHex: "#F2E618", cacheKey: "test_yellow_legs")
+        )
+
+        var outPixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let outCtx = try XCTUnwrap(CGContext(
+            data: &outPixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        outCtx.draw(tintedImg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        func rgbAt(x: Int, y: Int) -> (r: Int, g: Int, b: Int) {
+            let i = y * bytesPerRow + x * 4
+            return (Int(outPixels[i]), Int(outPixels[i + 1]), Int(outPixels[i + 2]))
+        }
+
+        // Lower front pant cuff at y = 90 (below old 86% cutoff) is tinted yellow (R, G >> B)
+        let lowerPant = rgbAt(x: 7, y: 90)
+        XCTAssertGreaterThan(lowerPant.r, lowerPant.b + 80)
+        XCTAssertGreaterThan(lowerPant.g, lowerPant.b + 80)
+
+        // Raised back sneaker at y = 86 stays neutral gray
+        let raisedShoe = rgbAt(x: 13, y: 86)
+        XCTAssertLessThan(abs(raisedShoe.r - raisedShoe.b), 12)
+        XCTAssertEqual(raisedShoe.r, 185)
+    }
+
     func testUniformSyncToLiveFloorMidnightResetDateAndMergedPortalTabs() {
         struct FixedTestClock: ClockProviding {
             let nowWallClock: Date

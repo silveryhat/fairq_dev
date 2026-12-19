@@ -217,7 +217,7 @@ final class LiveDisplayTests: XCTestCase {
         XCTAssertNil(LiveDisplayHTTPServer.safeAssetURL(relativePath: "/etc/passwd", assetsRootURL: tempRoot))
     }
 
-    func testManagerGatingScreenAwakeAcknowledgementAndDowngrade() {
+    func testManagerGatingPaidTierAndNetworkTransitions() {
         let defaults = makeIsolatedDefaults()
         let liveQueue = LiveQueueViewModel()
         let ownerHub = OwnerHubViewModel(
@@ -241,20 +241,15 @@ final class LiveDisplayTests: XCTestCase {
         // 1. Free tier blocks enabling & hides bottom-bar button
         XCTAssertFalse(manager.isFeatureUnlocked)
         XCTAssertFalse(manager.shouldShowBottomBarButton)
-        manager.hasAcknowledgedScreenAwake = true
         XCTAssertFalse(manager.setEnabled(true))
         XCTAssertEqual(manager.status, .disabled)
 
-        // 2. Upgrade to Standard ($12): requires screen-awake acknowledgement
+        // 2. Upgrade to Standard ($12): allows enabling immediately without a checkbox
         ownerHub.entitlementState.currentTier = .standard
         manager.handleTierChange(to: .standard)
         XCTAssertEqual(manager.viewerLimit, 2)
         XCTAssertTrue(manager.canUpgradeToProForMoreViewers)
 
-        manager.hasAcknowledgedScreenAwake = false
-        XCTAssertFalse(manager.setEnabled(true))
-
-        manager.hasAcknowledgedScreenAwake = true
         XCTAssertTrue(manager.setEnabled(true))
         XCTAssertTrue(manager.shouldShowBottomBarButton)
         XCTAssertTrue(manager.status.isRunning)

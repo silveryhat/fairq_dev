@@ -2,11 +2,12 @@ import SwiftUI
 
 /// Dedicated Salon Portal tab for Live Queue Display:
 /// - Free tier: visual explanation + plan comparison; toggling on directs straight to Membership tab.
-/// - Standard ($12, up to 2 devices) & Pro ($18, up to 5 devices): screen-awake acknowledgement,
-///   master enable toggle, Display Mode picker (2.5D Floor + Roster vs. Roster Only), and Disconnect All / Rotate QR.
+/// - Standard ($12, up to 2 devices) & Pro ($18, up to 5 devices): Broadcast Status + Privacy & Security,
+///   and Remote Viewing Settings (master toggle, glowing screen-awake notice, and Viewer Screen Layout).
 public struct LiveDisplaySettingsTabView: View {
     @ObservedObject public var manager: LiveDisplayManager
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     public var onOpenMembership: () -> Void
 
     @State private var showRotateConfirmation: Bool = false
@@ -267,6 +268,43 @@ public struct LiveDisplaySettingsTabView: View {
                             }
                             .buttonStyle(.plain)
                         }
+
+                        Divider()
+
+                        // Privacy & Security subsection
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(localization.string(for: "live_display.section.security"))
+                                .font(.subheadline.bold())
+                                .foregroundColor(FairQTheme.espresso)
+
+                            Button(role: .destructive) {
+                                activeSectionId = "live.status"
+                                showRotateConfirmation = true
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    Label(
+                                        localization.string(for: "live_display.action.disconnect_rotate"),
+                                        systemImage: "arrow.triangle.2.circlepath"
+                                    )
+                                    .font(.subheadline.bold())
+                                    Spacer()
+                                }
+                                .foregroundColor(manager.isEnabled ? .white : FairQTheme.espressoSecondary)
+                                .frame(minHeight: 44)
+                                .background(manager.isEnabled ? Color.red : FairQTheme.borderWarm.opacity(0.6))
+                                .cornerRadius(10)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!manager.isEnabled)
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                featureBullet(icon: "lock.shield", text: localization.string(for: "live_display.security.note_readonly"))
+                                featureBullet(icon: "checkmark.shield", text: localization.string(for: "live_display.security.note_privacy"))
+                                featureBullet(icon: "moon.zzz", text: localization.string(for: "live_display.security.note_daily_lock"))
+                            }
+                        }
                     }
                 }
 
@@ -276,99 +314,54 @@ public struct LiveDisplaySettingsTabView: View {
                     activeSection: $activeSectionId
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Button {
-                            activeSectionId = "live.controls"
-                            manager.hasAcknowledgedScreenAwake.toggle()
-                        } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: manager.hasAcknowledgedScreenAwake ? "checkmark.square.fill" : "square")
-                                    .font(.title3)
-                                    .foregroundColor(manager.hasAcknowledgedScreenAwake ? FairQTheme.sageTeal : FairQTheme.espressoSecondary)
-                                Text(localization.string(for: "live_display.awake.acknowledge"))
-                                    .font(.subheadline)
-                                    .foregroundColor(FairQTheme.espresso)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(.vertical, 2)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Divider()
-
                         Toggle(
                             localization.string(for: "live_display.toggle.enable"),
                             isOn: Binding(
                                 get: { manager.isEnabled },
                                 set: { newVal in
                                     activeSectionId = "live.controls"
-                                    _ = manager.setEnabled(newVal)
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                                        _ = manager.setEnabled(newVal)
+                                    }
                                 }
                             )
                         )
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(FairQTheme.espresso)
                         .tint(FairQTheme.sageTeal)
-                        .disabled(!manager.isQABypassActive && !manager.hasAcknowledgedScreenAwake)
 
                         Text(localization.string(for: "live_display.awake.footer"))
                             .font(.caption)
                             .foregroundColor(FairQTheme.espressoSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
 
-                SalonSettingsSectionCard(
-                    id: "live.layout",
-                    title: localization.string(for: "live_display.section.layout"),
-                    activeSection: $activeSectionId
-                ) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        FairQSegmentedControl(
-                            selection: $manager.displayMode,
-                            options: LiveDisplayMode.allCases.map { ($0, localization.string(for: $0.localizationKey)) },
-                            onSelect: { activeSectionId = "live.layout" }
-                        )
+                        if manager.isEnabled {
+                            RemoteViewingAwakeNoticeView(
+                                text: localization.string(for: "live_display.awake.notice"),
+                                reduceMotion: reduceMotion
+                            )
+                            .transition(.opacity.combined(with: .move(edge: .top)))
 
-                        Text(localization.string(for: "live_display.mode.footer"))
-                            .font(.caption)
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                            Divider()
 
-                SalonSettingsSectionCard(
-                    id: "live.security",
-                    title: localization.string(for: "live_display.section.security"),
-                    activeSection: $activeSectionId
-                ) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Button(role: .destructive) {
-                            activeSectionId = "live.security"
-                            showRotateConfirmation = true
-                        } label: {
-                            HStack {
-                                Spacer()
-                                Label(
-                                    localization.string(for: "live_display.action.disconnect_rotate"),
-                                    systemImage: "arrow.triangle.2.circlepath"
+                            // Viewer Screen Layout subsection (shown only when Live Queue Display is ON)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(localization.string(for: "live_display.section.layout"))
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.espresso)
+
+                                FairQSegmentedControl(
+                                    selection: $manager.displayMode,
+                                    options: LiveDisplayMode.allCases.map { ($0, localization.string(for: $0.localizationKey)) },
+                                    onSelect: { activeSectionId = "live.controls" }
                                 )
-                                .font(.subheadline.bold())
-                                Spacer()
-                            }
-                            .foregroundColor(manager.isEnabled ? .white : FairQTheme.espressoSecondary)
-                            .frame(minHeight: 44)
-                            .background(manager.isEnabled ? Color.red : FairQTheme.borderWarm.opacity(0.6))
-                            .cornerRadius(10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!manager.isEnabled)
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            featureBullet(icon: "lock.shield", text: localization.string(for: "live_display.security.note_readonly"))
-                            featureBullet(icon: "checkmark.shield", text: localization.string(for: "live_display.security.note_privacy"))
-                            featureBullet(icon: "moon.zzz", text: localization.string(for: "live_display.security.note_daily_lock"))
+                                Text(localization.string(for: "live_display.mode.footer"))
+                                    .font(.caption)
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
                 }
@@ -415,5 +408,48 @@ public struct LiveDisplaySettingsTabView: View {
             .padding(.vertical, 4)
             .background(bg)
             .cornerRadius(999)
+    }
+}
+
+private struct RemoteViewingAwakeNoticeView: View {
+    let text: String
+    let reduceMotion: Bool
+    @State private var isGlowing: Bool = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "sun.max.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(FairQTheme.lateAmberText)
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(FairQTheme.espresso)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FairQTheme.upNextGoldBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(
+                    FairQTheme.highlightGlow.opacity(isGlowing ? 0.95 : 0.45),
+                    lineWidth: isGlowing ? 1.8 : 1.1
+                )
+        )
+        .shadow(
+            color: FairQTheme.highlightGlow.opacity(isGlowing ? 0.52 : 0.14),
+            radius: isGlowing ? 10 : 3,
+            x: 0,
+            y: 0
+        )
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                isGlowing = true
+            }
+        }
     }
 }

@@ -81,14 +81,52 @@ public enum UniformTintProcessor {
         }
         guard maxY >= minY else { return source }
 
-        // 2. Clothing band: exclude head/face/hair (top 37%) and shoes (bottom 14%)
+        // 2. Clothing band: exclude head/face/hair (top 37%) and bottom shoe soles (bottom 5%)
         let bboxHeight = Double(maxY - minY + 1)
         let clothingTopY = minY + Int(bboxHeight * 0.37)
-        let clothingBottomY = minY + Int(bboxHeight * 0.86)
+        let clothingBottomY = minY + Int(bboxHeight * 0.95)
         guard clothingBottomY > clothingTopY else { return source }
+
+        // 2b. Sample reference scrub color from the mid-clothing band (54%..76%) so lower pant cuffs
+        // can be distinguished reliably from raised/standing neutral shoes in the 80%..95% zone.
+        let refTopY = min(height - 1, max(clothingTopY, minY + Int(bboxHeight * 0.54)))
+        let refBottomY = min(height - 1, max(refTopY, minY + Int(bboxHeight * 0.76)))
+        var refSumR = 0.0
+        var refSumG = 0.0
+        var refSumB = 0.0
+        var refCount = 0
+        for y in refTopY...refBottomY {
+            let rowOffset = y * bytesPerRow
+            for x in 0..<width {
+                let idx = rowOffset + x * bytesPerPixel
+                let aByte = pixels[idx + 3]
+                guard aByte >= 200 else { continue }
+                let alpha = Double(aByte) / 255.0
+                let r = min(1.0, Double(pixels[idx]) / 255.0 / alpha)
+                let g = min(1.0, Double(pixels[idx + 1]) / 255.0 / alpha)
+                let b = min(1.0, Double(pixels[idx + 2]) / 255.0 / alpha)
+                let lum = 0.299 * r + 0.587 * g + 0.114 * b
+                guard lum >= 0.22, !isSkinTone(r: r, g: g, b: b) else { continue }
+                refSumR += r
+                refSumG += g
+                refSumB += b
+                refCount += 1
+            }
+        }
+        let hasRefScrub = refCount > 0
+        let scrubR = hasRefScrub ? refSumR / Double(refCount) : 0.0
+        let scrubG = hasRefScrub ? refSumG / Double(refCount) : 0.0
+        let scrubB = hasRefScrub ? refSumB / Double(refCount) : 0.0
+        let scrubLum = max(0.01, 0.299 * scrubR + 0.587 * scrubG + 0.114 * scrubB)
+        let scrubMax = max(scrubR, max(scrubG, scrubB))
+        let scrubMin = min(scrubR, min(scrubG, scrubB))
+        let scrubSat = scrubMax > 0 ? (scrubMax - scrubMin) / scrubMax : 0.0
+        let shoeOverlapStartY = minY + Int(bboxHeight * 0.80)
+        let whiteScrubShoeCutY = minY + Int(bboxHeight * 0.925)
 
         for y in clothingTopY...min(height - 1, clothingBottomY) {
             let rowOffset = y * bytesPerRow
+            let isLowerLegZone = y >= shoeOverlapStartY
             for x in 0..<width {
                 let idx = rowOffset + x * bytesPerPixel
                 let aByte = pixels[idx + 3]
@@ -107,6 +145,28 @@ public enum UniformTintProcessor {
                 // Preserve skin tones (hands, wrists, forearms, lower neck)
                 if isSkinTone(r: r, g: g, b: b) {
                     continue
+                }
+
+                // In the lower leg / shoe zone (80%..95%), keep neutral gray/white sneakers untinted
+                // while allowing full pant legs (even during walk strides) to tint cleanly.
+                if isLowerLegZone && hasRefScrub {
+                    if scrubSat >= 0.07 {
+                        let cMax = max(r, max(g, b))
+                        let cMin = min(r, min(g, b))
+                        let sat = cMax > 0 ? (cMax - cMin) / cMax : 0.0
+                        if sat < 0.065 {
+                            continue
+                        }
+                        let safeLum = max(0.01, lum)
+                        let dr = (r / safeLum) - (scrubR / scrubLum)
+                        let dg = (g / safeLum) - (scrubG / scrubLum)
+                        let db = (b / safeLum) - (scrubB / scrubLum)
+                        if (dr * dr + dg * dg + db * db) > 0.12 {
+                            continue
+                        }
+                    } else if y > whiteScrubShoeCutY || lum < 0.88 {
+                        continue
+                    }
                 }
 
                 // Luminance-preserving tint keeps 3D cloth folds natural
@@ -142,7 +202,7 @@ public enum UniformTintProcessor {
     }
 
     private static func isSkinTone(r: Double, g: Double, b: Double) -> Bool {
-        guard r > g && g >= b * 0.92 else { return false }
+        guard r > g && g >= b * 0.92 && (r - g) >= 0.095 else { return false }
         let maxC = max(r, max(g, b))
         let minC = min(r, min(g, b))
         let delta = maxC - minC
