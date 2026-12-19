@@ -26,10 +26,20 @@ public final class OwnerHubViewModel: ObservableObject {
     }
     @Published public var timezoneIdentifier: String = TimeZone.current.identifier
     @Published public var uniformMode: UniformMode = .presetColors {
-        didSet { if !isHydrating { persistSalonConfig() } }
+        didSet {
+            if liveQueue.uniformMode != uniformMode {
+                liveQueue.uniformMode = uniformMode
+            }
+            if !isHydrating { persistSalonConfig() }
+        }
     }
     @Published public var uniformColorHex: String = "#6F998E" {
-        didSet { if !isHydrating { persistSalonConfig() } }
+        didSet {
+            if liveQueue.uniformColorHex != uniformColorHex {
+                liveQueue.uniformColorHex = uniformColorHex
+            }
+            if !isHydrating { persistSalonConfig() }
+        }
     }
     @Published public var omitDollarValuesInPDF: Bool = false
     @Published public var entitlementState: SalonEntitlementState
@@ -69,6 +79,8 @@ public final class OwnerHubViewModel: ObservableObject {
         self.persistenceStore = persistenceStore ?? liveQueue.persistenceStore
         self.localization = localization
         self.nextTechCreationSeq = liveQueue.shiftState.technicians.count
+        self.liveQueue.uniformMode = self.uniformMode
+        self.liveQueue.uniformColorHex = self.uniformColorHex
         self.liveQueue.onConfigChanged = { [weak self] in
             self?.persistSalonConfig()
         }

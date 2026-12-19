@@ -352,3 +352,141 @@ public struct DefaultSalonLogoView: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Theme-matched segmented toggle control highlighting the selected option in the active theme's accent color.
+public struct FairQSegmentedControl<Option: Hashable>: View {
+    @Binding public var selection: Option
+    public let options: [(value: Option, label: String)]
+    public var onSelect: (() -> Void)?
+
+    public init(
+        selection: Binding<Option>,
+        options: [(value: Option, label: String)],
+        onSelect: (() -> Void)? = nil
+    ) {
+        self._selection = selection
+        self.options = options
+        self.onSelect = onSelect
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let isSelected = (selection == option.value)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selection = option.value
+                    }
+                    onSelect?()
+                } label: {
+                    Text(option.label)
+                        .font(.subheadline.weight(isSelected ? .bold : .medium))
+                        .foregroundColor(isSelected ? .white : FairQTheme.espresso)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .padding(.horizontal, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSelected ? FairQTheme.sageTeal : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(FairQTheme.ivoryBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+        )
+    }
+}
+
+/// Sophisticated Salon Settings section card with refined serif header typography and a gentle
+/// theme-matched border glow whenever the user interacts with any control inside the section.
+public struct SalonSettingsSectionCard<Content: View>: View {
+    public let id: String
+    public let title: String
+    @Binding public var activeSection: String?
+    public let content: () -> Content
+
+    public init(
+        id: String,
+        title: String,
+        activeSection: Binding<String?>,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.id = id
+        self.title = title
+        self._activeSection = activeSection
+        self.content = content
+    }
+
+    private var isActive: Bool {
+        activeSection == id
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Capsule()
+                    .fill(isActive ? FairQTheme.sageTeal : FairQTheme.sageTeal.opacity(0.65))
+                    .frame(width: 4, height: 22)
+                Text(title)
+                    .font(.system(size: 19, weight: .semibold, design: .serif))
+                    .foregroundColor(FairQTheme.espresso)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+
+            Divider()
+                .background(FairQTheme.borderWarm.opacity(0.85))
+
+            content()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FairQTheme.cardSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    isActive ? FairQTheme.sageTeal.opacity(0.85) : FairQTheme.borderWarm,
+                    lineWidth: isActive ? 1.8 : 1
+                )
+        )
+        .shadow(
+            color: isActive ? FairQTheme.sageTeal.opacity(0.28) : Color.black.opacity(0.03),
+            radius: isActive ? 12 : 4,
+            x: 0,
+            y: isActive ? 2 : 1
+        )
+        .shadow(
+            color: isActive ? FairQTheme.highlightGlow.opacity(0.22) : Color.clear,
+            radius: isActive ? 16 : 0,
+            x: 0,
+            y: 0
+        )
+        .animation(.easeOut(duration: 0.22), value: isActive)
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                if activeSection != id {
+                    activeSection = id
+                }
+            }
+        )
+    }
+}
+
+/// Utility to dismiss the iOS on-screen keyboard immediately after form actions succeed.
+public enum FairQKeyboardDismiss {
+    public static func dismiss() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}

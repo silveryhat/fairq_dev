@@ -3,8 +3,7 @@ import GRDB
 import SwiftUI
 
 public enum TechnicianPortalTab: String, CaseIterable, Identifiable, Sendable {
-    case profile
-    case character
+    case profileEditor
     case records
 
     public var id: String { rawValue }
@@ -95,7 +94,7 @@ public struct TechnicianRecordsSummary: Equatable, Sendable {
 @MainActor
 public final class TechnicianPortalViewModel: ObservableObject {
     @Published public var authenticatedTechId: String?
-    @Published public var selectedTab: TechnicianPortalTab = .profile
+    @Published public var selectedTab: TechnicianPortalTab = .profileEditor
     @Published public var recordsWindow: TechnicianRecordsWindow = .days30
     @Published public var selectedGenderFilter: CharacterPresetGender = .female
     @Published public var isChangePinFormOpen: Bool = false
@@ -200,7 +199,7 @@ public final class TechnicianPortalViewModel: ObservableObject {
             onAuthorized: { [weak self] in
                 guard let self else { return }
                 self.authenticatedTechId = tech.id
-                self.selectedTab = .profile
+                self.selectedTab = .profileEditor
                 self.isChangePinFormOpen = false
                 self.selectedGenderFilter = tech.presetId.hasPrefix("tech_m_") ? .male : .female
                 self.pendingAuthRequest = nil

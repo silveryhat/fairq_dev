@@ -22,6 +22,7 @@ public struct Tab6BackupAndResetView: View {
     @State private var enteredResetOwnerPin: String = ""
     @State private var showConfirmResetAlert: Bool = false
     @State private var statusBanner: String?
+    @State private var activeSectionId: String?
 
     public init(
         viewModel: OwnerHubViewModel,
@@ -38,68 +39,159 @@ public struct Tab6BackupAndResetView: View {
     }
 
     public var body: some View {
-        Form {
-            Section(header: Text("Offline Encrypted Backup (.fairqbackup)")) {
-                HStack {
-                    Group {
-                        if revealPassword {
-                            TextField("Backup Password", text: $backupPassword)
-                        } else {
-                            SecureField("Backup Password", text: $backupPassword)
+        let canExport = TextNormalizer.normalizeBackupPassword(backupPassword) != nil
+        let canReset = TextNormalizer.normalizeSingleLine(enteredResetSalonName) != nil
+            && !enteredResetOwnerPin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SalonSettingsSectionCard(
+                    id: "backup.offline",
+                    title: localization.string(for: "settings.backup.section.offline"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Group {
+                                if revealPassword {
+                                    TextField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
+                                } else {
+                                    SecureField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
+                                }
+                            }
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled(true)
+
+                            Button {
+                                activeSectionId = "backup.offline"
+                                revealPassword.toggle()
+                            } label: {
+                                Image(systemName: revealPassword ? "eye.slash" : "eye")
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .frame(width: 40, height: 36)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(revealPassword ? "Hide backup password" : "Show backup password")
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(FairQTheme.ivoryBackground)
+                        .cornerRadius(9)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                        )
+
+                        Text(localization.string(for: "backup.export.reminder"))
+                            .font(.caption)
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: 12) {
+                            Button {
+                                activeSectionId = "backup.offline"
+                                onExportBackup(backupPassword)
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    Label(localization.string(for: "settings.backup.export_button"), systemImage: "square.and.arrow.up")
+                                        .font(.subheadline.bold())
+                                    Spacer()
+                                }
+                                .foregroundColor(.white)
+                                .frame(minHeight: 44)
+                                .background(canExport ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                                .cornerRadius(10)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canExport)
+
+                            Button {
+                                activeSectionId = "backup.offline"
+                                showImportPicker = true
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    Label(localization.string(for: "settings.backup.import_button"), systemImage: "square.and.arrow.down")
+                                        .font(.subheadline.bold())
+                                    Spacer()
+                                }
+                                .foregroundColor(FairQTheme.sageTeal)
+                                .frame(minHeight: 44)
+                                .background(FairQTheme.ivoryBackground)
+                                .cornerRadius(10)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .stroke(FairQTheme.sageTeal.opacity(0.55), lineWidth: 1)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled(true)
+                }
 
-                    Button {
-                        revealPassword.toggle()
-                    } label: {
-                        Image(systemName: revealPassword ? "eye.slash" : "eye")
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                            .frame(minWidth: 44, minHeight: 44)
+                SalonSettingsSectionCard(
+                    id: "backup.reset",
+                    title: localization.string(for: "settings.backup.section.reset"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        TextField(localization.string(for: "settings.backup.reset_salon_name"), text: $enteredResetSalonName)
+                            .autocorrectionDisabled(true)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(9)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            )
+
+                        SecureField(localization.string(for: "settings.backup.reset_owner_pin"), text: $enteredResetOwnerPin)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled(true)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(9)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            )
+
+                        Button(role: .destructive) {
+                            activeSectionId = "backup.reset"
+                            showConfirmResetAlert = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Label(localization.string(for: "settings.backup.reset_button"), systemImage: "trash")
+                                    .font(.subheadline.bold())
+                                Spacer()
+                            }
+                            .foregroundColor(.white)
+                            .frame(minHeight: 44)
+                            .background(canReset ? Color.red : FairQTheme.espressoSecondary.opacity(0.35))
+                            .cornerRadius(10)
                             .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canReset)
+
+                        if let statusBanner {
+                            Text(statusBanner)
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.red)
+                        }
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(revealPassword ? "Hide backup password" : "Show backup password")
-                }
-
-                Text(localization.string(for: "backup.export.reminder"))
-                    .font(.caption)
-                    .foregroundColor(FairQTheme.espressoSecondary)
-
-                Button("Export .fairqbackup") {
-                    onExportBackup(backupPassword)
-                }
-                .disabled(TextNormalizer.normalizeBackupPassword(backupPassword) == nil)
-
-                Button("Import / Restore .fairqbackup") {
-                    showImportPicker = true
                 }
             }
-
-            Section(header: Text("Factory Reset")) {
-                TextField("Confirm exact Salon Name", text: $enteredResetSalonName)
-                    .autocorrectionDisabled(true)
-                SecureField("Owner Master PIN / Passcode", text: $enteredResetOwnerPin)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled(true)
-                Button("Erase Salon & Reset Now", role: .destructive) {
-                    showConfirmResetAlert = true
-                }
-                .disabled(
-                    TextNormalizer.normalizeSingleLine(enteredResetSalonName) == nil ||
-                    enteredResetOwnerPin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                )
-            }
-
-            if let statusBanner {
-                Section {
-                    Text(statusBanner)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                }
-            }
+            .padding(16)
         }
+        .background(FairQTheme.ivoryBackground)
         .alert("Erase All Salon Data?", isPresented: $showConfirmResetAlert) {
             Button("Erase Now", role: .destructive) {
                 performImmediateReset()

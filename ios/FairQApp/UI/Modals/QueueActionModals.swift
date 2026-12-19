@@ -679,11 +679,19 @@ public struct EventLogModalView: View {
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
 
+    private static let isoDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
     public var body: some View {
         NavigationView {
             List(viewModel.eventLog) { entry in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(localization.renderEvent(entry.event))
+                    Text(renderedEventText(for: entry))
                         .font(.subheadline)
                         .foregroundColor(FairQTheme.espresso)
                     Text(entry.timestamp, style: .time)
@@ -693,11 +701,23 @@ public struct EventLogModalView: View {
             }
             .navigationTitle(localization.string(for: "queue.tip.event_log"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(localization.string(for: "common.close")) { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(localization.string(for: "common.done")) { dismiss() }
+                        .foregroundColor(FairQTheme.sageTeal)
+                        .font(.subheadline.bold())
                 }
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func renderedEventText(for entry: LiveQueueEventEntry) -> String {
+        if entry.event.type == .midnightReset, entry.event.parameters["date"] == nil {
+            let fallbackDate = Self.isoDateFormatter.string(from: entry.timestamp)
+            var params = entry.event.parameters
+            params["date"] = fallbackDate
+            return localization.renderEvent(StructuredEventPayload(type: .midnightReset, parameters: params))
+        }
+        return localization.renderEvent(entry.event)
     }
 }

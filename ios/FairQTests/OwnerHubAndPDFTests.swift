@@ -287,4 +287,64 @@ final class OwnerHubAndPDFTests: XCTestCase {
         XCTAssertGreaterThan(cloth.b, cloth.r + 100)
         XCTAssertGreaterThan(cloth.b, 170)
     }
+
+    func testUniformSyncToLiveFloorMidnightResetDateAndMergedPortalTabs() {
+        struct FixedTestClock: ClockProviding {
+            let nowWallClock: Date
+            let monotonicUptimeSeconds: TimeInterval = 100
+            let bootSessionId: String = "test-boot"
+        }
+
+        let initialShift = ShiftState(
+            shiftSessionId: "shift-old",
+            shiftDate: "2026-12-18",
+            lastResetDate: "2026-12-18"
+        )
+        let liveQueue = LiveQueueViewModel(shiftState: initialShift, furnitureStore: nil, characterCache: nil)
+        liveQueue.bellChimeEnabled = false
+        let hub = OwnerHubViewModel(liveQueue: liveQueue)
+
+        // 1. Uniform mode & hex color propagate immediately to LiveQueueViewModel for the 2.5D Salon Floor
+        hub.uniformMode = .salonUniform
+        hub.uniformColorHex = "#B8654B"
+        XCTAssertEqual(liveQueue.uniformMode, .salonUniform)
+        XCTAssertEqual(liveQueue.uniformColorHex, "#B8654B")
+
+        // 2. Midnight reset event populates `{date}` parameter instead of leaving raw placeholder
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 12
+        comps.day = 19
+        comps.hour = 9
+        comps.timeZone = TimeZone(identifier: "UTC")
+        let nextDayDate = Calendar(identifier: .gregorian).date(from: comps)!
+        let didReset = liveQueue.runMidnightResetIfNeeded(
+            clock: FixedTestClock(nowWallClock: nextDayDate),
+            timezoneIdentifier: "UTC"
+        )
+        XCTAssertTrue(didReset)
+        let resetEvent = liveQueue.eventLog.first(where: { $0.event.type == .midnightReset })
+        XCTAssertEqual(resetEvent?.event.parameters["date"], "2026-12-19")
+
+        let loc = LocalizationManager(
+            initialLanguage: .en,
+            packs: [
+                .en: ["event.midnight_reset": "Daily queue reset completed for {date}"],
+                .vi: ["event.midnight_reset": "Đã đặt lại danh sách tua ngày {date}"]
+            ]
+        )
+        if let payload = resetEvent?.event {
+            let renderedEn = loc.renderEvent(payload)
+            XCTAssertEqual(renderedEn, "Daily queue reset completed for 2026-12-19")
+            XCTAssertFalse(renderedEn.contains("{date}"))
+            loc.setLanguage(.vi)
+            let renderedVi = loc.renderEvent(payload)
+            XCTAssertEqual(renderedVi, "Đã đặt lại danh sách tua ngày 2026-12-19")
+        }
+
+        // 3. Technician Portal has merged Profile Editor + My Records tabs
+        let portal = TechnicianPortalViewModel(liveQueue: liveQueue)
+        XCTAssertEqual(portal.selectedTab, .profileEditor)
+        XCTAssertEqual(TechnicianPortalTab.allCases, [.profileEditor, .records])
+    }
 }

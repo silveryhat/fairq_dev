@@ -14,6 +14,8 @@ public struct OwnerHubView: View {
     public var onFactoryResetCompleted: () -> Void
     public var onReturnToQueue: () -> Void
 
+    @State private var activeSectionId: String?
+
     @State private var newTechName: String = ""
     @State private var newTechPin: String = "1234"
     @State private var newTechGender: CharacterPresetGender = .female
@@ -55,7 +57,7 @@ public struct OwnerHubView: View {
                 Button {
                     onReturnToQueue()
                 } label: {
-                    Text(localization.string(for: "common.close"))
+                    Text(localization.string(for: "common.done"))
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 14)
@@ -214,6 +216,7 @@ public struct OwnerHubView: View {
         let selected = (viewModel.selectedTab == tab)
         return Button {
             viewModel.selectedTab = tab
+            activeSectionId = nil
         } label: {
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -241,142 +244,272 @@ public struct OwnerHubView: View {
     }
 
     private var salonInfoTab: some View {
-        Form {
-            Section(header: Text("Salon Identity & Timezone")) {
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("Salon Name", text: $viewModel.liveQueue.salonName)
-                    if TextNormalizer.normalizeSingleLine(viewModel.liveQueue.salonName) == nil {
-                        Text("Salon name cannot be blank.")
-                            .font(.caption)
-                            .foregroundColor(.red)
-                    }
-                    optionTip("Displayed on the Live Queue header, Live Display TVs, and exported shift PDFs.")
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SalonSettingsSectionCard(
+                    id: "salon.identity",
+                    title: localization.string(for: "settings.salon.section.identity"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            fieldTitle(localization.string(for: "settings.salon.name.label"))
+                            styledTextField(
+                                localization.string(for: "settings.salon.name.label"),
+                                text: $viewModel.liveQueue.salonName
+                            )
+                            if TextNormalizer.normalizeSingleLine(viewModel.liveQueue.salonName) == nil {
+                                Text(localization.string(for: "settings.salon.name.error_blank"))
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            }
+                            optionTip(localization.string(for: "settings.salon.name.tip"))
+                        }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("Salon Address (Optional)", text: $viewModel.salonAddress)
-                    optionTip("Optional street address printed on exported daily shift reports.")
-                }
+                        Divider()
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Picker("Timezone", selection: Binding(
-                        get: { viewModel.timezoneIdentifier },
-                        set: { viewModel.updateTimezone(to: $0) }
-                    )) {
-                        ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
-                            Text(tz).tag(tz)
+                        VStack(alignment: .leading, spacing: 5) {
+                            fieldTitle(localization.string(for: "settings.salon.address.label"))
+                            styledTextField(
+                                localization.string(for: "settings.salon.address.label"),
+                                text: $viewModel.salonAddress
+                            )
+                            optionTip(localization.string(for: "settings.salon.address.tip"))
+                        }
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                fieldTitle(localization.string(for: "settings.salon.timezone.label"))
+                                Spacer()
+                                Picker(localization.string(for: "settings.salon.timezone.label"), selection: Binding(
+                                    get: { viewModel.timezoneIdentifier },
+                                    set: {
+                                        activeSectionId = "salon.identity"
+                                        viewModel.updateTimezone(to: $0)
+                                    }
+                                )) {
+                                    ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
+                                        Text(tz).tag(tz)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .tint(FairQTheme.sageTeal)
+                            }
+                            optionTip(localization.string(for: "settings.salon.timezone.tip"))
+                        }
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 12) {
+                                fieldTitle(localization.string(for: "settings.salon.language.label"))
+                                Spacer()
+                                FairQSegmentedControl(
+                                    selection: Binding(
+                                        get: { localization.language },
+                                        set: { localization.setLanguage($0) }
+                                    ),
+                                    options: [
+                                        (.en, "English"),
+                                        (.vi, "Tiếng Việt")
+                                    ],
+                                    onSelect: { activeSectionId = "salon.identity" }
+                                )
+                                .frame(maxWidth: 240)
+                            }
+                            optionTip(localization.string(for: "settings.salon.language.tip"))
                         }
                     }
-                    optionTip("Controls local shift dates and automatic midnight queue resets.")
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) {
-                        Text("Language")
+                SalonSettingsSectionCard(
+                    id: "salon.theme",
+                    title: localization.string(for: "theme.section"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            fieldTitle(localization.string(for: "theme.section"))
+                            Spacer()
+                            Picker(localization.string(for: "theme.section"), selection: Binding(
+                                get: { themeManager.currentTheme },
+                                set: {
+                                    activeSectionId = "salon.theme"
+                                    themeManager.currentTheme = $0
+                                }
+                            )) {
+                                ForEach(InterfaceTheme.allCases, id: \.self) { theme in
+                                    Text(localization.string(for: theme.localizationKey)).tag(theme)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .tint(FairQTheme.sageTeal)
+                        }
+                        optionTip(localization.string(for: "settings.salon.theme.tip"))
+                    }
+                }
+
+                SalonSettingsSectionCard(
+                    id: "salon.design",
+                    title: localization.string(for: "settings.salon.section.design_and_preview"),
+                    activeSection: $activeSectionId
+                ) {
+                    Group {
+                        if horizontalSizeClass == .regular {
+                            HStack(alignment: .top, spacing: 18) {
+                                salonDesignOptionsColumn
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                salonFloorPreviewColumn
+                                    .frame(maxWidth: .infinity, alignment: .top)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 16) {
+                                salonDesignOptionsColumn
+                                salonFloorPreviewColumn
+                            }
+                        }
+                    }
+                }
+
+                SalonSettingsSectionCard(
+                    id: "salon.uniform",
+                    title: localization.string(for: "settings.salon.section.uniform"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            fieldTitle(localization.string(for: "settings.salon.uniform.mode_label"))
+                            FairQSegmentedControl(
+                                selection: $viewModel.uniformMode,
+                                options: [
+                                    (.presetColors, localization.string(for: "settings.salon.uniform.preset")),
+                                    (.salonUniform, localization.string(for: "settings.salon.uniform.salon_color"))
+                                ],
+                                onSelect: { activeSectionId = "salon.uniform" }
+                            )
+                            optionTip(localization.string(for: "settings.salon.uniform.mode_tip"))
+                        }
+
+                        if viewModel.uniformMode == .salonUniform {
+                            Divider()
+                            VStack(alignment: .leading, spacing: 5) {
+                                ColorPicker(
+                                    localization.string(for: "settings.salon.uniform.color_label"),
+                                    selection: uniformColorBinding,
+                                    supportsOpacity: false
+                                )
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(FairQTheme.espresso)
+                                optionTip(localization.string(for: "settings.salon.uniform.color_tip"))
+                            }
+                        }
+
+                        Divider()
+
+                        uniformPreviewBlock
+                    }
+                }
+
+                SalonSettingsSectionCard(
+                    id: "salon.logics",
+                    title: localization.string(for: "settings.salon.section.queue_logics"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Toggle(
+                                localization.string(for: "settings.salon.late_rule.label"),
+                                isOn: Binding(
+                                    get: { viewModel.liveQueue.shiftState.lateRule.enabled },
+                                    set: {
+                                        activeSectionId = "salon.logics"
+                                        viewModel.setLateRuleEnabled($0)
+                                    }
+                                )
+                            )
+                            .font(.subheadline.weight(.semibold))
                             .foregroundColor(FairQTheme.espresso)
-                        Spacer()
-                        Picker("Language", selection: Binding(
-                            get: { localization.language },
-                            set: { localization.setLanguage($0) }
-                        )) {
-                            Text("English").tag(AppLanguage.en)
-                            Text("Tiếng Việt").tag(AppLanguage.vi)
+                            .tint(FairQTheme.sageTeal)
+                            optionTip(localization.string(for: "settings.salon.late_rule.tip"))
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(maxWidth: 230)
-                    }
-                    optionTip("Switches menus, alerts, and reports between English and Vietnamese.")
-                }
-            }
 
-            Section(header: Text(localization.string(for: "theme.section"))) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Picker(localization.string(for: "theme.section"), selection: $themeManager.currentTheme) {
-                        ForEach(InterfaceTheme.allCases, id: \.self) { theme in
-                            Text(localization.string(for: theme.localizationKey)).tag(theme)
+                        if viewModel.liveQueue.shiftState.lateRule.enabled {
+                            Divider()
+                            VStack(alignment: .leading, spacing: 5) {
+                                Stepper(
+                                    localization.string(
+                                        for: "settings.salon.grace.label",
+                                        params: ["minutes": "\(viewModel.liveQueue.shiftState.lateRule.graceMinutes)"]
+                                    ),
+                                    value: Binding(
+                                        get: { viewModel.liveQueue.shiftState.lateRule.graceMinutes },
+                                        set: {
+                                            activeSectionId = "salon.logics"
+                                            viewModel.setLateRuleGraceMinutes($0)
+                                        }
+                                    ),
+                                    in: 0...120,
+                                    step: 5
+                                )
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(FairQTheme.espresso)
+                                optionTip(localization.string(for: "settings.salon.grace.tip"))
+                            }
+                        }
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Stepper(
+                                viewModel.liveQueue.appointmentReductionPct == 0
+                                    ? localization.string(for: "settings.salon.appt_reduction.off")
+                                    : localization.string(
+                                        for: "settings.salon.appt_reduction.value",
+                                        params: ["pct": "\(viewModel.liveQueue.appointmentReductionPct)"]
+                                    ),
+                                value: Binding(
+                                    get: { viewModel.liveQueue.appointmentReductionPct },
+                                    set: {
+                                        activeSectionId = "salon.logics"
+                                        viewModel.liveQueue.appointmentReductionPct = $0
+                                    }
+                                ),
+                                in: 0...40,
+                                step: 5
+                            )
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(FairQTheme.espresso)
+                            optionTip(localization.string(for: "settings.salon.appt_reduction.tip"))
                         }
                     }
-                    optionTip("Changes the color palette across Live Queue and Salon Settings.")
                 }
             }
-
-            Section(header: Text("Salon Design Options & Floor Preview")) {
-                Group {
-                    if horizontalSizeClass == .regular {
-                        HStack(alignment: .top, spacing: 16) {
-                            salonDesignOptionsColumn
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            salonFloorPreviewColumn
-                                .frame(maxWidth: .infinity, alignment: .top)
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 16) {
-                            salonDesignOptionsColumn
-                            salonFloorPreviewColumn
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-
-            Section(header: Text("Uniform Settings")) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Picker("Uniform Mode", selection: $viewModel.uniformMode) {
-                        Text("Preset Colors").tag(UniformMode.presetColors)
-                        Text("Salon Uniform Color").tag(UniformMode.salonUniform)
-                    }
-                    .pickerStyle(.segmented)
-                    optionTip("Choose individual technician outfits or one shared salon uniform color.")
-                }
-
-                if viewModel.uniformMode == .salonUniform {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ColorPicker("Uniform Color", selection: uniformColorBinding, supportsOpacity: false)
-                        optionTip("Tints technician clothing to your brand color while keeping skin tones natural.")
-                    }
-                }
-
-                uniformPreviewBlock
-            }
-
-            Section(header: Text("Additional Queue Logics")) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle("Late Rule Enabled", isOn: Binding(
-                        get: { viewModel.liveQueue.shiftState.lateRule.enabled },
-                        set: { viewModel.setLateRuleEnabled($0) }
-                    ))
-                    optionTip("Flags technicians who clock in past the grace period so late arrivals follow your fairness rule.")
-                }
-
-                if viewModel.liveQueue.shiftState.lateRule.enabled {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Stepper(
-                            "Grace Period: \(viewModel.liveQueue.shiftState.lateRule.graceMinutes) min",
-                            value: Binding(
-                                get: { viewModel.liveQueue.shiftState.lateRule.graceMinutes },
-                                set: { viewModel.setLateRuleGraceMinutes($0) }
-                            ),
-                            in: 0...120,
-                            step: 5
-                        )
-                        optionTip("Minutes after shift start before a technician is marked Late.")
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Stepper(
-                        viewModel.liveQueue.appointmentReductionPct == 0
-                            ? "Appointment Point Reduction: Off (0%)"
-                            : "Appointment Point Reduction: -\(viewModel.liveQueue.appointmentReductionPct)% pts",
-                        value: $viewModel.liveQueue.appointmentReductionPct,
-                        in: 0...40,
-                        step: 5
-                    )
-                    optionTip("Reduces queue points earned on pre-booked appointments to keep walk-in turn order balanced.")
-                }
-            }
+            .padding(16)
         }
+        .background(FairQTheme.ivoryBackground)
+    }
+
+    private func fieldTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(FairQTheme.espresso)
+    }
+
+    private func styledTextField(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .autocorrectionDisabled(true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(FairQTheme.ivoryBackground)
+            .cornerRadius(9)
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+            )
     }
 
     private func optionTip(_ text: String) -> some View {
@@ -388,7 +521,7 @@ public struct OwnerHubView: View {
 
     private var salonDesignOptionsColumn: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Salon Design Options")
+            Text(localization.string(for: "settings.salon.design.header"))
                 .font(.subheadline.bold())
                 .foregroundColor(FairQTheme.espresso)
 
@@ -399,7 +532,13 @@ public struct OwnerHubView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(FairQTheme.espresso)
                     Spacer()
-                    Picker(localization.string(for: "wall.slats.section"), selection: $viewModel.liveQueue.wallSlatStyle) {
+                    Picker(localization.string(for: "wall.slats.section"), selection: Binding(
+                        get: { viewModel.liveQueue.wallSlatStyle },
+                        set: {
+                            activeSectionId = "salon.design"
+                            viewModel.liveQueue.wallSlatStyle = $0
+                        }
+                    )) {
                         Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
                         Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
                         Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
@@ -409,7 +548,7 @@ public struct OwnerHubView: View {
                     .labelsHidden()
                     .tint(FairQTheme.sageTeal)
                 }
-                optionTip("Sets the accent wood-slat wall finish behind your pedicure chairs.")
+                optionTip(localization.string(for: "settings.salon.wall_slats.tip"))
             }
 
             Divider()
@@ -421,7 +560,13 @@ public struct OwnerHubView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(FairQTheme.espresso)
                     Spacer()
-                    Picker(localization.string(for: "floor.tile.section"), selection: $viewModel.liveQueue.floorTileStyle) {
+                    Picker(localization.string(for: "floor.tile.section"), selection: Binding(
+                        get: { viewModel.liveQueue.floorTileStyle },
+                        set: {
+                            activeSectionId = "salon.design"
+                            viewModel.liveQueue.floorTileStyle = $0
+                        }
+                    )) {
                         Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
                         Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
                         Text(localization.string(for: "floor.tile.blush_checker")).tag(FloorTileStyle.blushChecker)
@@ -433,7 +578,7 @@ public struct OwnerHubView: View {
                     .labelsHidden()
                     .tint(FairQTheme.sageTeal)
                 }
-                optionTip("Changes the flooring material across your 2.5D salon floor.")
+                optionTip(localization.string(for: "settings.salon.floor_tile.tip"))
             }
 
             Divider()
@@ -445,7 +590,13 @@ public struct OwnerHubView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(FairQTheme.espresso)
                     Spacer()
-                    Picker(localization.string(for: "floor.fountain.label"), selection: $viewModel.liveQueue.waterFountainStyle) {
+                    Picker(localization.string(for: "floor.fountain.label"), selection: Binding(
+                        get: { viewModel.liveQueue.waterFountainStyle },
+                        set: {
+                            activeSectionId = "salon.design"
+                            viewModel.liveQueue.waterFountainStyle = $0
+                        }
+                    )) {
                         Text(localization.string(for: "floor.fountain.none")).tag(WaterFountainStyle.none)
                         Text(localization.string(for: "floor.fountain.zen_bamboo")).tag(WaterFountainStyle.zenBamboo)
                         Text(localization.string(for: "floor.fountain.lotus_ceramic")).tag(WaterFountainStyle.lotusCeramic)
@@ -455,7 +606,7 @@ public struct OwnerHubView: View {
                     .labelsHidden()
                     .tint(FairQTheme.sageTeal)
                 }
-                optionTip("Places a decorative corner water fountain on the salon floor.")
+                optionTip(localization.string(for: "settings.salon.water_fountain.tip"))
             }
 
             Divider()
@@ -467,7 +618,13 @@ public struct OwnerHubView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(FairQTheme.espresso)
                     Spacer()
-                    Picker(localization.string(for: "floor.altar.label"), selection: $viewModel.liveQueue.ongDiaAltarStyle) {
+                    Picker(localization.string(for: "floor.altar.label"), selection: Binding(
+                        get: { viewModel.liveQueue.ongDiaAltarStyle },
+                        set: {
+                            activeSectionId = "salon.design"
+                            viewModel.liveQueue.ongDiaAltarStyle = $0
+                        }
+                    )) {
                         Text(localization.string(for: "floor.altar.none")).tag(OngDiaAltarStyle.none)
                         Text(localization.string(for: "floor.altar.rosewood")).tag(OngDiaAltarStyle.rosewood)
                         Text(localization.string(for: "floor.altar.honey_oak")).tag(OngDiaAltarStyle.honeyOak)
@@ -477,32 +634,38 @@ public struct OwnerHubView: View {
                     .labelsHidden()
                     .tint(FairQTheme.sageTeal)
                 }
-                optionTip("Displays a traditional Ông Địa prosperity altar in the salon corner.")
+                optionTip(localization.string(for: "settings.salon.altar.tip"))
             }
 
             Divider()
 
-            // 5. Seasonal Decorations (renamed from Seasonal Theme)
+            // 5. Seasonal Decorations
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text("Seasonal Decorations")
+                    Text(localization.string(for: "settings.salon.seasonal.label"))
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(FairQTheme.espresso)
                     Spacer()
-                    Picker("Seasonal Decorations", selection: $viewModel.liveQueue.seasonalTheme) {
-                        Text("None").tag(SeasonalFloorTheme.none)
-                        Text("New Year").tag(SeasonalFloorTheme.newYear)
-                        Text("Lunar New Year").tag(SeasonalFloorTheme.lunarNewYear)
-                        Text("Summer").tag(SeasonalFloorTheme.summer)
-                        Text("Fall").tag(SeasonalFloorTheme.fall)
-                        Text("Halloween").tag(SeasonalFloorTheme.halloween)
-                        Text("Winter").tag(SeasonalFloorTheme.winter)
+                    Picker(localization.string(for: "settings.salon.seasonal.label"), selection: Binding(
+                        get: { viewModel.liveQueue.seasonalTheme },
+                        set: {
+                            activeSectionId = "salon.design"
+                            viewModel.liveQueue.seasonalTheme = $0
+                        }
+                    )) {
+                        Text(localization.string(for: "settings.salon.seasonal.none")).tag(SeasonalFloorTheme.none)
+                        Text(localization.string(for: "settings.salon.seasonal.new_year")).tag(SeasonalFloorTheme.newYear)
+                        Text(localization.string(for: "settings.salon.seasonal.lunar_new_year")).tag(SeasonalFloorTheme.lunarNewYear)
+                        Text(localization.string(for: "settings.salon.seasonal.summer")).tag(SeasonalFloorTheme.summer)
+                        Text(localization.string(for: "settings.salon.seasonal.fall")).tag(SeasonalFloorTheme.fall)
+                        Text(localization.string(for: "settings.salon.seasonal.halloween")).tag(SeasonalFloorTheme.halloween)
+                        Text(localization.string(for: "settings.salon.seasonal.winter")).tag(SeasonalFloorTheme.winter)
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .tint(FairQTheme.sageTeal)
                 }
-                optionTip("Adds seasonal wall art and festive accents around the salon.")
+                optionTip(localization.string(for: "settings.salon.seasonal.tip"))
             }
 
             Divider()
@@ -510,28 +673,33 @@ public struct OwnerHubView: View {
             // 6. Floor Mode
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Floor Mode")
+                    Text(localization.string(for: "settings.salon.floor_mode.label"))
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(FairQTheme.espresso)
                     Spacer()
-                    Picker("Floor Mode", selection: $viewModel.liveQueue.renderMode) {
-                        Text("Live").tag(FloorRenderMode.live)
-                        Text("Static").tag(FloorRenderMode.staticMode)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 180)
+                    FairQSegmentedControl(
+                        selection: $viewModel.liveQueue.renderMode,
+                        options: [
+                            (.live, localization.string(for: "queue.floor.mode.live")),
+                            (.staticMode, localization.string(for: "queue.floor.mode.static"))
+                        ],
+                        onSelect: { activeSectionId = "salon.design" }
+                    )
+                    .frame(maxWidth: 190)
                 }
-                optionTip("Live animates technicians and koi fish; Static uses 0 fps to save battery.")
+                optionTip(localization.string(for: "settings.salon.floor_mode.tip"))
             }
         }
     }
 
     private var salonFloorPreviewColumn: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Floor Preview")
-                .font(.subheadline.bold())
-                .foregroundColor(FairQTheme.espresso)
+        VStack(alignment: .center, spacing: 8) {
+            HStack {
+                Text(localization.string(for: "settings.salon.preview.header"))
+                    .font(.subheadline.bold())
+                    .foregroundColor(FairQTheme.espresso)
+                Spacer()
+            }
 
             SalonFloorView(
                 activeTechnicianCount: viewModel.liveQueue.activeTechnicianCount,
@@ -543,6 +711,8 @@ public struct OwnerHubView: View {
                 wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
                 ongDiaAltarStyle: viewModel.liveQueue.ongDiaAltarStyle,
                 waterFountainStyle: viewModel.liveQueue.waterFountainStyle,
+                uniformMode: viewModel.uniformMode,
+                uniformColorHex: viewModel.uniformColorHex,
                 technicians: viewModel.liveQueue.floorTechRenderStates,
                 waitingClientPresetIds: viewModel.liveQueue.waitingClientPresetIds,
                 furnitureStore: viewModel.liveQueue.furnitureStore,
@@ -558,7 +728,12 @@ public struct OwnerHubView: View {
                     .stroke(FairQTheme.borderWarm, lineWidth: 1)
             )
 
-            optionTip("Live static snapshot of your salon floor with the selected decor.")
+            Text(localization.string(for: "settings.salon.preview.tip"))
+                .font(.caption)
+                .foregroundColor(FairQTheme.espressoSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -581,7 +756,7 @@ public struct OwnerHubView: View {
                    let frame = sheet.croppedFrame(at: 0) {
                     let displayFrame: CGImage = {
                         guard isUniform else { return frame }
-                        let key = "\(previewPresetId)_\(viewModel.uniformColorHex)"
+                        let key = "\(previewPresetId)_idle_se_0_\(viewModel.uniformColorHex)"
                         return UniformTintProcessor.tintedClothingImage(
                             from: frame,
                             uniformHex: viewModel.uniformColorHex,
@@ -619,16 +794,21 @@ public struct OwnerHubView: View {
             .frame(width: 84, height: 96)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(isUniform ? "Salon Uniform Preview" : "Individual Preset Outfits")
-                    .font(.subheadline.bold())
-                    .foregroundColor(FairQTheme.espresso)
                 Text(
                     isUniform
-                        ? "Clothing is tinted to your salon uniform color while keeping skin and hair natural."
-                        : "Each technician wears their individual curated preset outfit colors."
+                        ? localization.string(for: "settings.salon.uniform.preview_uniform_title")
+                        : localization.string(for: "settings.salon.uniform.preview_preset_title")
+                )
+                .font(.subheadline.bold())
+                .foregroundColor(FairQTheme.espresso)
+                Text(
+                    isUniform
+                        ? localization.string(for: "settings.salon.uniform.preview_uniform_desc")
+                        : localization.string(for: "settings.salon.uniform.preview_preset_desc")
                 )
                 .font(.caption)
                 .foregroundColor(FairQTheme.espressoSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
                 if isUniform {
                     HStack(spacing: 6) {
@@ -654,7 +834,10 @@ public struct OwnerHubView: View {
             .filter { $0.activeStatus != .deleted }
             .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
         let genderPresets = CuratedCharacterPreset.allPresets.filter { $0.gender == newTechGender }
-        let avatarColumns = [GridItem(.adaptive(minimum: 72), spacing: 10)]
+        let currentAvatarIndex = genderPresets.firstIndex(where: { $0.presetId == newTechPresetId }) ?? 0
+        let activePresetId = genderPresets.indices.contains(currentAvatarIndex)
+            ? genderPresets[currentAvatarIndex].presetId
+            : (genderPresets.first?.presetId ?? "tech_f_01")
         let canAddTech = TextNormalizer.normalizeSingleLine(newTechName) != nil
             && AuthService.validateTechPin(newTechPin)
 
@@ -666,173 +849,329 @@ public struct OwnerHubView: View {
             }
         )
 
-        return Form {
-            Section(header: Text("Add Technician")) {
-                TextField("Technician Display Name", text: $newTechName)
-                    .autocorrectionDisabled(true)
+        let leftInputs = VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                fieldTitle(localization.string(for: "settings.tech.field.name"))
+                styledTextField(
+                    localization.string(for: "settings.tech.field.name_placeholder"),
+                    text: $newTechName
+                )
+            }
 
-                HStack(spacing: 12) {
-                    Text("Gender")
-                        .foregroundColor(FairQTheme.espresso)
+            VStack(alignment: .leading, spacing: 6) {
+                fieldTitle(localization.string(for: "settings.tech.field.gender"))
+                FairQSegmentedControl(
+                    selection: $newTechGender,
+                    options: [
+                        (.female, localization.string(for: "portal.character.female")),
+                        (.male, localization.string(for: "portal.character.male"))
+                    ],
+                    onSelect: { activeSectionId = "tech.add" }
+                )
+            }
+            .onChange(of: newTechGender) { gender in
+                let matching = CuratedCharacterPreset.allPresets.filter { $0.gender == gender }
+                if !matching.contains(where: { $0.presetId == newTechPresetId }),
+                   let first = matching.first {
+                    newTechPresetId = first.presetId
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                fieldTitle(localization.string(for: "settings.tech.field.pin"))
+                TextField(
+                    localization.string(for: "settings.tech.field.pin_placeholder"),
+                    text: numericPinBinding
+                )
+                .keyboardType(.numberPad)
+                .autocorrectionDisabled(true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(FairQTheme.ivoryBackground)
+                .cornerRadius(9)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                )
+            }
+
+            Button {
+                activeSectionId = "tech.add"
+                if viewModel.addTechnician(
+                    displayName: newTechName,
+                    pin4: newTechPin,
+                    gender: newTechGender,
+                    presetId: activePresetId
+                ) != nil {
+                    newTechName = ""
+                    newTechPin = String(format: "%04d", Int.random(in: 0...9999))
+                    let used = Set(
+                        viewModel.liveQueue.shiftState.technicians.values
+                            .filter { $0.activeStatus != .deleted }
+                            .map(\.presetId)
+                    )
+                    if let nextUnused = genderPresets.first(where: { !used.contains($0.presetId) }) {
+                        newTechPresetId = nextUnused.presetId
+                    }
+                    FairQKeyboardDismiss.dismiss()
+                }
+            } label: {
+                HStack(spacing: 8) {
                     Spacer()
-                    Picker("Gender", selection: $newTechGender) {
-                        Text(localization.string(for: "portal.character.female")).tag(CharacterPresetGender.female)
-                        Text(localization.string(for: "portal.character.male")).tag(CharacterPresetGender.male)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 220)
+                    Image(systemName: "person.badge.plus")
+                    Text(localization.string(for: "settings.tech.action.add"))
+                        .font(.subheadline.bold())
+                    Spacer()
                 }
-                .onChange(of: newTechGender) { gender in
-                    let matching = CuratedCharacterPreset.allPresets.filter { $0.gender == gender }
-                    if !matching.contains(where: { $0.presetId == newTechPresetId }),
-                       let first = matching.first {
-                        newTechPresetId = first.presetId
-                    }
+                .foregroundColor(.white)
+                .frame(minHeight: 46)
+                .background(canAddTech ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                .cornerRadius(10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAddTech)
+            .padding(.top, 4)
+        }
+
+        let rightAvatarCarousel = VStack(alignment: .center, spacing: 12) {
+            HStack {
+                fieldTitle(localization.string(for: "settings.tech.field.avatar"))
+                Spacer()
+                Text(
+                    localization.string(
+                        for: "settings.tech.avatar.counter",
+                        params: ["current": "\(currentAvatarIndex + 1)", "total": "\(max(1, genderPresets.count))"]
+                    )
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundColor(FairQTheme.espressoSecondary)
+            }
+
+            // Large framed avatar preview (respects salon uniform tint if enabled)
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(FairQTheme.ivoryBackground)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                    )
+
+                if let sheet = viewModel.liveQueue.characterCache?.techSheet(presetId: activePresetId, anim: "idle", angle: .se),
+                   let frame = sheet.croppedFrame(at: 0) {
+                    let displayFrame: CGImage = {
+                        guard viewModel.uniformMode == .salonUniform else { return frame }
+                        let key = "\(activePresetId)_idle_se_0_\(viewModel.uniformColorHex)"
+                        return UniformTintProcessor.tintedClothingImage(
+                            from: frame,
+                            uniformHex: viewModel.uniformColorHex,
+                            cacheKey: key
+                        ) ?? frame
+                    }()
+                    Image(decorative: displayFrame, scale: 2.0)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(14)
+                } else {
+                    BustAvatarView(
+                        presetId: activePresetId,
+                        displayName: newTechName.isEmpty ? "Tech" : newTechName,
+                        size: 96,
+                        cache: viewModel.liveQueue.characterCache
+                    )
                 }
+            }
+            .frame(maxWidth: .infinity, minHeight: 190, maxHeight: 220)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Choose Avatar")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(FairQTheme.espresso)
-                    LazyVGrid(columns: avatarColumns, spacing: 10) {
-                        ForEach(genderPresets) { preset in
-                            let isSelected = (newTechPresetId == preset.presetId)
-                            Button {
-                                newTechPresetId = preset.presetId
-                            } label: {
-                                ZStack(alignment: .bottomTrailing) {
-                                    BustAvatarView(
-                                        presetId: preset.presetId,
-                                        displayName: newTechName.isEmpty ? "Tech" : newTechName,
-                                        size: 54,
-                                        cache: viewModel.liveQueue.characterCache
-                                    )
-                                    .overlay(
-                                        Circle()
-                                            .stroke(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm, lineWidth: isSelected ? 3 : 1)
-                                    )
-                                    if isSelected {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.caption)
-                                            .foregroundColor(FairQTheme.sageTeal)
-                                            .background(Circle().fill(Color.white))
-                                    }
-                                }
-                                .padding(4)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(isSelected ? FairQTheme.sageTeal.opacity(0.12) : Color.clear)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-
-                TextField("4-Digit PIN", text: numericPinBinding)
-                    .keyboardType(.numberPad)
-                    .autocorrectionDisabled(true)
-
+            // Navigation bar under the avatar preview
+            HStack(spacing: 12) {
                 Button {
-                    if viewModel.addTechnician(
-                        displayName: newTechName,
-                        pin4: newTechPin,
-                        gender: newTechGender,
-                        presetId: newTechPresetId
-                    ) != nil {
-                        newTechName = ""
-                        newTechPin = String(format: "%04d", Int.random(in: 0...9999))
-                        let used = Set(
-                            viewModel.liveQueue.shiftState.technicians.values
-                                .filter { $0.activeStatus != .deleted }
-                                .map(\.presetId)
-                        )
-                        if let nextUnused = genderPresets.first(where: { !used.contains($0.presetId) }) {
-                            newTechPresetId = nextUnused.presetId
-                        }
-                    }
+                    activeSectionId = "tech.add"
+                    guard !genderPresets.isEmpty else { return }
+                    let prevIndex = (currentAvatarIndex - 1 + genderPresets.count) % genderPresets.count
+                    newTechPresetId = genderPresets[prevIndex].presetId
                 } label: {
-                    HStack {
-                        Spacer()
-                        Image(systemName: "person.badge.plus")
-                        Text("Add Technician")
-                            .font(.subheadline.bold())
-                        Spacer()
-                    }
-                    .foregroundColor(.white)
-                    .frame(minHeight: 44)
-                    .background(canAddTech ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
-                    .cornerRadius(10)
-                    .contentShape(Rectangle())
+                    Image(systemName: "chevron.left")
+                        .font(.subheadline.bold())
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 38)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(9)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!canAddTech)
-                .padding(.vertical, 4)
-            }
 
-            if let err = viewModel.lastErrorMessage {
-                Section {
-                    Text(err).font(.caption).foregroundColor(.red)
-                }
-            }
+                Spacer(minLength: 4)
 
-            Section(header: Text("Technicians (\(techs.count))")) {
-                ForEach(techs, id: \.id) { tech in
-                    HStack(spacing: 10) {
-                        BustAvatarView(presetId: tech.presetId, displayName: tech.displayName, size: 38, cache: viewModel.liveQueue.characterCache)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tech.displayName)
-                                .font(.subheadline.bold())
-                                .foregroundColor(FairQTheme.espresso)
-                            if tech.activeStatus == .pausedDowngrade {
-                                Text(localization.string(for: "portal.picker.paused_badge"))
-                                    .font(.caption2.bold())
-                                    .foregroundColor(FairQTheme.lateAmberText)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(FairQTheme.lateAmberBg)
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        Spacer()
-                        if tech.activeStatus == .pausedDowngrade {
-                            Button {
-                                _ = viewModel.reactivatePausedTechnician(techId: tech.id)
-                            } label: {
-                                Text("Reactivate")
-                                    .font(.caption.bold())
-                                    .foregroundColor(FairQTheme.sageTeal)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                        }
+                HStack(spacing: 7) {
+                    ForEach(Array(genderPresets.enumerated()), id: \.element.id) { idx, preset in
+                        let isSelected = (idx == currentAvatarIndex)
                         Button {
-                            editingTech = tech
+                            activeSectionId = "tech.add"
+                            newTechPresetId = preset.presetId
                         } label: {
-                            Text("Edit")
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(FairQTheme.sageTeal)
-                                .frame(minWidth: 44, minHeight: 44)
+                            Circle()
+                                .fill(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm)
+                                .frame(width: isSelected ? 10 : 8, height: isSelected ? 10 : 8)
+                                .padding(4)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
-                        Button(role: .destructive) {
-                            _ = viewModel.softDeleteTechnician(techId: tech.id)
-                        } label: {
-                            Text("Delete")
-                                .font(.caption.weight(.semibold))
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    activeSectionId = "tech.add"
+                    guard !genderPresets.isEmpty else { return }
+                    let nextIndex = (currentAvatarIndex + 1) % genderPresets.count
+                    newTechPresetId = genderPresets[nextIndex].presetId
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.bold())
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 38)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(9)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(FairQTheme.ivoryBackground)
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+            )
+        }
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SalonSettingsSectionCard(
+                    id: "tech.add",
+                    title: localization.string(for: "settings.tech.section.add"),
+                    activeSection: $activeSectionId
+                ) {
+                    Group {
+                        if horizontalSizeClass == .regular {
+                            HStack(alignment: .top, spacing: 20) {
+                                leftInputs
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                rightAvatarCarousel
+                                    .frame(maxWidth: .infinity, alignment: .top)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 16) {
+                                leftInputs
+                                rightAvatarCarousel
+                            }
                         }
-                        .buttonStyle(.borderless)
+                    }
+
+                    if let err = viewModel.lastErrorMessage {
+                        Text(err)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.red)
+                    }
+                }
+
+                SalonSettingsSectionCard(
+                    id: "tech.list",
+                    title: localization.string(
+                        for: "settings.tech.section.list",
+                        params: ["count": "\(techs.count)"]
+                    ),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(techs.enumerated()), id: \.element.id) { idx, tech in
+                            HStack(spacing: 12) {
+                                BustAvatarView(
+                                    presetId: tech.presetId,
+                                    displayName: tech.displayName,
+                                    size: 40,
+                                    cache: viewModel.liveQueue.characterCache
+                                )
+                                .accessibilityHidden(true)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tech.displayName)
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(FairQTheme.espresso)
+                                    if tech.activeStatus == .pausedDowngrade {
+                                        Text(localization.string(for: "portal.picker.paused_badge"))
+                                            .font(.caption2.bold())
+                                            .foregroundColor(FairQTheme.lateAmberText)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(FairQTheme.lateAmberBg)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+
+                                Spacer()
+
+                                if tech.activeStatus == .pausedDowngrade {
+                                    Button {
+                                        activeSectionId = "tech.list"
+                                        _ = viewModel.reactivatePausedTechnician(techId: tech.id)
+                                    } label: {
+                                        Text(localization.string(for: "settings.tech.action.reactivate"))
+                                            .font(.caption.bold())
+                                            .foregroundColor(FairQTheme.sageTeal)
+                                            .frame(minWidth: 44, minHeight: 40)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Button {
+                                    activeSectionId = "tech.list"
+                                    editingTech = tech
+                                } label: {
+                                    Text(localization.string(for: "settings.tech.action.edit"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(FairQTheme.sageTeal)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(FairQTheme.sageTeal.opacity(0.12))
+                                        .cornerRadius(7)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button(role: .destructive) {
+                                    activeSectionId = "tech.list"
+                                    _ = viewModel.softDeleteTechnician(techId: tech.id)
+                                } label: {
+                                    Text(localization.string(for: "settings.tech.action.delete"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.red)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Color.red.opacity(0.08))
+                                        .cornerRadius(7)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.vertical, 8)
+
+                            if idx < techs.count - 1 {
+                                Divider()
+                            }
+                        }
                     }
                 }
             }
+            .padding(16)
         }
+        .background(FairQTheme.ivoryBackground)
     }
 
     // MARK: - Services Tab
@@ -841,90 +1180,160 @@ public struct OwnerHubView: View {
         let canSaveService = TextNormalizer.normalizeSingleLine(newServiceName) != nil
             && TextNormalizer.parsePriceCents(newServicePrice) != nil
 
-        return Form {
-            Section(header: Text("Catalog (\(viewModel.liveQueue.catalogServices.count))")) {
-                ForEach(viewModel.liveQueue.catalogServices) { svc in
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(svc.name).font(.subheadline.bold()).foregroundColor(FairQTheme.espresso)
-                            Text("\(svc.categoryName) • \(svc.stationType == .pedicure ? "Pedicure Chair" : "Nail Desk")")
-                                .font(.caption)
-                                .foregroundColor(FairQTheme.espressoSecondary)
-                            Text(String(format: "$%.2f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
-                                .font(.caption.monospacedDigit())
-                                .foregroundColor(FairQTheme.espressoSecondary)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SalonSettingsSectionCard(
+                    id: "services.catalog",
+                    title: localization.string(
+                        for: "settings.services.section.catalog",
+                        params: ["count": "\(viewModel.liveQueue.catalogServices.count)"]
+                    ),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(viewModel.liveQueue.catalogServices.enumerated()), id: \.element.id) { idx, svc in
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(svc.name)
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(FairQTheme.espresso)
+                                    Text("\(svc.categoryName) • \(svc.stationType == .pedicure ? localization.string(for: "settings.services.station.pedicure") : localization.string(for: "settings.services.station.nail_desk"))")
+                                        .font(.caption)
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                    Text(String(format: "$%.2f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                }
+                                Spacer()
+                                Button {
+                                    activeSectionId = "services.catalog"
+                                    editingService = svc
+                                } label: {
+                                    Text(localization.string(for: "settings.tech.action.edit"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(FairQTheme.sageTeal)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(FairQTheme.sageTeal.opacity(0.12))
+                                        .cornerRadius(7)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button(role: .destructive) {
+                                    activeSectionId = "services.catalog"
+                                    viewModel.deleteService(id: svc.id)
+                                } label: {
+                                    Text(localization.string(for: "settings.tech.action.delete"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.red)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Color.red.opacity(0.08))
+                                        .cornerRadius(7)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.vertical, 8)
+
+                            if idx < viewModel.liveQueue.catalogServices.count - 1 {
+                                Divider()
+                            }
                         }
-                        Spacer()
+                    }
+                }
+
+                SalonSettingsSectionCard(
+                    id: "services.add",
+                    title: localization.string(for: "settings.services.section.add"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            fieldTitle(localization.string(for: "settings.services.field.name"))
+                            styledTextField(
+                                localization.string(for: "settings.services.field.name"),
+                                text: $newServiceName
+                            )
+                        }
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            fieldTitle(localization.string(for: "settings.services.field.price"))
+                            TextField(
+                                localization.string(for: "settings.services.field.price"),
+                                text: $newServicePrice
+                            )
+                            .keyboardType(.decimalPad)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(9)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            )
+                            if TextNormalizer.parsePriceCents(newServicePrice) == nil {
+                                Text(localization.string(for: "settings.services.field.price_error"))
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            fieldTitle(localization.string(for: "settings.services.field.station"))
+                            FairQSegmentedControl(
+                                selection: $newServiceStation,
+                                options: [
+                                    (.nailDesk, localization.string(for: "settings.services.station.nail_desk")),
+                                    (.pedicure, localization.string(for: "settings.services.station.pedicure"))
+                                ],
+                                onSelect: { activeSectionId = "services.add" }
+                            )
+                        }
+
+                        if let err = viewModel.lastErrorMessage {
+                            Text(err)
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.red)
+                        }
+
                         Button {
-                            editingService = svc
+                            activeSectionId = "services.add"
+                            guard let cents = TextNormalizer.parsePriceCents(newServicePrice) else { return }
+                            if viewModel.addService(
+                                name: newServiceName,
+                                priceCents: cents,
+                                stationType: newServiceStation,
+                                categoryName: SalonConstants.protectedCategoryCanonicalName
+                            ) {
+                                newServiceName = ""
+                                FairQKeyboardDismiss.dismiss()
+                            }
                         } label: {
-                            Text("Edit")
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(FairQTheme.sageTeal)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
+                            HStack(spacing: 8) {
+                                Spacer()
+                                Image(systemName: "plus.circle.fill")
+                                Text(localization.string(for: "settings.services.action.save"))
+                                    .font(.subheadline.bold())
+                                Spacer()
+                            }
+                            .foregroundColor(.white)
+                            .frame(minHeight: 46)
+                            .background(canSaveService ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                            .cornerRadius(10)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
-                        Button(role: .destructive) {
-                            viewModel.deleteService(id: svc.id)
-                        } label: {
-                            Text("Delete")
-                                .font(.caption.weight(.semibold))
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
+                        .disabled(!canSaveService)
                     }
                 }
             }
-
-            if let err = viewModel.lastErrorMessage {
-                Section {
-                    Text(err).font(.caption).foregroundColor(.red)
-                }
-            }
-
-            Section(header: Text("Add Service")) {
-                TextField("Service Name", text: $newServiceName)
-                TextField("Price ($)", text: $newServicePrice).keyboardType(.decimalPad)
-                if TextNormalizer.parsePriceCents(newServicePrice) == nil {
-                    Text("Enter a valid non-negative price (e.g. 35 or 35.50).")
-                        .font(.caption)
-                        .foregroundColor(.red)
-                }
-                Picker("Station", selection: $newServiceStation) {
-                    Text("Nail Desk").tag(StationType.nailDesk)
-                    Text("Pedicure Chair").tag(StationType.pedicure)
-                }
-                Button {
-                    guard let cents = TextNormalizer.parsePriceCents(newServicePrice) else { return }
-                    if viewModel.addService(
-                        name: newServiceName,
-                        priceCents: cents,
-                        stationType: newServiceStation,
-                        categoryName: SalonConstants.protectedCategoryCanonicalName
-                    ) {
-                        newServiceName = ""
-                    }
-                } label: {
-                    HStack {
-                        Spacer()
-                        Image(systemName: "plus.circle.fill")
-                        Text("Save Service")
-                            .font(.subheadline.bold())
-                        Spacer()
-                    }
-                    .foregroundColor(.white)
-                    .frame(minHeight: 44)
-                    .background(canSaveService ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
-                    .cornerRadius(10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSaveService)
-                .padding(.vertical, 4)
-            }
+            .padding(16)
         }
+        .background(FairQTheme.ivoryBackground)
     }
 
     // MARK: - History Tab (Merged Live Shift Dashboard + History & PDF Export)
@@ -932,146 +1341,199 @@ public struct OwnerHubView: View {
     private var historyTab: some View {
         let summary = viewModel.activeShiftMetrics
         let snap = viewModel.liveQueue.rosterSnapshot
-        return Form {
-            if viewModel.liveQueue.shiftState.clockTamperingDetected {
-                Section {
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if viewModel.liveQueue.shiftState.clockTamperingDetected {
                     Text("Device Date/Time Mismatch — Midnight Auto-Reset paused until clock is corrected.")
                         .foregroundColor(.red)
                         .font(.caption.bold())
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.red.opacity(0.08))
+                        .cornerRadius(12)
                 }
-            }
 
-            Section(header: Text("Live Shift — \(summary.shiftDate) (In-Progress)")) {
-                LabeledContentRow("Served Clients", "\(summary.servedClientsCount)")
-                LabeledContentRow("Active Technicians", "\(viewModel.liveQueue.activeTechnicianCount) / \(viewModel.entitlementState.effectiveTechnicianCap)")
-                LabeledContentRow("Busy / Idle / On Break", "\(snap.busy.count) / \(snap.idle.count) / \(snap.onBreak.count)")
-                LabeledContentRow("Total Points", "\(QueueMath.formatTenths(summary.totalTenths)) pts")
-                if !viewModel.omitDollarValuesInPDF {
-                    LabeledContentRow("Shift Revenue", String(format: "$%.2f", Double(summary.totalRevenueCents) / 100.0))
-                }
-                Toggle("Omit Dollar Values in PDF", isOn: $viewModel.omitDollarValuesInPDF)
-                Button {
-                    if let url = try? viewModel.exportActiveShiftPDF(localization: localization) {
-                        shareFileItem = OwnerHubShareFile(url: url)
+                SalonSettingsSectionCard(
+                    id: "history.live",
+                    title: localization.string(
+                        for: "settings.history.section.live_shift",
+                        params: ["date": summary.shiftDate]
+                    ),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        LabeledContentRow(localization.string(for: "settings.history.served_clients"), "\(summary.servedClientsCount)")
+                        Divider()
+                        LabeledContentRow(localization.string(for: "settings.history.active_techs"), "\(viewModel.liveQueue.activeTechnicianCount) / \(viewModel.entitlementState.effectiveTechnicianCap)")
+                        Divider()
+                        LabeledContentRow(localization.string(for: "settings.history.status_split"), "\(snap.busy.count) / \(snap.idle.count) / \(snap.onBreak.count)")
+                        Divider()
+                        LabeledContentRow(localization.string(for: "settings.history.total_points"), "\(QueueMath.formatTenths(summary.totalTenths)) pts")
+                        if !viewModel.omitDollarValuesInPDF {
+                            Divider()
+                            LabeledContentRow(localization.string(for: "settings.history.shift_revenue"), String(format: "$%.2f", Double(summary.totalRevenueCents) / 100.0))
+                        }
+                        Divider()
+                        Toggle(
+                            localization.string(for: "settings.history.omit_dollars"),
+                            isOn: $viewModel.omitDollarValuesInPDF
+                        )
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(FairQTheme.espresso)
+                        .tint(FairQTheme.sageTeal)
+
+                        Button {
+                            activeSectionId = "history.live"
+                            if let url = try? viewModel.exportActiveShiftPDF(localization: localization) {
+                                shareFileItem = OwnerHubShareFile(url: url)
+                            }
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Label(localization.string(for: "settings.history.export_pdf"), systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.bold())
+                                Spacer()
+                            }
+                            .foregroundColor(.white)
+                            .frame(minHeight: 44)
+                            .background(FairQTheme.sageTeal)
+                            .cornerRadius(10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                } label: {
-                    Label("Export UTF-8 PDF (Bundled NotoSans)", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.bold())
-                        .foregroundColor(FairQTheme.sageTeal)
                 }
-            }
 
-            Section(header: Text("Per-Technician Breakdown")) {
-                ForEach(summary.techTotals) { row in
-                    LabeledContentRow(row.displayName, "\(row.turnCount) turns • \(QueueMath.formatTenths(row.totalTenths)) pts")
+                SalonSettingsSectionCard(
+                    id: "history.breakdown",
+                    title: localization.string(for: "settings.history.section.breakdown"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(spacing: 10) {
+                        ForEach(Array(summary.techTotals.enumerated()), id: \.element.id) { idx, row in
+                            LabeledContentRow(row.displayName, "\(row.turnCount) turns • \(QueueMath.formatTenths(row.totalTenths)) pts")
+                            if idx < summary.techTotals.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
                 }
             }
+            .padding(16)
         }
+        .background(FairQTheme.ivoryBackground)
     }
 
     // MARK: - Membership Tab
 
     private var membershipTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Current Membership Summary Card
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Current Membership")
-                        .font(.headline)
-                        .foregroundColor(FairQTheme.espresso)
-                    LabeledContentRow("Tier", viewModel.entitlementState.currentTier.rawValue.capitalized)
-                    LabeledContentRow("Active Techs / Cap", "\(viewModel.liveQueue.activeTechnicianCount) / \(viewModel.entitlementState.effectiveTechnicianCap)")
-                    if let pending = viewModel.entitlementState.pendingDowngradeTier {
-                        Text("Pending Downgrade to \(pending.rawValue.capitalized) at next safe window.")
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(FairQTheme.upNextCoralText)
-                    }
-                }
-                .padding(16)
-                .background(FairQTheme.cardSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                )
-
-                // 2-Column Standard vs. Pro Comparison
-                Group {
-                    if horizontalSizeClass == .regular {
-                        HStack(alignment: .top, spacing: 16) {
-                            membershipPlanCard(isPro: false)
-                                .frame(maxWidth: .infinity)
-                            membershipPlanCard(isPro: true)
-                                .frame(maxWidth: .infinity)
-                        }
-                    } else {
-                        VStack(spacing: 16) {
-                            membershipPlanCard(isPro: false)
-                            membershipPlanCard(isPro: true)
+            VStack(alignment: .leading, spacing: 18) {
+                SalonSettingsSectionCard(
+                    id: "membership.current",
+                    title: localization.string(for: "settings.membership.section.current"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        LabeledContentRow(
+                            localization.string(for: "settings.membership.tier"),
+                            viewModel.entitlementState.currentTier.rawValue.capitalized
+                        )
+                        Divider()
+                        LabeledContentRow(
+                            localization.string(for: "settings.membership.active_cap"),
+                            "\(viewModel.liveQueue.activeTechnicianCount) / \(viewModel.entitlementState.effectiveTechnicianCap)"
+                        )
+                        if let pending = viewModel.entitlementState.pendingDowngradeTier {
+                            Text("Pending Downgrade to \(pending.rawValue.capitalized) at next safe window.")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(FairQTheme.upNextCoralText)
                         }
                     }
                 }
 
-                // Promo Code, Restore Purchases & Status
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        Button {
-                            presentOfferCodeRedemption()
-                        } label: {
-                            Label(localization.string(for: "hub.membership.redeem_code"), systemImage: "giftcard")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(FairQTheme.sageTeal)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(FairQTheme.ivoryBackground)
-                                .cornerRadius(10)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(FairQTheme.sageTeal.opacity(0.45), lineWidth: 1)
-                                )
+                SalonSettingsSectionCard(
+                    id: "membership.plans",
+                    title: localization.string(for: "settings.membership.section.plans"),
+                    activeSection: $activeSectionId
+                ) {
+                    Group {
+                        if horizontalSizeClass == .regular {
+                            HStack(alignment: .top, spacing: 16) {
+                                membershipPlanCard(isPro: false)
+                                    .frame(maxWidth: .infinity)
+                                membershipPlanCard(isPro: true)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            VStack(spacing: 16) {
+                                membershipPlanCard(isPro: false)
+                                membershipPlanCard(isPro: true)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(viewModel.isProcessingPurchase)
-
-                        Button {
-                            Task { await viewModel.restorePurchases() }
-                        } label: {
-                            Label("Restore Purchases", systemImage: "arrow.clockwise")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(FairQTheme.espresso)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(FairQTheme.ivoryBackground)
-                                .cornerRadius(10)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(viewModel.isProcessingPurchase)
                     }
+                }
 
-                    if viewModel.isProcessingPurchase {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("Processing App Store request...")
+                SalonSettingsSectionCard(
+                    id: "membership.manage",
+                    title: localization.string(for: "settings.membership.section.manage"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            Button {
+                                activeSectionId = "membership.manage"
+                                presentOfferCodeRedemption()
+                            } label: {
+                                Label(localization.string(for: "hub.membership.redeem_code"), systemImage: "giftcard")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(FairQTheme.sageTeal)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(FairQTheme.ivoryBackground)
+                                    .cornerRadius(10)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(FairQTheme.sageTeal.opacity(0.45), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(viewModel.isProcessingPurchase)
+
+                            Button {
+                                activeSectionId = "membership.manage"
+                                Task { await viewModel.restorePurchases() }
+                            } label: {
+                                Label(localization.string(for: "settings.membership.restore_purchases"), systemImage: "arrow.clockwise")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(FairQTheme.espresso)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(FairQTheme.ivoryBackground)
+                                    .cornerRadius(10)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(viewModel.isProcessingPurchase)
+                        }
+
+                        if viewModel.isProcessingPurchase {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Processing App Store request...")
+                                    .font(.caption)
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                            }
+                        }
+
+                        if let status = viewModel.membershipStatusMessage {
+                            Text(status)
                                 .font(.caption)
                                 .foregroundColor(FairQTheme.espressoSecondary)
                         }
                     }
-
-                    if let status = viewModel.membershipStatusMessage {
-                        Text(status)
-                            .font(.caption)
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                    }
                 }
-                .padding(16)
-                .background(FairQTheme.cardSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                )
             }
             .padding(16)
         }
@@ -1087,37 +1549,37 @@ public struct OwnerHubView: View {
         let title = isPro ? "Pro" : "Standard"
         let price = isPro ? "$18" : "$12"
         let subtitle = isPro
-            ? "Built for high-volume salons & large multi-station teams"
-            : "Everything a growing neighborhood nail salon needs"
+            ? localization.string(for: "settings.membership.pro_subtitle")
+            : localization.string(for: "settings.membership.standard_subtitle")
         let previewTechCount = isPro ? 20 : 10
         let previewTechs = sampleMembershipPreviewTechnicians(isPro: isPro)
         let benefits: [String] = isPro
             ? [
-                "Up to 25 active technicians on the roster",
-                "5 simultaneous Live Queue Displays (TVs / iPads)",
-                "Expanded grand salon floor with up to 20 nail desks & 10 pedicure chairs",
-                "Unlimited custom services, split turns & Midnight Auto-Reset",
-                "Encrypted .fairqbackup export/restore & UTF-8 PDF shift reports",
-                "100% ad-free across Live Queue and Salon Settings"
+                localization.string(for: "settings.membership.pro.b1"),
+                localization.string(for: "settings.membership.pro.b2"),
+                localization.string(for: "settings.membership.pro.b3"),
+                localization.string(for: "settings.membership.std.b4"),
+                localization.string(for: "settings.membership.std.b5"),
+                localization.string(for: "settings.membership.std.b6")
             ]
             : [
-                "Up to 12 active technicians on the roster",
-                "2 simultaneous Live Queue Displays (TVs / iPads)",
-                "Standard salon floor with up to 12 nail desks & 8 pedicure chairs",
-                "Unlimited custom services, split turns & Midnight Auto-Reset",
-                "Encrypted .fairqbackup export/restore & UTF-8 PDF shift reports",
-                "100% ad-free across Live Queue and Salon Settings"
+                localization.string(for: "settings.membership.std.b1"),
+                localization.string(for: "settings.membership.std.b2"),
+                localization.string(for: "settings.membership.std.b3"),
+                localization.string(for: "settings.membership.std.b4"),
+                localization.string(for: "settings.membership.std.b5"),
+                localization.string(for: "settings.membership.std.b6")
             ]
 
         return VStack(alignment: .leading, spacing: 12) {
             // Header & Badge
             HStack(alignment: .center) {
                 Text(title)
-                    .font(.title3.bold())
+                    .font(.system(size: 20, weight: .bold, design: .serif))
                     .foregroundColor(FairQTheme.espresso)
                 Spacer()
                 if isCurrent {
-                    Text("Current Plan")
+                    Text(localization.string(for: "settings.membership.current_badge"))
                         .font(.caption2.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)
@@ -1125,7 +1587,7 @@ public struct OwnerHubView: View {
                         .background(FairQTheme.sageTeal)
                         .clipShape(Capsule())
                 } else if isPro {
-                    Text("Best Value")
+                    Text(localization.string(for: "settings.membership.best_value"))
                         .font(.caption2.bold())
                         .foregroundColor(FairQTheme.espresso)
                         .padding(.horizontal, 8)
@@ -1140,7 +1602,7 @@ public struct OwnerHubView: View {
                 Text(price)
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundColor(FairQTheme.espresso)
-                Text("/ month")
+                Text(localization.string(for: "settings.membership.per_month"))
                     .font(.subheadline)
                     .foregroundColor(FairQTheme.espressoSecondary)
             }
@@ -1161,6 +1623,8 @@ public struct OwnerHubView: View {
                     wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
                     ongDiaAltarStyle: viewModel.liveQueue.ongDiaAltarStyle,
                     waterFountainStyle: viewModel.liveQueue.waterFountainStyle,
+                    uniformMode: viewModel.uniformMode,
+                    uniformColorHex: viewModel.uniformColorHex,
                     technicians: previewTechs,
                     waitingClientPresetIds: isPro ? ["client_n_01", "client_n_02", "client_n_03"] : ["client_n_01"],
                     furnitureStore: viewModel.liveQueue.furnitureStore,
@@ -1176,14 +1640,18 @@ public struct OwnerHubView: View {
                         .stroke(FairQTheme.borderWarm, lineWidth: 1)
                 )
 
-                Text(isPro ? "Grand Salon Floor (Up to 25 Techs)" : "Standard Salon Floor (Up to 12 Techs)")
-                    .font(.caption2.bold())
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.55))
-                    .clipShape(Capsule())
-                    .padding(8)
+                Text(
+                    isPro
+                        ? localization.string(for: "settings.membership.floor_pro_badge")
+                        : localization.string(for: "settings.membership.floor_standard_badge")
+                )
+                .font(.caption2.bold())
+                .foregroundColor(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.55))
+                .clipShape(Capsule())
+                .padding(8)
             }
 
             // Benefits Bullet List
@@ -1205,7 +1673,7 @@ public struct OwnerHubView: View {
             // Pro vs. Standard Advantages Callout
             if isPro {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Pro Advantages vs. Standard")
+                    Text(localization.string(for: "settings.membership.pro_advantages_title"))
                         .font(.caption.bold())
                         .foregroundColor(FairQTheme.espresso)
                     HStack(alignment: .top, spacing: 6) {
@@ -1213,7 +1681,7 @@ public struct OwnerHubView: View {
                             .font(.caption2)
                             .foregroundColor(FairQTheme.sageTeal)
                             .padding(.top, 2)
-                        Text("+13 more technicians (25 vs. 12) for peak weekends")
+                        Text(localization.string(for: "settings.membership.pro.adv1"))
                             .font(.caption)
                             .foregroundColor(FairQTheme.espressoSecondary)
                     }
@@ -1222,7 +1690,7 @@ public struct OwnerHubView: View {
                             .font(.caption2)
                             .foregroundColor(FairQTheme.sageTeal)
                             .padding(.top, 2)
-                        Text("+3 more Live Queue Displays (5 vs. 2) for lobby & back rooms")
+                        Text(localization.string(for: "settings.membership.pro.adv2"))
                             .font(.caption)
                             .foregroundColor(FairQTheme.espressoSecondary)
                     }
@@ -1231,7 +1699,7 @@ public struct OwnerHubView: View {
                             .font(.caption2)
                             .foregroundColor(FairQTheme.sageTeal)
                             .padding(.top, 2)
-                        Text("Expanded grand salon layout for larger multi-station floors")
+                        Text(localization.string(for: "settings.membership.pro.adv3"))
                             .font(.caption)
                             .foregroundColor(FairQTheme.espressoSecondary)
                     }
@@ -1246,13 +1714,20 @@ public struct OwnerHubView: View {
 
             // Bottom CTA Button
             Button {
+                activeSectionId = "membership.plans"
                 let productId = isPro ? FairQProductIDs.proMonthly : FairQProductIDs.standardMonthly
                 Task { await viewModel.purchaseSubscription(productId: productId) }
             } label: {
                 HStack {
                     Spacer()
-                    Text(isCurrent ? "Current Plan" : (isPro ? "Choose Pro" : "Choose Standard"))
-                        .font(.subheadline.bold())
+                    Text(
+                        isCurrent
+                            ? localization.string(for: "settings.membership.current_badge")
+                            : (isPro
+                                ? localization.string(for: "settings.membership.choose_pro")
+                                : localization.string(for: "settings.membership.choose_standard"))
+                    )
+                    .font(.subheadline.bold())
                     Spacer()
                 }
                 .foregroundColor(.white)
@@ -1270,7 +1745,7 @@ public struct OwnerHubView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(FairQTheme.cardSurface)
+        .background(FairQTheme.ivoryBackground)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1360,16 +1835,17 @@ private struct EditTechnicianSheet: View {
                         .autocorrectionDisabled(true)
 
                     HStack(spacing: 12) {
-                        Text("Gender")
+                        Text(localization.string(for: "settings.tech.field.gender"))
                             .foregroundColor(FairQTheme.espresso)
                         Spacer()
-                        Picker("Gender", selection: $selectedGender) {
-                            Text(localization.string(for: "portal.character.female")).tag(CharacterPresetGender.female)
-                            Text(localization.string(for: "portal.character.male")).tag(CharacterPresetGender.male)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(maxWidth: 220)
+                        FairQSegmentedControl(
+                            selection: $selectedGender,
+                            options: [
+                                (.female, localization.string(for: "portal.character.female")),
+                                (.male, localization.string(for: "portal.character.male"))
+                            ]
+                        )
+                        .frame(maxWidth: 230)
                     }
                     .onChange(of: selectedGender) { gender in
                         let matching = CuratedCharacterPreset.allPresets.filter { $0.gender == gender }

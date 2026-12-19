@@ -80,6 +80,8 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var seasonalTheme: SeasonalFloorTheme = .none {
         didSet { if !isHydrating { onConfigChanged?() } }
     }
+    @Published public var uniformMode: UniformMode = .presetColors
+    @Published public var uniformColorHex: String = "#6F998E"
     @Published public var floorTileStyle: FloorTileStyle = {
         if let raw = UserDefaults.standard.string(forKey: "fairq.floor_tile_style"),
            let saved = FloorTileStyle(rawValue: raw) {
@@ -195,6 +197,8 @@ public final class LiveQueueViewModel: ObservableObject {
         renderMode = snapshot.renderMode
         rosterDensity = snapshot.rosterDensity
         seasonalTheme = snapshot.seasonalTheme
+        uniformMode = snapshot.uniformMode
+        uniformColorHex = snapshot.uniformColorHex
         bellChimeEnabled = snapshot.bellChimeEnabled
         appointmentReductionPct = snapshot.appointmentReductionPct
         pinHashesByTechId = snapshot.pinHashesByTechId
@@ -241,7 +245,13 @@ public final class LiveQueueViewModel: ObservableObject {
             stationMap.seatsByTechId.removeAll()
             eventLog.removeAll()
 
-            let resetEntry = appendEvent(StructuredEventPayload(type: .midnightReset), at: now)
+            let resetEntry = appendEvent(
+                StructuredEventPayload(
+                    type: .midnightReset,
+                    parameters: ["date": workingState.shiftDate]
+                ),
+                at: now
+            )
             persistenceStore?.recordMidnightReset(
                 closedShiftSessionId: closedShiftSessionId,
                 newShiftSessionId: newShiftSessionId,

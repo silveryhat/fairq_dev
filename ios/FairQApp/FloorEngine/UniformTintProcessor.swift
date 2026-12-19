@@ -7,7 +7,8 @@ public enum UniformTintProcessor {
     private static let cacheLock = NSLock()
     private static var cache: [String: CGImage] = [:]
     private static var cacheOrder: [String] = []
-    private static let maxCacheEntries = 32
+    private static var lastCachedHex: String?
+    private static let maxCacheEntries = 512
 
     /// Parses `#RRGGBB` or `RRGGBB` into normalized `(r, g, b)` components in `0...1`.
     public static func parseHexRGB(_ hex: String) -> (r: Double, g: Double, b: Double)? {
@@ -126,7 +127,7 @@ public enum UniformTintProcessor {
 
         let result = context.makeImage()
         if let cacheKey, let result {
-            storeInCache(image: result, key: cacheKey)
+            storeInCache(image: result, key: cacheKey, hex: uniformHex)
         }
         return result ?? source
     }
@@ -136,6 +137,7 @@ public enum UniformTintProcessor {
         cacheLock.lock()
         cache.removeAll()
         cacheOrder.removeAll()
+        lastCachedHex = nil
         cacheLock.unlock()
     }
 
@@ -163,9 +165,15 @@ public enum UniformTintProcessor {
         return hue >= 8.0 && hue <= 48.0
     }
 
-    private static func storeInCache(image: CGImage, key: String) {
+    private static func storeInCache(image: CGImage, key: String, hex: String) {
         cacheLock.lock()
         defer { cacheLock.unlock() }
+        let normalizedHex = hex.uppercased()
+        if let prev = lastCachedHex, prev != normalizedHex {
+            cache.removeAll()
+            cacheOrder.removeAll()
+        }
+        lastCachedHex = normalizedHex
         if cache[key] == nil {
             cacheOrder.append(key)
             if cacheOrder.count > maxCacheEntries, let oldest = cacheOrder.first {

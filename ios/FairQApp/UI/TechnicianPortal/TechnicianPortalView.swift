@@ -71,14 +71,14 @@ public struct TechnicianAvatarPickerView: View {
                 Button {
                     onClose()
                 } label: {
-                    Text(localization.string(for: "common.close"))
+                    Text(localization.string(for: "common.done"))
                         .font(.subheadline.bold())
-                        .foregroundColor(FairQTheme.espresso)
-                        .padding(.horizontal, 12)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(FairQTheme.chromeSurface)
-                        .cornerRadius(8)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(9)
+                        .frame(minWidth: 44, minHeight: 40)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -175,7 +175,7 @@ private struct AuthenticatedTechnicianPortalView: View {
     @State private var draftDisplayName: String = ""
     @State private var newPinInput: String = ""
     @State private var confirmPinInput: String = ""
-    @State private var previewAnim: String = "idle"
+    @State private var activeSectionId: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -214,14 +214,14 @@ private struct AuthenticatedTechnicianPortalView: View {
                 Button {
                     onClose()
                 } label: {
-                    Label(localization.string(for: "common.done"), systemImage: "arrow.uturn.left")
+                    Text(localization.string(for: "common.done"))
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(FairQTheme.sageTeal)
                         .cornerRadius(9)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: 44, minHeight: 40)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -230,10 +230,9 @@ private struct AuthenticatedTechnicianPortalView: View {
             .padding(.vertical, 10)
             .background(FairQTheme.cardSurface)
 
-            // Tab Strip
+            // Tab Strip (Merged Profile Editor + My Records)
             HStack(spacing: 8) {
-                portalTabButton(.profile, title: localization.string(for: "portal.tab.profile"))
-                portalTabButton(.character, title: localization.string(for: "portal.tab.character"))
+                portalTabButton(.profileEditor, title: localization.string(for: "portal.tab.profile_editor"))
                 portalTabButton(.records, title: localization.string(for: "portal.tab.records"))
                 Spacer()
             }
@@ -246,8 +245,7 @@ private struct AuthenticatedTechnicianPortalView: View {
             // Tab Content
             Group {
                 switch viewModel.selectedTab {
-                case .profile: profileTab
-                case .character: characterPresetTab
+                case .profileEditor: profileEditorTab
                 case .records: recordsTab
                 }
             }
@@ -273,7 +271,8 @@ private struct AuthenticatedTechnicianPortalView: View {
         let selected = (viewModel.selectedTab == tab)
         return Button {
             viewModel.selectedTab = tab
-            if tab != .profile {
+            activeSectionId = nil
+            if tab != .profileEditor {
                 viewModel.isChangePinFormOpen = false
             }
         } label: {
@@ -291,11 +290,16 @@ private struct AuthenticatedTechnicianPortalView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    // MARK: - Tab 1: My Profile
+    // MARK: - Tab 1: Profile Editor (Merged My Profile + 2.5D Character Preset Picker)
 
-    private var profileTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+    private var profileEditorTab: some View {
+        let filteredPresets = CuratedCharacterPreset.allPresets.filter {
+            $0.gender == viewModel.selectedGenderFilter
+        }
+        let gridColumns = [GridItem(.adaptive(minimum: 104), spacing: 12)]
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
                 if let err = viewModel.errorMessage {
                     Text(err)
                         .font(.caption.bold())
@@ -307,210 +311,232 @@ private struct AuthenticatedTechnicianPortalView: View {
                         .foregroundColor(FairQTheme.sageTeal)
                 }
 
-                // Display Name Card
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(localization.string(for: "portal.profile.display_name"))
-                        .font(.subheadline.bold())
-                        .foregroundColor(FairQTheme.espresso)
+                // Profile Details Card (Display Name + 4-Digit PIN)
+                SalonSettingsSectionCard(
+                    id: "portal.profile",
+                    title: localization.string(for: "portal.tab.profile"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(localization.string(for: "portal.profile.display_name"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(FairQTheme.espresso)
 
-                    HStack(spacing: 10) {
-                        TextField(localization.string(for: "portal.profile.display_name"), text: $draftDisplayName)
-                            .textFieldStyle(.roundedBorder)
-                            .disableAutocorrection(true)
+                            HStack(spacing: 10) {
+                                TextField(localization.string(for: "portal.profile.display_name"), text: $draftDisplayName)
+                                    .disableAutocorrection(true)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(FairQTheme.ivoryBackground)
+                                    .cornerRadius(9)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                    )
 
-                        Button {
-                            viewModel.updateDisplayName(draftDisplayName)
-                        } label: {
-                            Text(localization.string(for: "common.save"))
-                                .font(.subheadline.bold())
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(FairQTheme.sageTeal)
-                                .cornerRadius(8)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(14)
-                .background(FairQTheme.cardSurface)
-                .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
-
-                // Change 4-Digit PIN Card (toggled form; no 15s inactivity timeout; hides banner ads when open)
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(localization.string(for: "portal.profile.change_pin"))
-                            .font(.subheadline.bold())
-                            .foregroundColor(FairQTheme.espresso)
-                        Spacer()
-                        Button {
-                            viewModel.isChangePinFormOpen.toggle()
-                            newPinInput = ""
-                            confirmPinInput = ""
-                        } label: {
-                            Text(viewModel.isChangePinFormOpen
-                                 ? localization.string(for: "common.cancel")
-                                 : localization.string(for: "portal.profile.change_pin"))
-                                .font(.caption.bold())
-                                .foregroundColor(FairQTheme.sageTeal)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if viewModel.isChangePinFormOpen {
-                        SecureField(localization.string(for: "portal.profile.new_pin"), text: $newPinInput)
-                            .keyboardType(.numberPad)
-                            .textInputAutocapitalization(.never)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled(true)
-
-                        SecureField(localization.string(for: "portal.profile.confirm_pin"), text: $confirmPinInput)
-                            .keyboardType(.numberPad)
-                            .textInputAutocapitalization(.never)
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled(true)
-
-                        Button {
-                            if viewModel.changePin(newPin: newPinInput, confirmPin: confirmPinInput) {
-                                newPinInput = ""
-                                confirmPinInput = ""
+                                Button {
+                                    activeSectionId = "portal.profile"
+                                    if viewModel.updateDisplayName(draftDisplayName) {
+                                        FairQKeyboardDismiss.dismiss()
+                                    }
+                                } label: {
+                                    Text(localization.string(for: "common.save"))
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 10)
+                                        .background(FairQTheme.sageTeal)
+                                        .cornerRadius(9)
+                                        .frame(minWidth: 44, minHeight: 42)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
-                        } label: {
-                            Text(localization.string(for: "common.save"))
-                                .font(.subheadline.bold())
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 9)
-                                .background(FairQTheme.sageTeal)
-                                .cornerRadius(8)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(14)
-                .background(FairQTheme.cardSurface)
-                .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
-            }
-            .padding(16)
-        }
-    }
 
-    // MARK: - Tab 2: 2.5D Curated Character Preset Picker
+                        Divider()
 
-    private var characterPresetTab: some View {
-        let filteredPresets = CuratedCharacterPreset.allPresets.filter {
-            $0.gender == viewModel.selectedGenderFilter
-        }
-        let gridColumns = [GridItem(.adaptive(minimum: 104), spacing: 12)]
+                        // Change 4-Digit PIN (toggled form; hides banner ads when open)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(localization.string(for: "portal.profile.change_pin"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(FairQTheme.espresso)
+                                Spacer()
+                                Button {
+                                    activeSectionId = "portal.profile"
+                                    viewModel.isChangePinFormOpen.toggle()
+                                    newPinInput = ""
+                                    confirmPinInput = ""
+                                } label: {
+                                    Text(viewModel.isChangePinFormOpen
+                                         ? localization.string(for: "common.cancel")
+                                         : localization.string(for: "portal.profile.change_pin"))
+                                        .font(.caption.bold())
+                                        .foregroundColor(FairQTheme.sageTeal)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(FairQTheme.sageTeal.opacity(0.12))
+                                        .cornerRadius(8)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
 
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(localization.string(for: "portal.character.title"))
-                    .font(.headline)
-                    .foregroundColor(FairQTheme.espresso)
+                            if viewModel.isChangePinFormOpen {
+                                SecureField(localization.string(for: "portal.profile.new_pin"), text: $newPinInput)
+                                    .keyboardType(.numberPad)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled(true)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(FairQTheme.ivoryBackground)
+                                    .cornerRadius(9)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                    )
 
-                if viewModel.isUniformModeActive {
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(Color.fromHex(viewModel.uniformColorHex))
-                            .frame(width: 18, height: 18)
-                            .overlay(Circle().stroke(FairQTheme.borderWarm, lineWidth: 1))
-                        Text("\(localization.string(for: "portal.character.uniform_notice")) (\(viewModel.uniformColorHex))")
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(FairQTheme.espresso)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(FairQTheme.chromeSurface)
-                    .cornerRadius(10)
-                }
+                                SecureField(localization.string(for: "portal.profile.confirm_pin"), text: $confirmPinInput)
+                                    .keyboardType(.numberPad)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled(true)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(FairQTheme.ivoryBackground)
+                                    .cornerRadius(9)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                    )
 
-                // Live Animated 2.5D Preview + Matching 2D Bust Portrait Preview
-                HStack(spacing: 16) {
-                    VStack(spacing: 8) {
-                        AnimatedPresetPreviewView(
-                            presetId: technician.presetId,
-                            anim: previewAnim,
-                            cache: viewModel.liveQueue.characterCache
-                        )
-                        .frame(width: 128, height: 148)
-                        .background(FairQTheme.ivoryBackground)
-                        .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
-
-                        HStack(spacing: 6) {
-                            animPill("Idle", anim: "idle")
-                            animPill("Wave", anim: "wave")
-                            animPill("Work", anim: "seated_work")
+                                Button {
+                                    activeSectionId = "portal.profile"
+                                    if viewModel.changePin(newPin: newPinInput, confirmPin: confirmPinInput) {
+                                        newPinInput = ""
+                                        confirmPinInput = ""
+                                        FairQKeyboardDismiss.dismiss()
+                                    }
+                                } label: {
+                                    Text(localization.string(for: "common.save"))
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 10)
+                                        .background(FairQTheme.sageTeal)
+                                        .cornerRadius(9)
+                                        .frame(minWidth: 44, minHeight: 42)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
-
-                    VStack(spacing: 8) {
-                        BustAvatarView(
-                            presetId: technician.presetId,
-                            displayName: technician.displayName,
-                            size: 84,
-                            cache: viewModel.liveQueue.characterCache
-                        )
-                        .accessibilityHidden(true)
-                        Text("2D Roster Portrait")
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                        Text(technician.presetId)
-                            .font(.caption2.monospaced())
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                    }
-                    .frame(maxWidth: .infinity)
                 }
-                .padding(14)
-                .background(FairQTheme.cardSurface)
-                .cornerRadius(14)
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(FairQTheme.borderWarm, lineWidth: 1))
 
-                // Female / Male Gender Filter
-                Picker("", selection: $viewModel.selectedGenderFilter) {
-                    Text(localization.string(for: "portal.character.female")).tag(CharacterPresetGender.female)
-                    Text(localization.string(for: "portal.character.male")).tag(CharacterPresetGender.male)
-                }
-                .pickerStyle(.segmented)
+                // 2.5D Curated Character Preset Picker Card (No animation pills, no tech_f_xx code)
+                SalonSettingsSectionCard(
+                    id: "portal.character",
+                    title: localization.string(for: "portal.character.title"),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if viewModel.isUniformModeActive {
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(Color.fromHex(viewModel.uniformColorHex))
+                                    .frame(width: 18, height: 18)
+                                    .overlay(Circle().stroke(FairQTheme.borderWarm, lineWidth: 1))
+                                Text("\(localization.string(for: "portal.character.uniform_notice")) (\(viewModel.uniformColorHex))")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundColor(FairQTheme.espresso)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(FairQTheme.chromeSurface)
+                            .cornerRadius(10)
+                        }
 
-                // Curated Presets Grid
-                LazyVGrid(columns: gridColumns, spacing: 12) {
-                    ForEach(filteredPresets) { preset in
-                        let isSelected = (technician.presetId == preset.presetId)
-                        Button {
-                            viewModel.selectCharacterPreset(preset.presetId)
-                        } label: {
-                            VStack(spacing: 6) {
+                        // Live Animated 2.5D Preview + Matching 2D Bust Portrait Preview (Clean, no anim pills, no presetId)
+                        HStack(spacing: 16) {
+                            AnimatedPresetPreviewView(
+                                presetId: technician.presetId,
+                                anim: "idle",
+                                uniformMode: viewModel.isUniformModeActive ? .salonUniform : .presetColors,
+                                uniformColorHex: viewModel.uniformColorHex,
+                                cache: viewModel.liveQueue.characterCache
+                            )
+                            .frame(width: 128, height: 148)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
+
+                            VStack(spacing: 8) {
                                 BustAvatarView(
-                                    presetId: preset.presetId,
-                                    displayName: preset.displayLabel,
-                                    size: 56,
+                                    presetId: technician.presetId,
+                                    displayName: technician.displayName,
+                                    size: 88,
                                     cache: viewModel.liveQueue.characterCache
                                 )
                                 .accessibilityHidden(true)
-                                Text(preset.displayLabel)
-                                    .font(.caption.bold())
+                                Text(technician.displayName)
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundColor(FairQTheme.espresso)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(10)
-                            .background(isSelected ? FairQTheme.sageTeal.opacity(0.16) : FairQTheme.cardSurface)
-                            .cornerRadius(12)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm, lineWidth: isSelected ? 2 : 1)
-                            )
                         }
-                        .buttonStyle(.plain)
+                        .padding(14)
+                        .background(FairQTheme.ivoryBackground.opacity(0.65))
+                        .cornerRadius(14)
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(FairQTheme.borderWarm, lineWidth: 1))
+
+                        // Theme-Colored Female / Male Gender Filter
+                        FairQSegmentedControl(
+                            selection: $viewModel.selectedGenderFilter,
+                            options: [
+                                (.female, localization.string(for: "portal.character.female")),
+                                (.male, localization.string(for: "portal.character.male"))
+                            ],
+                            onSelect: { activeSectionId = "portal.character" }
+                        )
+
+                        // Curated Presets Grid
+                        LazyVGrid(columns: gridColumns, spacing: 12) {
+                            ForEach(filteredPresets) { preset in
+                                let isSelected = (technician.presetId == preset.presetId)
+                                Button {
+                                    activeSectionId = "portal.character"
+                                    viewModel.selectCharacterPreset(preset.presetId)
+                                } label: {
+                                    ZStack(alignment: .bottomTrailing) {
+                                        BustAvatarView(
+                                            presetId: preset.presetId,
+                                            displayName: technician.displayName,
+                                            size: 60,
+                                            cache: viewModel.liveQueue.characterCache
+                                        )
+                                        .accessibilityHidden(true)
+                                        if isSelected {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.caption)
+                                                .foregroundColor(FairQTheme.sageTeal)
+                                                .background(Circle().fill(Color.white))
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(10)
+                                    .background(isSelected ? FairQTheme.sageTeal.opacity(0.16) : FairQTheme.ivoryBackground)
+                                    .cornerRadius(12)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm, lineWidth: isSelected ? 2 : 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
             }
@@ -518,38 +544,17 @@ private struct AuthenticatedTechnicianPortalView: View {
         }
     }
 
-    private func animPill(_ label: String, anim: String) -> some View {
-        let selected = (previewAnim == anim)
-        return Button {
-            previewAnim = anim
-        } label: {
-            Text(label)
-                .font(.caption2.bold())
-                .foregroundColor(selected ? .white : FairQTheme.espresso)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(selected ? FairQTheme.sageTeal : FairQTheme.chromeSurface)
-                .clipShape(Capsule())
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    // MARK: - Tab 3: My Records (30 / 60 / 90 Days)
+    // MARK: - Tab 2: My Records (30 / 60 / 90 Days)
 
     private var recordsTab: some View {
         let summary = viewModel.recordsSummary()
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Picker("", selection: $viewModel.recordsWindow) {
-                    ForEach(TechnicianRecordsWindow.allCases) { window in
-                        Text(localization.string(for: window.localizationKey)).tag(window)
-                    }
-                }
-                .pickerStyle(.segmented)
+                FairQSegmentedControl(
+                    selection: $viewModel.recordsWindow,
+                    options: TechnicianRecordsWindow.allCases.map { ($0, localization.string(for: $0.localizationKey)) }
+                )
 
                 // Personal Totals (TURN pts & Turn Count only — never salon revenue)
                 HStack(spacing: 12) {
@@ -625,6 +630,8 @@ private struct AuthenticatedTechnicianPortalView: View {
 private struct AnimatedPresetPreviewView: View {
     let presetId: String
     let anim: String
+    let uniformMode: UniformMode
+    let uniformColorHex: String
     let cache: CharacterSpriteSheetCache?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -648,7 +655,16 @@ private struct AnimatedPresetPreviewView: View {
                 ? 0
                 : Int(date.timeIntervalSinceReferenceDate * Double(fps)) % max(1, sheet.frameCount)
             if let frameCG = sheet.croppedFrame(at: frameIndex) {
-                Image(decorative: frameCG, scale: 2.0)
+                let displayCG: CGImage = {
+                    guard uniformMode == .salonUniform else { return frameCG }
+                    let key = "\(presetId)_\(anim)_se_\(frameIndex)_\(uniformColorHex)"
+                    return UniformTintProcessor.tintedClothingImage(
+                        from: frameCG,
+                        uniformHex: uniformColorHex,
+                        cacheKey: key
+                    ) ?? frameCG
+                }()
+                Image(decorative: displayCG, scale: 2.0)
                     .resizable()
                     .scaledToFit()
                     .padding(6)

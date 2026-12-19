@@ -58,6 +58,8 @@ public struct SalonFloorView: View {
     public let wallSlatStyle: WallSlatStyle
     public let ongDiaAltarStyle: OngDiaAltarStyle
     public let waterFountainStyle: WaterFountainStyle
+    public let uniformMode: UniformMode
+    public let uniformColorHex: String
     public let technicians: [FloorTechRenderState]
     public let waitingClientPresetIds: [String]
     public let furnitureStore: FurnitureSpriteStore?
@@ -123,6 +125,8 @@ public struct SalonFloorView: View {
         wallSlatStyle: WallSlatStyle = .warmOak,
         ongDiaAltarStyle: OngDiaAltarStyle = .honeyOak,
         waterFountainStyle: WaterFountainStyle = .zenBamboo,
+        uniformMode: UniformMode = .presetColors,
+        uniformColorHex: String = "#6F998E",
         technicians: [FloorTechRenderState] = [],
         waitingClientPresetIds: [String] = [],
         furnitureStore: FurnitureSpriteStore? = nil,
@@ -140,6 +144,8 @@ public struct SalonFloorView: View {
         self.wallSlatStyle = wallSlatStyle
         self.ongDiaAltarStyle = ongDiaAltarStyle
         self.waterFountainStyle = waterFountainStyle
+        self.uniformMode = uniformMode
+        self.uniformColorHex = uniformColorHex
         self.technicians = technicians
         self.waitingClientPresetIds = waitingClientPresetIds
         self.furnitureStore = furnitureStore
@@ -2224,9 +2230,20 @@ public struct SalonFloorView: View {
         let frameCount = max(1, sheet.frameCount)
         let frameIdx = loop ? (rawIdx % frameCount) : min(rawIdx, frameCount - 1)
         guard let frame = sheet.croppedFrame(at: frameIdx) else { return }
+        let renderImage: CGImage
+        if uniformMode == .salonUniform {
+            let key = "\(presetId)_\(anim)_\(angle.rawValue)_\(frameIdx)_\(uniformColorHex)"
+            renderImage = UniformTintProcessor.tintedClothingImage(
+                from: frame,
+                uniformHex: uniformColorHex,
+                cacheKey: key
+            ) ?? frame
+        } else {
+            renderImage = frame
+        }
         let origin = CGPoint(x: anchor.x - sheet.pivotPt.x, y: anchor.y - sheet.pivotPt.y)
         let rect = CGRect(origin: origin, size: sheet.frameSizePt)
-        drawCGImage(&context, image: frame, in: rect, flipX: sheet.flipX)
+        drawCGImage(&context, image: renderImage, in: rect, flipX: sheet.flipX)
     }
 
     private func drawClientSprite(
@@ -2240,9 +2257,20 @@ public struct SalonFloorView: View {
         guard let sheet = characterCache?.clientSheet(clientPresetId: presetId, anim: anim, angle: angle) else { return }
         let frameIdx = Int(elapsed * Double(sheet.fps)) % max(1, sheet.frameCount)
         guard let frame = sheet.croppedFrame(at: frameIdx) else { return }
+        let renderImage: CGImage
+        if uniformMode == .salonUniform {
+            let key = "\(presetId)_\(anim)_\(angle.rawValue)_\(frameIdx)_\(uniformColorHex)"
+            renderImage = UniformTintProcessor.tintedClothingImage(
+                from: frame,
+                uniformHex: uniformColorHex,
+                cacheKey: key
+            ) ?? frame
+        } else {
+            renderImage = frame
+        }
         let origin = CGPoint(x: anchor.x - sheet.pivotPt.x, y: anchor.y - sheet.pivotPt.y)
         let rect = CGRect(origin: origin, size: sheet.frameSizePt)
-        drawCGImage(&context, image: frame, in: rect, flipX: sheet.flipX)
+        drawCGImage(&context, image: renderImage, in: rect, flipX: sheet.flipX)
     }
 
     private func drawCGImage(_ context: inout GraphicsContext, image: CGImage, in rect: CGRect, flipX: Bool) {
