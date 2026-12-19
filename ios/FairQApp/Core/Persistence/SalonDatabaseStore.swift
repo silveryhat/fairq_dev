@@ -93,7 +93,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     }
 
     public func hasSavedSalon() -> Bool {
-        (try? databaseManager.dbQueue.read { db in
+        (try? databaseManager.dbQueue.read { (db: Database) -> Bool in
             try SalonConfigRecord.fetchOne(db, key: 1) != nil
         }) ?? false
     }
@@ -106,7 +106,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     ) throws -> SalonHydrationSnapshot? {
         let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
 
-        return try databaseManager.dbQueue.write { db in
+        return try databaseManager.dbQueue.write { (db: Database) -> SalonHydrationSnapshot? in
             guard let config = try SalonConfigRecord.fetchOne(db, key: 1) else {
                 return nil
             }
@@ -301,7 +301,8 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 )
             }
 
-            let lastUnlocked = (try? keychainStore.get(.lastUnlockedDate)).flatMap { $0 } ?? lastResetDate
+            let storedUnlocked: String? = (try? keychainStore.get(.lastUnlockedDate)) ?? nil
+            let lastUnlocked = storedUnlocked ?? lastResetDate
             let shiftState = ShiftState(
                 shiftSessionId: activeSession.id,
                 shiftDate: activeSession.shiftDate,
@@ -440,19 +441,23 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     }
 
     public func saveCatalogService(_ option: CatalogServiceOption, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
-        try? databaseManager.dbQueue.write { db in
-            let nextOrder = try ServiceCategoryRecord.fetchCount(db)
-            try Self.upsertCatalogOption(option, sortOrder: nextOrder, createdAtMs: nowMs, in: db)
-        }
+        do {
+            try databaseManager.dbQueue.write { (db: Database) -> Void in
+                let nextOrder = try ServiceCategoryRecord.fetchCount(db)
+                try Self.upsertCatalogOption(option, sortOrder: nextOrder, createdAtMs: nowMs, in: db)
+            }
+        } catch {}
     }
 
     public func deleteCatalogService(id: String) {
-        try? databaseManager.dbQueue.write { db in
-            if var existing = try ServiceRecord.fetchOne(db, key: id) {
-                existing.isDeleted = true
-                try existing.update(db)
+        do {
+            try databaseManager.dbQueue.write { (db: Database) -> Void in
+                if var existing = try ServiceRecord.fetchOne(db, key: id) {
+                    existing.isDeleted = true
+                    try existing.update(db)
+                }
             }
-        }
+        } catch {}
     }
 
     // MARK: - Runtime State Persistence
@@ -463,24 +468,26 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         appendedEvent: LiveQueueEventEntry? = nil,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
-        try? databaseManager.dbQueue.write { db in
-            guard try SalonConfigRecord.fetchOne(db, key: 1) != nil else {
-                return
+        do {
+            try databaseManager.dbQueue.write { (db: Database) -> Void in
+                guard try SalonConfigRecord.fetchOne(db, key: 1) != nil else {
+                    return
+                }
+                try Self.upsertShiftState(
+                    state,
+                    pinHashesByTechId: pinHashesByTechId,
+                    nowMs: nowMs,
+                    in: db
+                )
+                if let entry = appendedEvent {
+                    try Self.insertEvent(entry, shiftSessionId: state.shiftSessionId, in: db)
+                }
+                try db.execute(
+                    sql: "UPDATE salon_config SET last_reset_date = ?, updated_at_ms = ? WHERE id = 1",
+                    arguments: [state.lastResetDate, nowMs]
+                )
             }
-            try Self.upsertShiftState(
-                state,
-                pinHashesByTechId: pinHashesByTechId,
-                nowMs: nowMs,
-                in: db
-            )
-            if let entry = appendedEvent {
-                try Self.insertEvent(entry, shiftSessionId: state.shiftSessionId, in: db)
-            }
-            try db.execute(
-                sql: "UPDATE salon_config SET last_reset_date = ?, updated_at_ms = ? WHERE id = 1",
-                arguments: [state.lastResetDate, nowMs]
-            )
-        }
+        } catch {}
     }
 
     public func recordMidnightReset(
@@ -492,76 +499,80 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         appendedEvent: LiveQueueEventEntry? = nil,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
-        try? databaseManager.dbQueue.write { db in
-            guard try SalonConfigRecord.fetchOne(db, key: 1) != nil else {
-                return
+        do {
+            try databaseManager.dbQueue.write { (db: Database) -> Void in
+                guard try SalonConfigRecord.fetchOne(db, key: 1) != nil else {
+                    return
+                }
+                try db.execute(
+                    sql: "UPDATE shift_sessions SET status = ?, closed_at_ms = ? WHERE id = ?",
+                    arguments: [ShiftSessionStatus.autoClosed.rawValue, nowMs, closedShiftSessionId]
+                )
+                if try ShiftSessionRecord.fetchOne(db, key: newShiftSessionId) == nil {
+                    try ShiftSessionRecord(
+                        id: newShiftSessionId,
+                        shiftDate: newShiftDate,
+                        status: ShiftSessionStatus.open.rawValue,
+                        openedAtMs: nowMs,
+                        closedAtMs: nil
+                    ).insert(db)
+                }
+                try Self.upsertShiftState(
+                    state,
+                    pinHashesByTechId: pinHashesByTechId,
+                    nowMs: nowMs,
+                    in: db
+                )
+                // Clear early blockers for closed shift if any stale rows exist
+                try EarlyBlockerRecord
+                    .filter(Column("shift_session_id") == closedShiftSessionId)
+                    .deleteAll(db)
+                if let entry = appendedEvent {
+                    try Self.insertEvent(entry, shiftSessionId: newShiftSessionId, in: db)
+                }
+                try db.execute(
+                    sql: "UPDATE salon_config SET last_reset_date = ?, updated_at_ms = ? WHERE id = 1",
+                    arguments: [state.lastResetDate, nowMs]
+                )
             }
-            try db.execute(
-                sql: "UPDATE shift_sessions SET status = ?, closed_at_ms = ? WHERE id = ?",
-                arguments: [ShiftSessionStatus.autoClosed.rawValue, nowMs, closedShiftSessionId]
-            )
-            if try ShiftSessionRecord.fetchOne(db, key: newShiftSessionId) == nil {
-                try ShiftSessionRecord(
-                    id: newShiftSessionId,
-                    shiftDate: newShiftDate,
-                    status: ShiftSessionStatus.open.rawValue,
-                    openedAtMs: nowMs,
-                    closedAtMs: nil
-                ).insert(db)
-            }
-            try Self.upsertShiftState(
-                state,
-                pinHashesByTechId: pinHashesByTechId,
-                nowMs: nowMs,
-                in: db
-            )
-            // Clear early blockers for closed shift if any stale rows exist
-            try EarlyBlockerRecord
-                .filter(Column("shift_session_id") == closedShiftSessionId)
-                .deleteAll(db)
-            if let entry = appendedEvent {
-                try Self.insertEvent(entry, shiftSessionId: newShiftSessionId, in: db)
-            }
-            try db.execute(
-                sql: "UPDATE salon_config SET last_reset_date = ?, updated_at_ms = ? WHERE id = 1",
-                arguments: [state.lastResetDate, nowMs]
-            )
-        }
+        } catch {}
     }
 
     public func updateSalonConfig(
         _ snapshot: SalonConfigUpdateSnapshot,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
-        try? databaseManager.dbQueue.write { db in
-            guard var config = try SalonConfigRecord.fetchOne(db, key: 1) else {
-                return
+        do {
+            try databaseManager.dbQueue.write { (db: Database) -> Void in
+                guard var config = try SalonConfigRecord.fetchOne(db, key: 1) else {
+                    return
+                }
+                if let rawName = snapshot.salonName,
+                   let normalized = TextNormalizer.normalizeSingleLine(rawName) {
+                    config.salonName = normalized
+                }
+                if let rawAddress = snapshot.salonAddress {
+                    config.salonAddress = TextNormalizer.normalizeSingleLine(rawAddress)
+                }
+                config.timezoneIdentifier = snapshot.timezoneIdentifier
+                config.appLanguage = snapshot.appLanguage.rawValue
+                config.floorPresetMode = snapshot.renderMode.rawValue
+                config.uiTheme = snapshot.uiTheme.rawValue
+                config.seasonalTheme = snapshot.seasonalTheme.rawValue
+                config.uniformMode = snapshot.uniformMode.rawValue
+                config.uniformColorHex = snapshot.uniformColorHex
+                config.lateRuleEnabled = snapshot.lateRuleEnabled
+                config.lateRuleGraceMinutes = snapshot.lateRuleGraceMinutes
+                config.appointmentReductionPct = snapshot.appointmentReductionPct
+                config.bellChimeEnabled = snapshot.bellChimeEnabled
+                config.rosterDensity = snapshot.rosterDensity.rawValue
+                config.lastResetDate = snapshot.lastResetDate
+                config.cachedTier = snapshot.cachedTier.rawValue
+                config.pendingDowngradeTier = snapshot.pendingDowngradeTier?.rawValue
+                config.updatedAtMs = nowMs
+                try config.update(db)
             }
-            if let rawName = snapshot.salonName,
-               let normalized = TextNormalizer.normalizeSingleLine(rawName) {
-                config.salonName = normalized
-            }
-            if let rawAddress = snapshot.salonAddress {
-                config.salonAddress = TextNormalizer.normalizeSingleLine(rawAddress)
-            }
-            config.timezoneIdentifier = snapshot.timezoneIdentifier
-            config.appLanguage = snapshot.appLanguage.rawValue
-            config.floorPresetMode = snapshot.renderMode.rawValue
-            config.uiTheme = snapshot.uiTheme.rawValue
-            config.seasonalTheme = snapshot.seasonalTheme.rawValue
-            config.uniformMode = snapshot.uniformMode.rawValue
-            config.uniformColorHex = snapshot.uniformColorHex
-            config.lateRuleEnabled = snapshot.lateRuleEnabled
-            config.lateRuleGraceMinutes = snapshot.lateRuleGraceMinutes
-            config.appointmentReductionPct = snapshot.appointmentReductionPct
-            config.bellChimeEnabled = snapshot.bellChimeEnabled
-            config.rosterDensity = snapshot.rosterDensity.rawValue
-            config.lastResetDate = snapshot.lastResetDate
-            config.cachedTier = snapshot.cachedTier.rawValue
-            config.pendingDowngradeTier = snapshot.pendingDowngradeTier?.rawValue
-            config.updatedAtMs = nowMs
-            try config.update(db)
-        }
+        } catch {}
     }
 
     public func persistRestoredSalon(
@@ -570,59 +581,61 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     ) {
         let payload = outcome.restoredPayload
         let state = payload.shiftState
-        try? databaseManager.dbQueue.write { db in
-            // Clear existing salon runtime tables (keeping services catalog if already populated or re-seeding)
-            try EarlyBlockerRecord.deleteAll(db)
-            try SplitLedgerRecord.deleteAll(db)
-            try StructuredEventRecord.deleteAll(db)
-            try ServiceAssignmentRecord.deleteAll(db)
-            try ShiftSessionRecord.deleteAll(db)
-            try TechnicianRecord.deleteAll(db)
-            try SalonHoursRecord.deleteAll(db)
-            try SalonConfigRecord.deleteAll(db)
+        do {
+            try databaseManager.dbQueue.write { (db: Database) -> Void in
+                // Clear existing salon runtime tables (keeping services catalog if already populated or re-seeding)
+                try EarlyBlockerRecord.deleteAll(db)
+                try SplitLedgerRecord.deleteAll(db)
+                try StructuredEventRecord.deleteAll(db)
+                try ServiceAssignmentRecord.deleteAll(db)
+                try ShiftSessionRecord.deleteAll(db)
+                try TechnicianRecord.deleteAll(db)
+                try SalonHoursRecord.deleteAll(db)
+                try SalonConfigRecord.deleteAll(db)
 
-            let config = SalonConfigRecord(
-                id: 1,
-                salonName: payload.salonName,
-                salonAddress: nil,
-                timezoneIdentifier: TimeZone.current.identifier,
-                appLanguage: payload.appLanguage,
-                floorPresetMode: FloorRenderMode.live.rawValue,
-                uiTheme: InterfaceTheme.warmSpa.rawValue,
-                seasonalTheme: SeasonalFloorTheme.none.rawValue,
-                uniformMode: UniformMode.presetColors.rawValue,
-                uniformColorHex: "#6F998E",
-                lateRuleEnabled: state.lateRule.enabled,
-                lateRuleGraceMinutes: state.lateRule.graceMinutes,
-                ownerAuthMode: payload.ownerAuthMode.rawValue,
-                ownerPinHash: payload.ownerCredentialHash,
-                cloudBackupEnabled: payload.cloudBackupEnabled,
-                cloudKeyMode: payload.cloudKeyMode.rawValue,
-                sourcePlatform: payload.sourcePlatform,
-                lastResetDate: state.lastResetDate,
-                cachedTier: outcome.finalSalonState.currentTier.rawValue,
-                pendingDowngradeTier: outcome.finalSalonState.pendingDowngradeTier?.rawValue,
-                appointmentReductionPct: 0,
-                bellChimeEnabled: true,
-                rosterDensity: RosterDensity.normal.rawValue,
-                createdAtMs: nowMs,
-                updatedAtMs: nowMs
-            )
-            try config.insert(db)
+                let config = SalonConfigRecord(
+                    id: 1,
+                    salonName: payload.salonName,
+                    salonAddress: nil,
+                    timezoneIdentifier: TimeZone.current.identifier,
+                    appLanguage: payload.appLanguage,
+                    floorPresetMode: FloorRenderMode.live.rawValue,
+                    uiTheme: InterfaceTheme.warmSpa.rawValue,
+                    seasonalTheme: SeasonalFloorTheme.none.rawValue,
+                    uniformMode: UniformMode.presetColors.rawValue,
+                    uniformColorHex: "#6F998E",
+                    lateRuleEnabled: state.lateRule.enabled,
+                    lateRuleGraceMinutes: state.lateRule.graceMinutes,
+                    ownerAuthMode: payload.ownerAuthMode.rawValue,
+                    ownerPinHash: payload.ownerCredentialHash,
+                    cloudBackupEnabled: payload.cloudBackupEnabled,
+                    cloudKeyMode: payload.cloudKeyMode.rawValue,
+                    sourcePlatform: payload.sourcePlatform,
+                    lastResetDate: state.lastResetDate,
+                    cachedTier: outcome.finalSalonState.currentTier.rawValue,
+                    pendingDowngradeTier: outcome.finalSalonState.pendingDowngradeTier?.rawValue,
+                    appointmentReductionPct: 0,
+                    bellChimeEnabled: true,
+                    rosterDensity: RosterDensity.normal.rawValue,
+                    createdAtMs: nowMs,
+                    updatedAtMs: nowMs
+                )
+                try config.insert(db)
 
-            for day in 1...7 {
-                let hours = state.hoursByDay[day] ?? SalonDayHours(dayOfWeek: day, isOpen: true, openMinutes: 540, closeMinutes: 1140)
-                try SalonHoursRecord(
-                    dayOfWeek: day,
-                    isOpen: hours.isOpen,
-                    openMinutes: hours.openMinutes,
-                    closeMinutes: hours.closeMinutes
-                ).insert(db)
+                for day in 1...7 {
+                    let hours = state.hoursByDay[day] ?? SalonDayHours(dayOfWeek: day, isOpen: true, openMinutes: 540, closeMinutes: 1140)
+                    try SalonHoursRecord(
+                        dayOfWeek: day,
+                        isOpen: hours.isOpen,
+                        openMinutes: hours.openMinutes,
+                        closeMinutes: hours.closeMinutes
+                    ).insert(db)
+                }
+
+                try Self.upsertShiftState(state, pinHashesByTechId: [:], nowMs: nowMs, in: db)
+                _ = try Self.loadOrSeedCatalogServices(in: db, nowMs: nowMs)
             }
-
-            try Self.upsertShiftState(state, pinHashesByTechId: [:], nowMs: nowMs, in: db)
-            _ = try Self.loadOrSeedCatalogServices(in: db, nowMs: nowMs)
-        }
+        } catch {}
     }
 
     // MARK: - Internal SQLite Helpers
