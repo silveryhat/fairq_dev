@@ -143,6 +143,10 @@ public struct LiveQueueScreen: View {
                 .truncationMode(.tail)
 
             Spacer()
+
+            if let onDemoCTA {
+                demoTopCTAPill(action: onDemoCTA)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -151,31 +155,45 @@ public struct LiveQueueScreen: View {
 
     private var rosterDensityTogglePill: some View {
         HStack(spacing: 2) {
-            pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full) {
+            pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full, cornerRadius: 6) {
                 viewModel.rosterDensity = .full
             }
-            pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal) {
+            pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal, cornerRadius: 6) {
                 viewModel.rosterDensity = .normal
             }
-            pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact) {
+            pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact, cornerRadius: 6) {
                 viewModel.rosterDensity = .compact
             }
         }
         .padding(3)
         .background(FairQTheme.chromeSurface)
-        .clipShape(Capsule())
+        .cornerRadius(8)
     }
 
-    private func pillToggle(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func pillToggle(
+        _ title: String,
+        isSelected: Bool,
+        cornerRadius: CGFloat? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundColor(isSelected ? .white : FairQTheme.espresso)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(isSelected ? FairQTheme.sageTeal : Color.clear)
-                .clipShape(Capsule())
-                .contentShape(Capsule())
+                .background(
+                    Group {
+                        if let cornerRadius {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(isSelected ? FairQTheme.sageTeal : Color.clear)
+                        } else {
+                            Capsule()
+                                .fill(isSelected ? FairQTheme.sageTeal : Color.clear)
+                        }
+                    }
+                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -848,11 +866,7 @@ public struct LiveQueueScreen: View {
                 }
             }
 
-            if let onDemoCTA {
-                demoBottomCTAPill(action: onDemoCTA)
-            } else {
-                Spacer()
-            }
+            Spacer()
 
             if isTablet {
                 rosterDensityTogglePill
@@ -863,7 +877,7 @@ public struct LiveQueueScreen: View {
         .background(FairQTheme.cardSurface)
     }
 
-    private func demoBottomCTAPill(action: @escaping () -> Void) -> some View {
+    private func demoTopCTAPill(action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack {
                 LinearGradient(
@@ -886,7 +900,7 @@ public struct LiveQueueScreen: View {
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
-                        .frame(width: max(60, geo.size.width * 0.35))
+                        .frame(width: max(48, geo.size.width * 0.35))
                         .offset(x: demoShimmerPhase * geo.size.width)
                     }
                     .clipped()
@@ -903,16 +917,16 @@ public struct LiveQueueScreen: View {
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.72)
+                        .minimumScaleFactor(0.8)
 
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(Color.white.opacity(0.88))
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 7)
             }
-            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 36)
+            .fixedSize(horizontal: true, vertical: true)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }

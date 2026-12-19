@@ -17,89 +17,109 @@ public struct QuickStartOverlayContainer: View {
     }
 
     public var body: some View {
-        ZStack {
-            // Blurred Interactive Sandbox background
-            LiveQueueScreen(viewModel: coordinator.sandboxViewModel)
-                .allowsHitTesting(false)
-                .blur(radius: 10)
-                .overlay(Color.black.opacity(0.22))
+        GeometryReader { geo in
+            ZStack {
+                // Blurred Interactive Sandbox background
+                LiveQueueScreen(viewModel: coordinator.sandboxViewModel)
+                    .allowsHitTesting(false)
+                    .blur(radius: 10)
+                    .overlay(Color.black.opacity(0.22))
 
-            // Quick Start Modal Card
-            VStack(spacing: 18) {
-                HStack {
-                    Text(localization.string(for: "app.name"))
-                        .font(.subheadline.bold())
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                    Spacer()
-                    languageTogglePill
-                }
+                if coordinator.showRestoreBackupSheet {
+                    Color.black.opacity(0.18)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
 
-                VStack(spacing: 6) {
-                    Text(localization.string(for: "onboarding.quick_start.title"))
-                        .font(.title2.bold())
-                        .foregroundColor(FairQTheme.espresso)
-                        .multilineTextAlignment(.center)
-                    Text(localization.string(for: "onboarding.quick_start.subtitle"))
-                        .font(.subheadline)
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                        .multilineTextAlignment(.center)
-                }
+                    QuickStartRestoreBackupSheet(
+                        coordinator: coordinator,
+                        onRestoreCompleted: { outcome in
+                            onRestoreCompleted(outcome)
+                            coordinator.showRestoreBackupSheet = false
+                            coordinator.route = .liveQueue
+                        }
+                    )
+                    .environmentObject(localization)
+                    .frame(
+                        width: geo.size.width * 0.75,
+                        height: geo.size.height * 0.85
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else {
+                    // Quick Start Modal Card
+                    VStack(spacing: 18) {
+                        HStack {
+                            Text(localization.string(for: "app.name"))
+                                .font(.subheadline.bold())
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                            Spacer()
+                            languageTogglePill
+                        }
 
-                VStack(spacing: 12) {
-                    Button {
-                        coordinator.route = .quickSetupWizard
-                    } label: {
-                        Text(localization.string(for: "onboarding.quick_start.setup_salon"))
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(FairQTheme.sageTeal)
-                            .cornerRadius(12)
+                        VStack(spacing: 6) {
+                            Text(localization.string(for: "onboarding.quick_start.title"))
+                                .font(.title2.bold())
+                                .foregroundColor(FairQTheme.espresso)
+                                .multilineTextAlignment(.center)
+                            Text(localization.string(for: "onboarding.quick_start.subtitle"))
+                                .font(.subheadline)
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+
+                        VStack(spacing: 12) {
+                            Button {
+                                coordinator.route = .quickSetupWizard
+                            } label: {
+                                Text(localization.string(for: "onboarding.quick_start.setup_salon"))
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .background(FairQTheme.sageTeal)
+                                    .cornerRadius(12)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    coordinator.showRestoreBackupSheet = true
+                                }
+                            } label: {
+                                Text(localization.string(for: "onboarding.quick_start.restore_backup"))
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.espresso)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(FairQTheme.chromeSurface)
+                                    .cornerRadius(12)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                coordinator.route = .interactiveSandbox
+                            } label: {
+                                Text(localization.string(for: "onboarding.quick_start.try_demo"))
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.sageTeal)
+                                    .padding(.top, 4)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        coordinator.showRestoreBackupSheet = true
-                    } label: {
-                        Text(localization.string(for: "onboarding.quick_start.restore_backup"))
-                            .font(.subheadline.bold())
-                            .foregroundColor(FairQTheme.espresso)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(FairQTheme.chromeSurface)
-                            .cornerRadius(12)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        coordinator.route = .interactiveSandbox
-                    } label: {
-                        Text(localization.string(for: "onboarding.quick_start.try_demo"))
-                            .font(.subheadline.bold())
-                            .foregroundColor(FairQTheme.sageTeal)
-                            .padding(.top, 4)
-                    }
-                    .buttonStyle(.plain)
+                    .padding(24)
+                    .frame(maxWidth: 440)
+                    .background(FairQTheme.cardSurface)
+                    .cornerRadius(20)
+                    .shadow(color: Color.black.opacity(0.18), radius: 20, y: 8)
+                    .padding(20)
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 440)
-            .background(FairQTheme.cardSurface)
-            .cornerRadius(20)
-            .shadow(color: Color.black.opacity(0.18), radius: 20, y: 8)
-            .padding(20)
-        }
-        .sheet(isPresented: $coordinator.showRestoreBackupSheet) {
-            QuickStartRestoreBackupSheet(
-                coordinator: coordinator,
-                onRestoreCompleted: { outcome in
-                    onRestoreCompleted(outcome)
-                    coordinator.showRestoreBackupSheet = false
-                    coordinator.route = .liveQueue
-                }
-            )
-            .environmentObject(localization)
         }
     }
 
@@ -268,58 +288,121 @@ private struct QuickStartRestoreBackupSheet: View {
     @State private var revealPassword: Bool = false
     @State private var showFileImporter: Bool = false
     @State private var isRestoring: Bool = false
+    @State private var activeSectionId: String? = "restore.file"
     @State private var errorMessage: String?
 
     var body: some View {
-        NavigationView {
-            Form {
-                Section(header: Text("Encrypted Backup File (.fairqbackup)")) {
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        HStack {
-                            Image(systemName: "doc.badge.arrow.up")
-                                .foregroundColor(FairQTheme.sageTeal)
-                            Text(selectedFileURL?.lastPathComponent ?? "Choose .fairqbackup File")
-                                .foregroundColor(selectedFileURL == nil ? FairQTheme.sageTeal : FairQTheme.espresso)
-                                .lineLimit(1)
-                        }
+        VStack(spacing: 0) {
+            // Persistent Header matching Salon Settings
+            HStack {
+                Text(localization.string(for: "onboarding.quick_start.restore_backup"))
+                    .font(.headline)
+                    .foregroundColor(FairQTheme.espresso)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        coordinator.showRestoreBackupSheet = false
                     }
+                } label: {
+                    Text(localization.string(for: "common.cancel"))
+                        .font(.subheadline.bold())
+                        .foregroundColor(FairQTheme.espresso)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(FairQTheme.chromeSurface)
+                        .cornerRadius(9)
+                        .frame(minWidth: 44, minHeight: 40)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(FairQTheme.cardSurface)
 
-                Section(header: Text("Backup Password")) {
-                    HStack {
-                        Group {
-                            if revealPassword {
-                                TextField("Enter Backup Password", text: $backupPassword)
-                            } else {
-                                SecureField("Enter Backup Password", text: $backupPassword)
-                            }
-                        }
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled(true)
+            Divider().background(FairQTheme.borderWarm)
 
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SalonSettingsSectionCard(
+                        id: "restore.file",
+                        title: "Encrypted Backup File (.fairqbackup)",
+                        activeSection: $activeSectionId
+                    ) {
                         Button {
-                            revealPassword.toggle()
+                            activeSectionId = "restore.file"
+                            showFileImporter = true
                         } label: {
-                            Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                .foregroundColor(FairQTheme.espressoSecondary)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
+                            HStack(spacing: 10) {
+                                Image(systemName: "doc.badge.arrow.up")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundColor(FairQTheme.sageTeal)
+                                Text(selectedFileURL?.lastPathComponent ?? "Choose .fairqbackup File")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(selectedFileURL == nil ? FairQTheme.sageTeal : FairQTheme.espresso)
+                                    .lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.bold())
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(10)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            )
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                     }
-                }
 
-                if let errorMessage {
-                    Section {
+                    SalonSettingsSectionCard(
+                        id: "restore.password",
+                        title: "Backup Password",
+                        activeSection: $activeSectionId
+                    ) {
+                        HStack(spacing: 8) {
+                            Group {
+                                if revealPassword {
+                                    TextField("Enter Backup Password", text: $backupPassword)
+                                } else {
+                                    SecureField("Enter Backup Password", text: $backupPassword)
+                                }
+                            }
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled(true)
+
+                            Button {
+                                activeSectionId = "restore.password"
+                                revealPassword.toggle()
+                            } label: {
+                                Image(systemName: revealPassword ? "eye.slash" : "eye")
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(FairQTheme.ivoryBackground)
+                        .cornerRadius(10)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                        )
+                    }
+
+                    if let errorMessage {
                         Text(errorMessage)
-                            .font(.caption)
+                            .font(.caption.weight(.semibold))
                             .foregroundColor(.red)
                     }
-                }
 
-                Section {
+                    let canRestore = selectedFileURL != nil && TextNormalizer.normalizeBackupPassword(backupPassword) != nil && !isRestoring
                     Button {
                         Task { await performRestore() }
                     } label: {
@@ -327,39 +410,39 @@ private struct QuickStartRestoreBackupSheet: View {
                             Spacer()
                             if isRestoring {
                                 ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
                             } else {
                                 Text("Restore Salon")
-                                    .font(.headline)
+                                    .font(.headline.bold())
+                                    .foregroundColor(.white)
                             }
                             Spacer()
                         }
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(canRestore ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                        .cornerRadius(12)
+                        .contentShape(Rectangle())
                     }
-                    .disabled(selectedFileURL == nil || TextNormalizer.normalizeBackupPassword(backupPassword) == nil || isRestoring)
+                    .buttonStyle(.plain)
+                    .disabled(!canRestore)
                 }
+                .padding(16)
             }
-            .navigationTitle(localization.string(for: "onboarding.quick_start.restore_backup"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(localization.string(for: "common.close")) {
-                        coordinator.showRestoreBackupSheet = false
-                    }
-                }
-            }
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [.fairqBackup, .data],
-                allowsMultipleSelection: false
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    selectedFileURL = urls.first
-                    errorMessage = nil
-                case .failure(let error):
-                    errorMessage = error.localizedDescription
-                }
+            .background(FairQTheme.ivoryBackground)
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.fairqBackup, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                selectedFileURL = urls.first
+                errorMessage = nil
+            case .failure(let error):
+                errorMessage = error.localizedDescription
             }
         }
-        .navigationViewStyle(.stack)
     }
 
     @MainActor

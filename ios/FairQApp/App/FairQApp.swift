@@ -110,6 +110,9 @@ struct FairQApp: App {
                                     localization.setLanguage(lang)
                                 }
                             }
+                            ownerHubViewModel.selectedTab = .technicians
+                            liveQueueViewModel.isExternallyObscured = true
+                            activePortal = .ownerHub
                         }
                     case .liveQueue:
                         GeometryReader { geo in

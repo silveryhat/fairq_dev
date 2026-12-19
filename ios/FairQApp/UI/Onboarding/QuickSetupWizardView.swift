@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 /// Standalone First-Launch Quick Salon Setup Wizard (Section 5D):
-/// - No Owner Hub tabs or ads; canceling returns to Quick Start.
-/// - Configures valid single-line Salon Name, live-synced App Language, Timezone,
-///   6-digit Owner PIN, and CSPRNG Local Recovery Key with mandatory save confirmation.
+/// - Presented in the same 75% × 85% blurred modal style as Salon Settings.
+/// - Configures valid single-line Salon Name, App Language, Timezone, Initial Defaults,
+///   and Salon Credentials (Owner 6-Digit Master PIN + PIN Recovery Passkey) with single photo-confirmation checkbox.
 public struct QuickSetupWizardView: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
     public var onCompleted: (SalonConfigRecord) -> Void
@@ -14,8 +14,8 @@ public struct QuickSetupWizardView: View {
     @State private var timezoneId: String = TimeZone.current.identifier
     @State private var ownerPin6: String = Self.generateRandomPin6()
     @State private var recoveryKey: String = (try? CryptoEngine.generateLocalRecoveryKey()) ?? "ABCD-EF23-4567-GHIJ-KLMN-OPQR"
-    @State private var confirmedPinSaved: Bool = false
-    @State private var confirmedRecoverySaved: Bool = false
+    @State private var confirmedCredentialsSaved: Bool = false
+    @State private var activeSectionId: String? = "setup.salon"
     @State private var isSubmitting: Bool = false
     @State private var errorMessage: String?
 
@@ -30,134 +30,305 @@ public struct QuickSetupWizardView: View {
     private var canSubmit: Bool {
         TextNormalizer.normalizeSingleLine(salonName) != nil &&
         AuthService.validateOwnerCredential(ownerPin6, mode: .pin6) &&
-        confirmedPinSaved &&
-        confirmedRecoverySaved &&
+        confirmedCredentialsSaved &&
         !isSubmitting
     }
 
     public var body: some View {
-        NavigationView {
-            Form {
-                Section(header: Text(localization.string(for: "setup.salon_name.label"))) {
-                    TextField(localization.string(for: "setup.salon_name.placeholder"), text: $salonName)
-                        .font(.system(size: 22, weight: .medium, design: .serif))
-                        .foregroundColor(FairQTheme.espresso)
-                        .padding(.vertical, 6)
-                }
+        GeometryReader { geo in
+            let modalWidth = geo.size.width * 0.75
+            let modalHeight = geo.size.height * 0.85
 
-                Section(header: Text(localization.string(for: "setup.owner_pin.title"))) {
-                    TextField(
-                        localization.string(for: "setup.owner_pin.placeholder"),
-                        text: Binding(
-                            get: { ownerPin6 },
-                            set: { raw in
-                                let digits = raw.filter(\.isNumber)
-                                ownerPin6 = String(digits.prefix(6))
-                            }
-                        )
-                    )
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .font(.system(size: 32, weight: .bold, design: .monospaced))
-                        .foregroundColor(FairQTheme.espresso)
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(FairQTheme.upNextGoldBg.opacity(0.45))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 1.5)
-                        )
-                        .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
-                        .padding(.vertical, 4)
+            ZStack {
+                LiveQueueScreen(viewModel: coordinator.sandboxViewModel)
+                    .allowsHitTesting(false)
+                    .blur(radius: 10)
 
+                Color.black.opacity(0.28)
+                    .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    // Persistent Header matching Salon Settings
                     HStack {
-                        Button {
-                            UIPasteboard.general.string = ownerPin6
-                        } label: {
-                            Label(localization.string(for: "setup.owner_pin.copy"), systemImage: "doc.on.doc")
-                        }
-                        .buttonStyle(.borderless)
+                        Text(localization.string(for: "setup.title"))
+                            .font(.headline)
+                            .foregroundColor(FairQTheme.espresso)
                         Spacer()
-                        Button(localization.string(for: "setup.owner_pin.regenerate")) {
-                            ownerPin6 = Self.generateRandomPin6()
-                            confirmedPinSaved = false
+                        Button {
+                            coordinator.route = .quickStartOverSandbox
+                        } label: {
+                            Text(localization.string(for: "common.cancel"))
+                                .font(.subheadline.bold())
+                                .foregroundColor(FairQTheme.espresso)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(FairQTheme.chromeSurface)
+                                .cornerRadius(9)
+                                .frame(minWidth: 44, minHeight: 40)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                     }
-                    setupCheckboxRow(
-                        title: localization.string(for: "setup.owner_pin.confirm"),
-                        isChecked: $confirmedPinSaved
-                    )
-                }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(FairQTheme.cardSurface)
 
-                Section(header: Text(localization.string(for: "setup.recovery_key.title"))) {
-                    Text(recoveryKey)
-                        .font(.system(.callout, design: .monospaced).bold())
-                        .foregroundColor(FairQTheme.espresso)
-                        .textSelection(.enabled)
-                    Button {
-                        UIPasteboard.general.string = recoveryKey
-                    } label: {
-                        Label(localization.string(for: "setup.recovery_key.copy"), systemImage: "doc.on.doc")
-                    }
-                    setupCheckboxRow(
-                        title: localization.string(for: "setup.recovery_key.confirm"),
-                        isChecked: $confirmedRecoverySaved
-                    )
-                }
+                    Divider().background(FairQTheme.borderWarm)
 
-                Section {
-                    languageSegmentedToggle
-                    Picker(localization.string(for: "setup.timezone.label"), selection: $timezoneId) {
-                        ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
-                            Text(tz).tag(tz)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            // 1. Salon Name, Language & Timezone
+                            SalonSettingsSectionCard(
+                                id: "setup.salon",
+                                title: localization.string(for: "setup.salon_name.label"),
+                                activeSection: $activeSectionId
+                            ) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(localization.string(for: "setup.salon_name.label"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(FairQTheme.espresso)
+                                        Text(localization.string(for: "setup.salon_name.desc"))
+                                            .font(.caption)
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        TextField(localization.string(for: "setup.salon_name.placeholder"), text: $salonName)
+                                            .font(.system(size: 20, weight: .medium, design: .serif))
+                                            .foregroundColor(FairQTheme.espresso)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 10)
+                                            .background(FairQTheme.ivoryBackground)
+                                            .cornerRadius(9)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                            )
+                                    }
+
+                                    Divider()
+
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(localization.string(for: "setup.language.label"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(FairQTheme.espresso)
+                                        Text(localization.string(for: "setup.language.desc"))
+                                            .font(.caption)
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        FairQSegmentedControl(
+                                            selection: Binding(
+                                                get: { localization.language },
+                                                set: { newLang in
+                                                    coordinator.preSetupLanguage = newLang
+                                                    localization.setLanguage(newLang)
+                                                }
+                                            ),
+                                            options: [
+                                                (AppLanguage.en, "English"),
+                                                (AppLanguage.vi, "Tiếng Việt")
+                                            ],
+                                            onSelect: { activeSectionId = "setup.salon" }
+                                        )
+                                    }
+
+                                    Divider()
+
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(localization.string(for: "setup.timezone.label"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(FairQTheme.espresso)
+                                        Text(localization.string(for: "setup.timezone.desc"))
+                                            .font(.caption)
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Picker(localization.string(for: "setup.timezone.label"), selection: $timezoneId) {
+                                            ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
+                                                Text(tz).tag(tz)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+                                        .tint(FairQTheme.sageTeal)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(FairQTheme.ivoryBackground)
+                                        .cornerRadius(9)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 2. Initial Defaults (directly under Salon Name)
+                            SalonSettingsSectionCard(
+                                id: "setup.defaults",
+                                title: localization.string(for: "setup.defaults.title"),
+                                activeSection: $activeSectionId
+                            ) {
+                                Text(localization.string(for: "setup.defaults.body"))
+                                    .font(.subheadline)
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            // 3. Salon Credentials (Merged Owner 6-Digit Master PIN + PIN Recovery Passkey)
+                            SalonSettingsSectionCard(
+                                id: "setup.credentials",
+                                title: localization.string(for: "setup.credentials.title"),
+                                activeSection: $activeSectionId
+                            ) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(localization.string(for: "setup.owner_pin.title"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(FairQTheme.espresso)
+                                        Text(localization.string(for: "setup.owner_pin.desc"))
+                                            .font(.caption)
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+
+                                        HStack(spacing: 10) {
+                                            TextField(
+                                                localization.string(for: "setup.owner_pin.placeholder"),
+                                                text: Binding(
+                                                    get: { ownerPin6 },
+                                                    set: { raw in
+                                                        let digits = raw.filter(\.isNumber)
+                                                        ownerPin6 = String(digits.prefix(6))
+                                                    }
+                                                )
+                                            )
+                                            .keyboardType(.numberPad)
+                                            .multilineTextAlignment(.center)
+                                            .font(.system(size: 30, weight: .bold, design: .monospaced))
+                                            .foregroundColor(FairQTheme.espresso)
+                                            .padding(.horizontal, 16)
+                                            .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .fill(FairQTheme.upNextGoldBg.opacity(0.45))
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 1.5)
+                                            )
+                                            .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
+
+                                            Button {
+                                                activeSectionId = "setup.credentials"
+                                                ownerPin6 = Self.generateRandomPin6()
+                                                confirmedCredentialsSaved = false
+                                            } label: {
+                                                VStack(spacing: 3) {
+                                                    Image(systemName: "arrow.clockwise")
+                                                        .font(.subheadline.bold())
+                                                    Text(localization.string(for: "setup.owner_pin.regenerate"))
+                                                        .font(.caption2.bold())
+                                                        .lineLimit(1)
+                                                        .minimumScaleFactor(0.6)
+                                                }
+                                                .foregroundColor(.white)
+                                                .padding(.horizontal, 4)
+                                                .frame(width: max(68, modalWidth * 0.10), height: 62)
+                                                .background(FairQTheme.sageTeal)
+                                                .cornerRadius(12)
+                                                .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+
+                                    Divider()
+
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(localization.string(for: "setup.recovery_key.title"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(FairQTheme.espresso)
+                                        Text(localization.string(for: "setup.recovery_key.desc"))
+                                            .font(.caption)
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+
+                                        Text(recoveryKey)
+                                            .font(.system(.title3, design: .monospaced).bold())
+                                            .foregroundColor(FairQTheme.espresso)
+                                            .multilineTextAlignment(.center)
+                                            .textSelection(.enabled)
+                                            .padding(.vertical, 14)
+                                            .padding(.horizontal, 16)
+                                            .frame(maxWidth: .infinity)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .fill(FairQTheme.upNextGoldBg.opacity(0.45))
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 1.5)
+                                            )
+                                            .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
+                                    }
+
+                                    setupCheckboxRow(
+                                        title: localization.string(for: "setup.credentials.confirm"),
+                                        isChecked: $confirmedCredentialsSaved
+                                    )
+                                }
+                            }
+
+                            if let errorMessage {
+                                Text(errorMessage)
+                                    .foregroundColor(.red)
+                                    .font(.caption.weight(.semibold))
+                            }
+
+                            Button {
+                                submit()
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    if isSubmitting {
+                                        ProgressView()
+                                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    } else {
+                                        Text(localization.string(for: "setup.finish"))
+                                            .font(.headline.bold())
+                                            .foregroundColor(.white)
+                                    }
+                                    Spacer()
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .background(canSubmit ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                                .cornerRadius(12)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSubmit)
                         }
+                        .padding(16)
                     }
+                    .background(FairQTheme.ivoryBackground)
                 }
-
-                Section(header: Text(localization.string(for: "setup.defaults.title"))) {
-                    Text(localization.string(for: "setup.defaults.body"))
-                        .font(.caption)
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                }
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .foregroundColor(.red)
-                            .font(.caption)
-                    }
-                }
-            }
-            .navigationTitle(localization.string(for: "setup.title"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(localization.string(for: "common.cancel")) {
-                        coordinator.route = .quickStartOverSandbox
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(localization.string(for: "setup.finish")) {
-                        submit()
-                    }
-                    .disabled(!canSubmit)
-                }
+                .frame(width: modalWidth, height: modalHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
             }
         }
-        .navigationViewStyle(.stack)
     }
 
     private func setupCheckboxRow(title: String, isChecked: Binding<Bool>) -> some View {
         Button {
+            activeSectionId = "setup.credentials"
             withAnimation(.easeInOut(duration: 0.14)) {
                 isChecked.wrappedValue.toggle()
             }
         } label: {
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: isChecked.wrappedValue ? "checkmark.square.fill" : "square")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundColor(
@@ -166,53 +337,16 @@ public struct QuickSetupWizardView: View {
                             : FairQTheme.espressoSecondary
                     )
                 Text(title)
-                    .font(.body)
+                    .font(.subheadline.weight(.medium))
                     .foregroundColor(FairQTheme.espresso)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: 40)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChecked.wrappedValue ? [.isButton, .isSelected] : [.isButton])
-    }
-
-    private var languageSegmentedToggle: some View {
-        HStack(spacing: 4) {
-            languageSegmentButton(title: "English", lang: .en)
-            languageSegmentButton(title: "Tiếng Việt", lang: .vi)
-        }
-        .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(UIColor.systemGray6))
-        )
-        .padding(.vertical, 2)
-    }
-
-    private func languageSegmentButton(title: String, lang: AppLanguage) -> some View {
-        let isSelected = localization.language == lang
-        return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                coordinator.preSetupLanguage = lang
-                localization.setLanguage(lang)
-            }
-        } label: {
-            Text(title)
-                .font(.system(size: 16, weight: isSelected ? .semibold : .medium))
-                .foregroundColor(FairQTheme.espresso)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? Color.white : Color.clear)
-                        .shadow(color: isSelected ? Color.black.opacity(0.08) : .clear, radius: 2, x: 0, y: 1)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private func submit() {
