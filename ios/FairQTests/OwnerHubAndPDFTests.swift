@@ -175,8 +175,12 @@ final class OwnerHubAndPDFTests: XCTestCase {
     }
 
     func testAddTechnicianHonorsExplicitPresetAndRejectsGenderMismatch() {
-        let liveQueue = LiveQueueViewModel(salonName: "Salon", shiftDate: "2026-12-19", initialTechnicians: [])
-        let hub = OwnerHubViewModel(liveQueue: liveQueue)
+        let liveQueue = LiveQueueViewModel(shiftState: ShiftState(), furnitureStore: nil, characterCache: nil)
+        liveQueue.bellChimeEnabled = false
+        let hub = OwnerHubViewModel(
+            liveQueue: liveQueue,
+            entitlementState: SalonEntitlementState(currentTier: .free)
+        )
 
         let chosenMale = hub.addTechnician(displayName: "Minh", pin4: "4321", gender: .male, presetId: "tech_m_05")
         XCTAssertEqual(chosenMale?.presetId, "tech_m_05")
