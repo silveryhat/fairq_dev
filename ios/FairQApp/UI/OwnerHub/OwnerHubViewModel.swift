@@ -579,13 +579,15 @@ public final class OwnerHubViewModel: ObservableObject {
         )
         let tz = TimeZone(identifier: timezoneIdentifier) ?? .current
         let todayLocal = clock.todayLocalDateString(timeZone: tz)
+        var cache = entitlementCache
         let outcome = try await coordinator.executeSafeRestore(
             archiveData: archiveData,
             secret: normalizedPassword,
             todayLocalDate: todayLocal,
             initiatedFromOwnerHub: true,
-            categoryCCache: &entitlementCache
+            categoryCCache: &cache
         )
+        entitlementCache = cache
         if let persistenceStore {
             persistenceStore.persistRestoredSalon(outcome: outcome)
             if let snapshot = try persistenceStore.loadHydrationSnapshot(keychainStore: keychain, clock: clock) {
