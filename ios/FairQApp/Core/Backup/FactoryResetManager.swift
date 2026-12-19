@@ -39,4 +39,23 @@ public final class FactoryResetManager: @unchecked Sendable {
         try keychain.performFactoryResetKeychainWipe()
         OfflineBackupArchiveService.cleanupStagedBackupFiles(fileManager: fileManager)
     }
+
+    /// Executes immediate Factory Reset after Owner authentication has already been verified via `AdaptiveAuthModalView`.
+    public func executeImmediateResetVerified(
+        enteredSalonName: String,
+        expectedSalonName: String,
+        databaseDirectoryURL: URL? = nil,
+        fileManager: FileManager = .default
+    ) throws {
+        guard let normEntered = TextNormalizer.normalizeSingleLine(enteredSalonName),
+              let normExpected = TextNormalizer.normalizeSingleLine(expectedSalonName),
+              normEntered == normExpected else {
+            throw FactoryResetError.salonNameMismatch
+        }
+
+        let resolvedDir = try databaseDirectoryURL ?? DatabaseManager.defaultDirectoryURL(fileManager: fileManager)
+        try DatabaseManager.deleteDatabaseFiles(at: resolvedDir, fileManager: fileManager)
+        try keychain.performFactoryResetKeychainWipe()
+        OfflineBackupArchiveService.cleanupStagedBackupFiles(fileManager: fileManager)
+    }
 }

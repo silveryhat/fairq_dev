@@ -19,7 +19,7 @@ public struct Tab6BackupAndResetView: View {
     @State private var revealPassword: Bool = false
     @State private var showImportPicker: Bool = false
     @State private var enteredResetSalonName: String = ""
-    @State private var enteredResetOwnerPin: String = ""
+    @State private var pendingResetAuthRequest: AdaptiveAuthRequest?
     @State private var showConfirmResetAlert: Bool = false
     @State private var statusBanner: String?
     @State private var activeSectionId: String?
@@ -41,7 +41,6 @@ public struct Tab6BackupAndResetView: View {
     public var body: some View {
         let canExport = TextNormalizer.normalizeBackupPassword(backupPassword) != nil
         let canReset = TextNormalizer.normalizeSingleLine(enteredResetSalonName) != nil
-            && !enteredResetOwnerPin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -139,19 +138,30 @@ public struct Tab6BackupAndResetView: View {
                     activeSection: $activeSectionId
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        TextField(localization.string(for: "settings.backup.reset_salon_name"), text: $enteredResetSalonName)
-                            .autocorrectionDisabled(true)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(FairQTheme.ivoryBackground)
-                            .cornerRadius(9)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                            )
+                        Text(localization.string(for: "settings.backup.reset_desc"))
+                            .font(.subheadline)
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        SecureField(localization.string(for: "settings.backup.reset_owner_pin"), text: $enteredResetOwnerPin)
-                            .textInputAutocapitalization(.never)
+                        Text(
+                            localization.string(
+                                for: "settings.backup.reset_salon_label",
+                                params: ["name": viewModel.liveQueue.salonName]
+                            )
+                        )
+                        .font(.subheadline.bold())
+                        .foregroundColor(FairQTheme.espresso)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(FairQTheme.ivoryBackground)
+                        .cornerRadius(9)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                        )
+
+                        TextField(localization.string(for: "settings.backup.reset_salon_name"), text: $enteredResetSalonName)
                             .autocorrectionDisabled(true)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
@@ -164,7 +174,7 @@ public struct Tab6BackupAndResetView: View {
 
                         Button(role: .destructive) {
                             activeSectionId = "backup.reset"
-                            showConfirmResetAlert = true
+                            initiateResetWithPinModal()
                         } label: {
                             HStack {
                                 Spacer()
@@ -192,13 +202,21 @@ public struct Tab6BackupAndResetView: View {
             .padding(16)
         }
         .background(FairQTheme.ivoryBackground)
+        .sheet(item: $pendingResetAuthRequest) { req in
+            AdaptiveAuthModalView(
+                request: req,
+                authService: viewModel.liveQueue.authService,
+                onDismiss: { pendingResetAuthRequest = nil }
+            )
+            .environmentObject(localization)
+        }
         .alert("Erase All Salon Data?", isPresented: $showConfirmResetAlert) {
-            Button("Erase Now", role: .destructive) {
+            Button(localization.string(for: "settings.backup.reset_button"), role: .destructive) {
                 performImmediateReset()
             }
             Button(localization.string(for: "common.cancel"), role: .cancel) {}
         } message: {
-            Text("This immediately deletes all salon technicians, shift history, services, and settings on this device. This cannot be undone.")
+            Text(localization.string(for: "settings.backup.reset_desc"))
         }
         .fileImporter(
             isPresented: $showImportPicker,
@@ -211,20 +229,34 @@ public struct Tab6BackupAndResetView: View {
         }
     }
 
+    private func initiateResetWithPinModal() {
+        guard let normEntered = TextNormalizer.normalizeSingleLine(enteredResetSalonName),
+              let normExpected = TextNormalizer.normalizeSingleLine(viewModel.liveQueue.salonName),
+              normEntered == normExpected else {
+            statusBanner = "Salon name does not match."
+            return
+        }
+        statusBanner = nil
+        FairQKeyboardDismiss.dismiss()
+        pendingResetAuthRequest = AdaptiveAuthRequest(
+            title: localization.string(for: "settings.backup.section.reset"),
+            mode: .ownerOnly(ownerMode: viewModel.liveQueue.ownerAuthMode, context: .factoryResetInitiation)
+        ) {
+            showConfirmResetAlert = true
+        }
+    }
+
     private func performImmediateReset() {
         do {
-            try factoryResetManager.executeImmediateReset(
+            try factoryResetManager.executeImmediateResetVerified(
                 enteredSalonName: enteredResetSalonName,
-                expectedSalonName: viewModel.liveQueue.salonName,
-                ownerCredential: enteredResetOwnerPin,
-                authService: viewModel.liveQueue.authService
+                expectedSalonName: viewModel.liveQueue.salonName
             )
             statusBanner = nil
             enteredResetSalonName = ""
-            enteredResetOwnerPin = ""
             onFactoryResetCompleted()
         } catch {
-            statusBanner = "Salon name or Owner PIN/Passcode incorrect."
+            statusBanner = "Salon name does not match."
         }
     }
 }

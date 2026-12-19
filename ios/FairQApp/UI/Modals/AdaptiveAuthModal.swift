@@ -60,86 +60,122 @@ public struct AdaptiveAuthModalView: View {
     }
 
     public var body: some View {
-        NavigationView {
-            VStack(spacing: 16) {
-                if isDualPin {
-                    Picker("Auth Role", selection: $useOwnerMode) {
-                        Text("Technician PIN").tag(false)
-                        Text("Owner Auth").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
-                    .onChange(of: useOwnerMode) { _ in
-                        inputText = ""
-                        useRecoveryKeyMode = false
-                        errorMessage = nil
-                        timerController.recordActivity()
-                    }
-                }
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.caption.bold())
-                        .foregroundColor(.red)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                }
-
-                if usesNumericKeypad {
-                    pinDotsView
-                    numericKeypadView
-                } else {
-                    fullKeyboardCredentialView
-                }
-
-                if let ctx = activePromptContext, ctx.allowsBiometrics, authService.isBiometricsEnabled() {
-                    Button {
-                        triggerBiometrics(context: ctx)
-                    } label: {
-                        Label("Use Face ID / Touch ID", systemImage: "faceid")
-                            .font(.subheadline.bold())
-                            .foregroundColor(FairQTheme.sageTeal)
-                    }
-                }
-
-                if activeOwnerMode != nil {
-                    Button {
-                        useRecoveryKeyMode.toggle()
-                        inputText = ""
-                        errorMessage = nil
-                        timerController.recordActivity()
-                    } label: {
-                        Text(useRecoveryKeyMode ? "Back to Owner PIN / Passcode" : localization.string(for: "auth.forgot_pin"))
-                            .font(.caption.bold())
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                    }
-                }
-
+        VStack(spacing: 0) {
+            // Persistent Header matching Salon Settings
+            HStack {
+                Text(request.title)
+                    .font(.headline)
+                    .foregroundColor(FairQTheme.espresso)
                 Spacer()
-            }
-            .padding(.top, 16)
-            .navigationTitle(request.title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        timerController.cancel()
-                        onDismiss()
-                    }
-                }
-            }
-            .onAppear {
-                if case .ownerOnly = request.mode {
-                    useOwnerMode = true
-                }
-                timerController.start {
+                Button {
+                    timerController.cancel()
                     onDismiss()
+                } label: {
+                    Text(localization.string(for: "common.cancel"))
+                        .font(.subheadline.bold())
+                        .foregroundColor(FairQTheme.espresso)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(FairQTheme.chromeSurface)
+                        .cornerRadius(9)
+                        .frame(minWidth: 44, minHeight: 40)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
-            .onDisappear {
-                timerController.cancel()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(FairQTheme.cardSurface)
+
+            Divider().background(FairQTheme.borderWarm)
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 16) {
+                        if isDualPin {
+                            FairQSegmentedControl(
+                                selection: $useOwnerMode,
+                                options: [
+                                    (false, "Technician PIN"),
+                                    (true, "Owner Auth")
+                                ],
+                                onSelect: {
+                                    inputText = ""
+                                    useRecoveryKeyMode = false
+                                    errorMessage = nil
+                                    timerController.recordActivity()
+                                }
+                            )
+                        }
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.caption.bold())
+                                .foregroundColor(.red)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        }
+
+                        if usesNumericKeypad {
+                            pinDotsView
+                            numericKeypadView
+                        } else {
+                            fullKeyboardCredentialView
+                        }
+
+                        if let ctx = activePromptContext, ctx.allowsBiometrics, authService.isBiometricsEnabled() {
+                            Button {
+                                triggerBiometrics(context: ctx)
+                            } label: {
+                                Label("Use Face ID / Touch ID", systemImage: "faceid")
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.sageTeal)
+                                    .padding(.top, 4)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if activeOwnerMode != nil {
+                            Button {
+                                useRecoveryKeyMode.toggle()
+                                inputText = ""
+                                errorMessage = nil
+                                timerController.recordActivity()
+                            } label: {
+                                Text(useRecoveryKeyMode ? "Back to Owner PIN / Passcode" : localization.string(for: "auth.forgot_pin"))
+                                    .font(.caption.bold())
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .padding(.top, 2)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 420)
+                    .background(FairQTheme.cardSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(18)
+            }
+            .background(FairQTheme.ivoryBackground)
+        }
+        .onAppear {
+            if case .ownerOnly = request.mode {
+                useOwnerMode = true
+            }
+            timerController.start {
+                onDismiss()
             }
         }
-        .navigationViewStyle(.stack)
+        .onDisappear {
+            timerController.cancel()
+        }
     }
 
     private var pinDotsView: some View {

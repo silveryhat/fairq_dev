@@ -91,13 +91,15 @@ public struct TechnicianAvatarPickerView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(localization.string(for: "portal.picker.title"))
-                            .font(.title3.bold())
-                            .foregroundColor(FairQTheme.espresso)
-                        Text(localization.string(for: "portal.picker.subtitle"))
-                            .font(.subheadline)
-                            .foregroundColor(FairQTheme.espressoSecondary)
+                    if !viewModel.eligibleTechnicians.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(localization.string(for: "portal.picker.title"))
+                                .font(.title3.bold())
+                                .foregroundColor(FairQTheme.espresso)
+                            Text(localization.string(for: "portal.picker.subtitle"))
+                                .font(.subheadline)
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                        }
                     }
 
                     if let err = viewModel.errorMessage {

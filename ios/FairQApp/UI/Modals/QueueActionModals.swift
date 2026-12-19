@@ -688,27 +688,76 @@ public struct EventLogModalView: View {
     }()
 
     public var body: some View {
-        NavigationView {
-            List(viewModel.eventLog) { entry in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(renderedEventText(for: entry))
-                        .font(.subheadline)
-                        .foregroundColor(FairQTheme.espresso)
-                    Text(entry.timestamp, style: .time)
-                        .font(.caption)
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                }
-            }
-            .navigationTitle(localization.string(for: "queue.tip.event_log"))
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(localization.string(for: "common.done")) { dismiss() }
-                        .foregroundColor(FairQTheme.sageTeal)
+        VStack(spacing: 0) {
+            // Persistent Header matching Salon Settings
+            HStack {
+                Text(localization.string(for: "queue.tip.event_log"))
+                    .font(.headline)
+                    .foregroundColor(FairQTheme.espresso)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Text(localization.string(for: "common.done"))
                         .font(.subheadline.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(9)
+                        .frame(minWidth: 44, minHeight: 40)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(FairQTheme.cardSurface)
+
+            Divider().background(FairQTheme.borderWarm)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if viewModel.eventLog.isEmpty {
+                            Text("No events recorded yet.")
+                                .font(.subheadline)
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                                .padding(.vertical, 12)
+                        } else {
+                            ForEach(Array(viewModel.eventLog.enumerated()), id: \.element.id) { idx, entry in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(renderedEventText(for: entry))
+                                        .font(.subheadline)
+                                        .foregroundColor(FairQTheme.espresso)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(entry.timestamp, style: .time)
+                                        .font(.caption)
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                }
+                                .padding(.vertical, 10)
+
+                                if idx < viewModel.eventLog.count - 1 {
+                                    Divider()
+                                        .background(FairQTheme.borderWarm.opacity(0.85))
+                                }
+                            }
+                        }
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(FairQTheme.cardSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.03), radius: 4, y: 1)
+                }
+                .padding(16)
+            }
+            .background(FairQTheme.ivoryBackground)
         }
-        .navigationViewStyle(.stack)
     }
 
     private func renderedEventText(for entry: LiveQueueEventEntry) -> String {

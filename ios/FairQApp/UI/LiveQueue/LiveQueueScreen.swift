@@ -842,11 +842,15 @@ public struct LiveQueueScreen: View {
 
     private func bottomTipBar(isTablet: Bool) -> some View {
         HStack(spacing: 8) {
-            tipBarButton(icon: "building.2", label: localization.string(for: "queue.tip.salon_portal"), showLabel: isTablet) {
-                onOpenOwnerHub?()
-            }
-            tipBarButton(icon: "person.crop.circle", label: localization.string(for: "queue.tip.tech_portal"), showLabel: isTablet) {
-                onOpenTechPortal?()
+            if onDemoCTA == nil {
+                tipBarButton(icon: "building.2", label: localization.string(for: "queue.tip.salon_portal"), showLabel: isTablet) {
+                    onOpenOwnerHub?()
+                }
+                if viewModel.activeTechnicianCount > 0 {
+                    tipBarButton(icon: "person.crop.circle", label: localization.string(for: "queue.tip.tech_portal"), showLabel: isTablet) {
+                        onOpenTechPortal?()
+                    }
+                }
             }
             tipBarButton(icon: "list.bullet.rectangle", label: localization.string(for: "queue.tip.event_log"), showLabel: isTablet) {
                 viewModel.activeModal = .eventLog
@@ -914,18 +918,19 @@ public struct LiveQueueScreen: View {
                         .scaleEffect(reduceMotion ? 1.0 : (demoSparklePulse ? 1.14 : 0.94))
 
                     Text(localization.string(for: "demo.banner.cta"))
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(Color.white.opacity(0.88))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
+            .frame(minHeight: 40)
             .fixedSize(horizontal: true, vertical: true)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))

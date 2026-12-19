@@ -9,7 +9,13 @@ public struct QuickSetupWizardView: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
     public var onCompleted: (SalonConfigRecord) -> Void
 
+    private enum SetupField: Hashable {
+        case salonName
+        case ownerPin
+    }
+
     @EnvironmentObject private var localization: LocalizationManager
+    @FocusState private var focusedField: SetupField?
     @State private var salonName: String = ""
     @State private var timezoneId: String = TimeZone.current.identifier
     @State private var ownerPin6: String = Self.generateRandomPin6()
@@ -55,6 +61,7 @@ public struct QuickSetupWizardView: View {
                             .foregroundColor(FairQTheme.espresso)
                         Spacer()
                         Button {
+                            dismissKeyboard()
                             coordinator.route = .quickStartOverSandbox
                         } label: {
                             Text(localization.string(for: "common.cancel"))
@@ -72,6 +79,10 @@ public struct QuickSetupWizardView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(FairQTheme.cardSurface)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        dismissKeyboard()
+                    }
 
                     Divider().background(FairQTheme.borderWarm)
 
@@ -95,6 +106,11 @@ public struct QuickSetupWizardView: View {
                                         TextField(localization.string(for: "setup.salon_name.placeholder"), text: $salonName)
                                             .font(.system(size: 20, weight: .medium, design: .serif))
                                             .foregroundColor(FairQTheme.espresso)
+                                            .focused($focusedField, equals: .salonName)
+                                            .submitLabel(.done)
+                                            .onSubmit {
+                                                dismissKeyboard()
+                                            }
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 10)
                                             .background(FairQTheme.ivoryBackground)
@@ -127,7 +143,10 @@ public struct QuickSetupWizardView: View {
                                                 (AppLanguage.en, "English"),
                                                 (AppLanguage.vi, "Tiếng Việt")
                                             ],
-                                            onSelect: { activeSectionId = "setup.salon" }
+                                            onSelect: {
+                                                dismissKeyboard()
+                                                activeSectionId = "setup.salon"
+                                            }
                                         )
                                     }
 
@@ -148,6 +167,16 @@ public struct QuickSetupWizardView: View {
                                         }
                                         .pickerStyle(.menu)
                                         .tint(FairQTheme.sageTeal)
+                                        .onChange(of: timezoneId) { _ in
+                                            dismissKeyboard()
+                                            activeSectionId = "setup.salon"
+                                        }
+                                        .simultaneousGesture(
+                                            TapGesture().onEnded {
+                                                dismissKeyboard()
+                                                activeSectionId = "setup.salon"
+                                            }
+                                        )
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -172,6 +201,11 @@ public struct QuickSetupWizardView: View {
                                     .foregroundColor(FairQTheme.espressoSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            .simultaneousGesture(
+                                TapGesture().onEnded {
+                                    dismissKeyboard()
+                                }
+                            )
 
                             // 3. Salon Credentials (Merged Owner 6-Digit Master PIN + PIN Recovery Passkey)
                             SalonSettingsSectionCard(
@@ -190,20 +224,13 @@ public struct QuickSetupWizardView: View {
                                             .fixedSize(horizontal: false, vertical: true)
 
                                         HStack(spacing: 10) {
-                                            TextField(
-                                                localization.string(for: "setup.owner_pin.placeholder"),
-                                                text: Binding(
-                                                    get: { ownerPin6 },
-                                                    set: { raw in
-                                                        let digits = raw.filter(\.isNumber)
-                                                        ownerPin6 = String(digits.prefix(6))
-                                                    }
-                                                )
+                                            Pin6UITextField(
+                                                placeholder: localization.string(for: "setup.owner_pin.placeholder"),
+                                                text: $ownerPin6,
+                                                onFocusChanged: { isFocused in
+                                                    focusedField = isFocused ? .ownerPin : nil
+                                                }
                                             )
-                                            .keyboardType(.numberPad)
-                                            .multilineTextAlignment(.center)
-                                            .font(.system(size: 30, weight: .bold, design: .monospaced))
-                                            .foregroundColor(FairQTheme.espresso)
                                             .padding(.horizontal, 16)
                                             .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
                                             .background(
@@ -217,6 +244,7 @@ public struct QuickSetupWizardView: View {
                                             .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
 
                                             Button {
+                                                dismissKeyboard()
                                                 activeSectionId = "setup.credentials"
                                                 ownerPin6 = Self.generateRandomPin6()
                                                 confirmedCredentialsSaved = false
@@ -269,6 +297,11 @@ public struct QuickSetupWizardView: View {
                                             )
                                             .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
                                     }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        dismissKeyboard()
+                                        activeSectionId = "setup.credentials"
+                                    }
 
                                     setupCheckboxRow(
                                         title: localization.string(for: "setup.credentials.confirm"),
@@ -284,6 +317,7 @@ public struct QuickSetupWizardView: View {
                             }
 
                             Button {
+                                dismissKeyboard()
                                 submit()
                             } label: {
                                 HStack {
@@ -309,6 +343,10 @@ public struct QuickSetupWizardView: View {
                         .padding(16)
                     }
                     .background(FairQTheme.ivoryBackground)
+                    .modifier(InteractiveScrollKeyboardDismissModifier())
+                    .onTapGesture {
+                        dismissKeyboard()
+                    }
                 }
                 .frame(width: modalWidth, height: modalHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -323,6 +361,7 @@ public struct QuickSetupWizardView: View {
 
     private func setupCheckboxRow(title: String, isChecked: Binding<Bool>) -> some View {
         Button {
+            dismissKeyboard()
             activeSectionId = "setup.credentials"
             withAnimation(.easeInOut(duration: 0.14)) {
                 isChecked.wrappedValue.toggle()
@@ -370,7 +409,94 @@ public struct QuickSetupWizardView: View {
         }
     }
 
+    private func dismissKeyboard() {
+        focusedField = nil
+        FairQKeyboardDismiss.dismiss()
+    }
+
     private static func generateRandomPin6() -> String {
         String(format: "%06d", Int.random(in: 0...999_999))
+    }
+}
+
+private struct InteractiveScrollKeyboardDismissModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.scrollDismissesKeyboard(.interactively)
+        } else {
+            content
+        }
+    }
+}
+
+/// UIKit-backed 6-digit PIN field that strictly prevents entering or pasting more than 6 numeric digits.
+private struct Pin6UITextField: UIViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    var onFocusChanged: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let tf = UITextField()
+        tf.delegate = context.coordinator
+        tf.keyboardType = .numberPad
+        tf.textAlignment = .center
+        tf.font = UIFont.monospacedSystemFont(ofSize: 30, weight: .bold)
+        tf.textColor = UIColor(FairQTheme.espresso)
+        tf.placeholder = placeholder
+        tf.text = text
+        tf.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+        return tf
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if uiView.text != text {
+            uiView.text = text
+        }
+        uiView.placeholder = placeholder
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: Pin6UITextField
+
+        init(parent: Pin6UITextField) {
+            self.parent = parent
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            parent.onFocusChanged(true)
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            parent.onFocusChanged(false)
+        }
+
+        func textField(
+            _ textField: UITextField,
+            shouldChangeCharactersIn range: NSRange,
+            replacementString string: String
+        ) -> Bool {
+            if string.isEmpty { return true }
+            let digitsOnly = string.filter(\.isNumber)
+            guard digitsOnly.count == string.count else { return false }
+            let current = textField.text ?? ""
+            guard let swiftRange = Range(range, in: current) else { return false }
+            let updated = current.replacingCharacters(in: swiftRange, with: digitsOnly)
+            return updated.count <= 6
+        }
+
+        @objc func editingChanged(_ textField: UITextField) {
+            let clamped = String((textField.text ?? "").filter(\.isNumber).prefix(6))
+            if textField.text != clamped {
+                textField.text = clamped
+            }
+            if parent.text != clamped {
+                parent.text = clamped
+            }
+        }
     }
 }

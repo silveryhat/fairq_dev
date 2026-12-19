@@ -10,6 +10,7 @@ public struct OwnerHubView: View {
     @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     public var isOnline: Bool
     public var onFactoryResetCompleted: () -> Void
     public var onReturnToQueue: () -> Void
@@ -1034,6 +1035,13 @@ public struct OwnerHubView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if techs.isEmpty {
+                    TechniciansEmptyRosterNoticeView(
+                        text: localization.string(for: "settings.tech.empty_notice"),
+                        reduceMotion: reduceMotion
+                    )
+                }
+
                 SalonSettingsSectionCard(
                     id: "tech.add",
                     title: localization.string(for: "settings.tech.section.add"),
@@ -1166,70 +1174,6 @@ public struct OwnerHubView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SalonSettingsSectionCard(
-                    id: "services.catalog",
-                    title: localization.string(
-                        for: "settings.services.section.catalog",
-                        params: ["count": "\(viewModel.liveQueue.catalogServices.count)"]
-                    ),
-                    activeSection: $activeSectionId
-                ) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(viewModel.liveQueue.catalogServices.enumerated()), id: \.element.id) { idx, svc in
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(svc.name)
-                                        .font(.subheadline.bold())
-                                        .foregroundColor(FairQTheme.espresso)
-                                    Text("\(svc.categoryName) • \(svc.stationType == .pedicure ? localization.string(for: "settings.services.station.pedicure") : localization.string(for: "settings.services.station.nail_desk"))")
-                                        .font(.caption)
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                    Text(String(format: "$%.2f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                }
-                                Spacer()
-                                Button {
-                                    activeSectionId = "services.catalog"
-                                    editingService = svc
-                                } label: {
-                                    Text(localization.string(for: "settings.tech.action.edit"))
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(FairQTheme.sageTeal)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(FairQTheme.sageTeal.opacity(0.12))
-                                        .cornerRadius(7)
-                                        .frame(minWidth: 44, minHeight: 38)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                Button(role: .destructive) {
-                                    activeSectionId = "services.catalog"
-                                    viewModel.deleteService(id: svc.id)
-                                } label: {
-                                    Text(localization.string(for: "settings.tech.action.delete"))
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(.red)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color.red.opacity(0.08))
-                                        .cornerRadius(7)
-                                        .frame(minWidth: 44, minHeight: 38)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.vertical, 8)
-
-                            if idx < viewModel.liveQueue.catalogServices.count - 1 {
-                                Divider()
-                            }
-                        }
-                    }
-                }
-
-                SalonSettingsSectionCard(
                     id: "services.add",
                     title: localization.string(for: "settings.services.section.add"),
                     activeSection: $activeSectionId
@@ -1319,6 +1263,70 @@ public struct OwnerHubView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!canSaveService)
+                    }
+                }
+
+                SalonSettingsSectionCard(
+                    id: "services.catalog",
+                    title: localization.string(
+                        for: "settings.services.section.catalog",
+                        params: ["count": "\(viewModel.liveQueue.catalogServices.count)"]
+                    ),
+                    activeSection: $activeSectionId
+                ) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(viewModel.liveQueue.catalogServices.enumerated()), id: \.element.id) { idx, svc in
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(svc.name)
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(FairQTheme.espresso)
+                                    Text("\(svc.categoryName) • \(svc.stationType == .pedicure ? localization.string(for: "settings.services.station.pedicure") : localization.string(for: "settings.services.station.nail_desk"))")
+                                        .font(.caption)
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                    Text(String(format: "$%.2f • %@ pts", Double(svc.priceCents) / 100.0, QueueMath.formatTenths(svc.baseTenths)))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                }
+                                Spacer()
+                                Button {
+                                    activeSectionId = "services.catalog"
+                                    editingService = svc
+                                } label: {
+                                    Text(localization.string(for: "settings.tech.action.edit"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(FairQTheme.sageTeal)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(FairQTheme.sageTeal.opacity(0.12))
+                                        .cornerRadius(7)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button(role: .destructive) {
+                                    activeSectionId = "services.catalog"
+                                    viewModel.deleteService(id: svc.id)
+                                } label: {
+                                    Text(localization.string(for: "settings.tech.action.delete"))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.red)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Color.red.opacity(0.08))
+                                        .cornerRadius(7)
+                                        .frame(minWidth: 44, minHeight: 38)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.vertical, 8)
+
+                            if idx < viewModel.liveQueue.catalogServices.count - 1 {
+                                Divider()
+                            }
+                        }
                     }
                 }
             }
@@ -1577,7 +1585,7 @@ public struct OwnerHubView: View {
                         .padding(.vertical, 4)
                         .background(FairQTheme.sageTeal)
                         .clipShape(Capsule())
-                } else if isPro {
+                } else if !isPro {
                     Text(localization.string(for: "settings.membership.best_value"))
                         .font(.caption2.bold())
                         .foregroundColor(FairQTheme.espresso)
@@ -1647,15 +1655,15 @@ public struct OwnerHubView: View {
             }
 
             // Benefits Bullet List
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(benefits, id: \.self) { item in
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundColor(FairQTheme.sageTeal)
                             .padding(.top, 2)
                         Text(item)
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundColor(FairQTheme.espresso)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1666,33 +1674,33 @@ public struct OwnerHubView: View {
             if isPro {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(localization.string(for: "settings.membership.pro_advantages_title"))
-                        .font(.caption.bold())
+                        .font(.subheadline.bold())
                         .foregroundColor(FairQTheme.espresso)
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "sparkles")
-                            .font(.caption2)
-                            .foregroundColor(FairQTheme.sageTeal)
-                            .padding(.top, 2)
-                        Text(localization.string(for: "settings.membership.pro.adv1"))
                             .font(.caption)
+                            .foregroundColor(FairQTheme.sageTeal)
+                            .padding(.top, 3)
+                        Text(localization.string(for: "settings.membership.pro.adv1"))
+                            .font(.subheadline)
                             .foregroundColor(FairQTheme.espressoSecondary)
                     }
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "tv.fill")
-                            .font(.caption2)
-                            .foregroundColor(FairQTheme.sageTeal)
-                            .padding(.top, 2)
-                        Text(localization.string(for: "settings.membership.pro.adv2"))
                             .font(.caption)
+                            .foregroundColor(FairQTheme.sageTeal)
+                            .padding(.top, 3)
+                        Text(localization.string(for: "settings.membership.pro.adv2"))
+                            .font(.subheadline)
                             .foregroundColor(FairQTheme.espressoSecondary)
                     }
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "square.grid.3x3.fill")
-                            .font(.caption2)
-                            .foregroundColor(FairQTheme.sageTeal)
-                            .padding(.top, 2)
-                        Text(localization.string(for: "settings.membership.pro.adv3"))
                             .font(.caption)
+                            .foregroundColor(FairQTheme.sageTeal)
+                            .padding(.top, 3)
+                        Text(localization.string(for: "settings.membership.pro.adv3"))
+                            .font(.subheadline)
                             .foregroundColor(FairQTheme.espressoSecondary)
                     }
                 }
@@ -1741,7 +1749,7 @@ public struct OwnerHubView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isPro ? FairQTheme.sageTeal.opacity(0.7) : FairQTheme.borderWarm, lineWidth: isPro ? 2 : 1)
+                .stroke(!isPro ? FairQTheme.sageTeal.opacity(0.7) : FairQTheme.borderWarm, lineWidth: !isPro ? 2 : 1)
         )
     }
 
@@ -2154,4 +2162,47 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+private struct TechniciansEmptyRosterNoticeView: View {
+    let text: String
+    let reduceMotion: Bool
+    @State private var isGlowing: Bool = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "person.badge.plus")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(FairQTheme.lateAmberText)
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(FairQTheme.espresso)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FairQTheme.upNextGoldBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(
+                    FairQTheme.highlightGlow.opacity(isGlowing ? 0.95 : 0.45),
+                    lineWidth: isGlowing ? 1.8 : 1.1
+                )
+        )
+        .shadow(
+            color: FairQTheme.highlightGlow.opacity(isGlowing ? 0.52 : 0.14),
+            radius: isGlowing ? 10 : 3,
+            x: 0,
+            y: 0
+        )
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
+                isGlowing = true
+            }
+        }
+    }
 }
