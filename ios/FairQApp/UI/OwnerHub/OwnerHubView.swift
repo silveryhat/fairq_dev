@@ -23,7 +23,7 @@ public struct OwnerHubView: View {
     @State private var editingTech: QueuedTechnician?
 
     @State private var newServiceName: String = ""
-    @State private var newServicePrice: String = "35"
+    @State private var newServicePriceDollars: Double = 35
     @State private var newServiceStation: StationType = .nailDesk
     @State private var editingService: CatalogServiceOption?
 
@@ -949,7 +949,7 @@ public struct OwnerHubView: View {
                 .foregroundColor(FairQTheme.espressoSecondary)
             }
 
-            // Large framed avatar preview (respects salon uniform tint if enabled)
+            // Close-up portrait preview
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(FairQTheme.ivoryBackground)
@@ -958,29 +958,12 @@ public struct OwnerHubView: View {
                             .stroke(FairQTheme.borderWarm, lineWidth: 1)
                     )
 
-                if let sheet = viewModel.liveQueue.characterCache?.techSheet(presetId: activePresetId, anim: "idle", angle: .se),
-                   let frame = sheet.croppedFrame(at: 0) {
-                    let displayFrame: CGImage = {
-                        guard viewModel.uniformMode == .salonUniform else { return frame }
-                        let key = "\(activePresetId)_idle_se_0_\(viewModel.uniformColorHex)"
-                        return UniformTintProcessor.tintedClothingImage(
-                            from: frame,
-                            uniformHex: viewModel.uniformColorHex,
-                            cacheKey: key
-                        ) ?? frame
-                    }()
-                    Image(decorative: displayFrame, scale: 2.0)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(14)
-                } else {
-                    BustAvatarView(
-                        presetId: activePresetId,
-                        displayName: newTechName.isEmpty ? "Tech" : newTechName,
-                        size: 96,
-                        cache: viewModel.liveQueue.characterCache
-                    )
-                }
+                BustAvatarView(
+                    presetId: activePresetId,
+                    displayName: newTechName.isEmpty ? "Tech" : newTechName,
+                    size: 164,
+                    cache: viewModel.liveQueue.characterCache
+                )
             }
             .frame(maxWidth: .infinity, minHeight: 190, maxHeight: 220)
 
@@ -1179,7 +1162,6 @@ public struct OwnerHubView: View {
 
     private var servicesTab: some View {
         let canSaveService = TextNormalizer.normalizeSingleLine(newServiceName) != nil
-            && TextNormalizer.parsePriceCents(newServicePrice) != nil
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -1261,26 +1243,34 @@ public struct OwnerHubView: View {
                             )
                         }
 
-                        VStack(alignment: .leading, spacing: 5) {
-                            fieldTitle(localization.string(for: "settings.services.field.price"))
-                            TextField(
-                                localization.string(for: "settings.services.field.price"),
-                                text: $newServicePrice
-                            )
-                            .keyboardType(.decimalPad)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(FairQTheme.ivoryBackground)
-                            .cornerRadius(9)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                            )
-                            if TextNormalizer.parsePriceCents(newServicePrice) == nil {
-                                Text(localization.string(for: "settings.services.field.price_error"))
-                                    .font(.caption)
-                                    .foregroundColor(.red)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                fieldTitle(localization.string(for: "settings.services.field.price"))
+                                Spacer()
+                                Text("$\(Int(newServicePriceDollars.rounded()))")
+                                    .font(.subheadline.bold().monospacedDigit())
+                                    .foregroundColor(FairQTheme.sageTeal)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(FairQTheme.ivoryBackground)
+                                    .cornerRadius(7)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                    )
                             }
+                            Slider(value: $newServicePriceDollars, in: 1...1000, step: 1) {
+                                Text(localization.string(for: "settings.services.field.price"))
+                            } minimumValueLabel: {
+                                Text("$1")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                            } maximumValueLabel: {
+                                Text("$1,000")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                            }
+                            .tint(FairQTheme.sageTeal)
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -1303,7 +1293,7 @@ public struct OwnerHubView: View {
 
                         Button {
                             activeSectionId = "services.add"
-                            guard let cents = TextNormalizer.parsePriceCents(newServicePrice) else { return }
+                            let cents = Int(newServicePriceDollars.rounded()) * 100
                             if viewModel.addService(
                                 name: newServiceName,
                                 priceCents: cents,
@@ -1971,7 +1961,7 @@ private struct EditServiceSheet: View {
                             .font(.caption)
                             .foregroundColor(.red)
                     }
-                    Picker("Station", selection: $stationType) {
+                    Picker(localization.string(for: "settings.services.field.station"), selection: $stationType) {
                         Text("Nail Desk").tag(StationType.nailDesk)
                         Text("Pedicure Chair").tag(StationType.pedicure)
                     }

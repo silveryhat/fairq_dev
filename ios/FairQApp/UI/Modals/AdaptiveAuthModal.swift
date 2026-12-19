@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Adaptive PIN / Passcode / Biometrics / Local Recovery Key Modal enforcing Section 3:
 /// - Large Numeric Keypad for 4-digit Tech PIN & 6-digit Owner PIN
@@ -11,6 +12,7 @@ public struct AdaptiveAuthModalView: View {
     public let onDismiss: () -> Void
 
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var useOwnerMode: Bool = false
     @State private var useRecoveryKeyMode: Bool = false
     @State private var inputText: String = ""
@@ -143,10 +145,13 @@ public struct AdaptiveAuthModalView: View {
     private var pinDotsView: some View {
         HStack(spacing: 14) {
             ForEach(0..<targetPinLength, id: \.self) { idx in
+                let isFilled = idx < inputText.count
                 Circle()
-                    .fill(idx < inputText.count ? FairQTheme.espresso : Color.clear)
+                    .fill(isFilled ? FairQTheme.espresso : Color.clear)
                     .frame(width: 14, height: 14)
                     .overlay(Circle().stroke(FairQTheme.espresso, lineWidth: 1.5))
+                    .scaleEffect(reduceMotion ? 1.0 : (isFilled ? 1.12 : 1.0))
+                    .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.65), value: isFilled)
             }
         }
         .padding(.vertical, 8)
@@ -165,10 +170,8 @@ public struct AdaptiveAuthModalView: View {
                                 .font(.title2.bold())
                                 .foregroundColor(FairQTheme.espresso)
                                 .frame(width: 72, height: 56)
-                                .background(FairQTheme.chromeSurface)
-                                .cornerRadius(14)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(NumericKeypadButtonStyle(reduceMotion: reduceMotion))
                     }
                 }
             }
@@ -218,6 +221,7 @@ public struct AdaptiveAuthModalView: View {
     }
 
     private func handleKeyTap(_ key: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         timerController.recordActivity()
         errorMessage = nil
         switch key {
@@ -286,5 +290,27 @@ public struct AdaptiveAuthModalView: View {
                 }
             }
         }
+    }
+}
+
+private struct NumericKeypadButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(configuration.isPressed ? FairQTheme.sageTeal.opacity(0.28) : FairQTheme.chromeSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(
+                        configuration.isPressed ? FairQTheme.sageTeal : FairQTheme.borderWarm.opacity(0.65),
+                        lineWidth: configuration.isPressed ? 1.8 : 1
+                    )
+            )
+            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.92 : 1.0))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

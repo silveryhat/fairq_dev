@@ -158,6 +158,18 @@ public final class LiveDisplayManager: ObservableObject {
         return shift.lastUnlockedDate != shift.shiftDate
     }
 
+    public var previewLiveQueue: LiveQueueViewModel? {
+        liveQueue
+    }
+
+    public var previewUniformMode: UniformMode {
+        ownerHub?.uniformMode ?? .presetColors
+    }
+
+    public var previewUniformColorHex: String {
+        ownerHub?.uniformColorHex ?? "#6F998E"
+    }
+
     // MARK: - Owner Controls
 
     /// Enables or disables Live Queue Display. Returns `false` if blocked by Free tier.

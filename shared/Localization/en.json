@@ -318,7 +318,7 @@
   "settings.services.field.name": "Service Name",
   "settings.services.field.price": "Price ($)",
   "settings.services.field.price_error": "Enter a valid non-negative price (e.g. 35 or 35.50).",
-  "settings.services.field.station": "Station",
+  "settings.services.field.station": "Station Location",
   "settings.services.station.nail_desk": "Nail Desk",
   "settings.services.station.pedicure": "Pedicure Chair",
   "settings.services.action.save": "Save Service",

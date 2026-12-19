@@ -151,14 +151,14 @@ public struct LiveQueueScreen: View {
 
     private var rosterDensityTogglePill: some View {
         HStack(spacing: 2) {
-            pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact) {
-                viewModel.rosterDensity = .compact
+            pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full) {
+                viewModel.rosterDensity = .full
             }
             pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal) {
                 viewModel.rosterDensity = .normal
             }
-            pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full) {
-                viewModel.rosterDensity = .full
+            pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact) {
+                viewModel.rosterDensity = .compact
             }
         }
         .padding(3)

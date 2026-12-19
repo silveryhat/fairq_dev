@@ -369,6 +369,86 @@ final class OwnerHubAndPDFTests: XCTestCase {
         XCTAssertEqual(raisedShoe.r, 185)
     }
 
+    func testUniformTintProcessorTintsShouldersAndPreservesOverlappingHair() throws {
+        UniformTintProcessor.clearCache()
+        let width = 20
+        let height = 100
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+
+        func setPixel(x: Int, y: Int, r: UInt8, g: UInt8, b: UInt8, a: UInt8 = 255) {
+            let i = y * bytesPerRow + x * 4
+            pixels[i] = r
+            pixels[i + 1] = g
+            pixels[i + 2] = b
+            pixels[i + 3] = a
+        }
+
+        // Lavender scrubs (tech_f_05) with shoulder collar at y = 34..36 and brown hair at x = 4..6, y = 30..42
+        for y in 0..<height {
+            for x in 4..<16 {
+                if y < 34 {
+                    setPixel(x: x, y: y, r: 235, g: 190, b: 155)
+                } else if y <= 88 {
+                    if y <= 42 && x <= 6 {
+                        // Dark brown long hair overlapping shoulder band
+                        setPixel(x: x, y: y, r: 72, g: 51, b: 46)
+                    } else {
+                        // Lavender scrub collar/shoulders/torso
+                        setPixel(x: x, y: y, r: 201, g: 176, b: 215)
+                    }
+                } else {
+                    setPixel(x: x, y: y, r: 185, g: 185, b: 185)
+                }
+            }
+        }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let sourceCtx = try XCTUnwrap(CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        let sourceImg = try XCTUnwrap(sourceCtx.makeImage())
+
+        let tintedImg = try XCTUnwrap(
+            UniformTintProcessor.tintedClothingImage(from: sourceImg, uniformHex: "#F2E618", cacheKey: "test_yellow_shoulder")
+        )
+
+        var outPixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let outCtx = try XCTUnwrap(CGContext(
+            data: &outPixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        outCtx.draw(tintedImg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        func rgbAt(x: Int, y: Int) -> (r: Int, g: Int, b: Int) {
+            let i = y * bytesPerRow + x * 4
+            return (Int(outPixels[i]), Int(outPixels[i + 1]), Int(outPixels[i + 2]))
+        }
+
+        // Shoulder collar at y = 35 (above old 37% cutoff) is tinted yellow
+        let shoulder = rgbAt(x: 11, y: 35)
+        XCTAssertGreaterThan(shoulder.r, shoulder.b + 80)
+        XCTAssertGreaterThan(shoulder.g, shoulder.b + 80)
+
+        // Overlapping brown hair at y = 39 stays untouched brown
+        let hair = rgbAt(x: 5, y: 39)
+        XCTAssertEqual(hair.r, 72)
+        XCTAssertEqual(hair.g, 51)
+        XCTAssertEqual(hair.b, 46)
+    }
+
     func testUniformSyncToLiveFloorMidnightResetDateAndMergedPortalTabs() {
         struct FixedTestClock: ClockProviding {
             let nowWallClock: Date

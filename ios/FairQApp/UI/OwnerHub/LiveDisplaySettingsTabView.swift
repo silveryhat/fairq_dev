@@ -8,6 +8,7 @@ public struct LiveDisplaySettingsTabView: View {
     @ObservedObject public var manager: LiveDisplayManager
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     public var onOpenMembership: () -> Void
 
     @State private var showRotateConfirmation: Bool = false
@@ -268,43 +269,6 @@ public struct LiveDisplaySettingsTabView: View {
                             }
                             .buttonStyle(.plain)
                         }
-
-                        Divider()
-
-                        // Privacy & Security subsection
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(localization.string(for: "live_display.section.security"))
-                                .font(.subheadline.bold())
-                                .foregroundColor(FairQTheme.espresso)
-
-                            Button(role: .destructive) {
-                                activeSectionId = "live.status"
-                                showRotateConfirmation = true
-                            } label: {
-                                HStack {
-                                    Spacer()
-                                    Label(
-                                        localization.string(for: "live_display.action.disconnect_rotate"),
-                                        systemImage: "arrow.triangle.2.circlepath"
-                                    )
-                                    .font(.subheadline.bold())
-                                    Spacer()
-                                }
-                                .foregroundColor(manager.isEnabled ? .white : FairQTheme.espressoSecondary)
-                                .frame(minHeight: 44)
-                                .background(manager.isEnabled ? Color.red : FairQTheme.borderWarm.opacity(0.6))
-                                .cornerRadius(10)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!manager.isEnabled)
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                featureBullet(icon: "lock.shield", text: localization.string(for: "live_display.security.note_readonly"))
-                                featureBullet(icon: "checkmark.shield", text: localization.string(for: "live_display.security.note_privacy"))
-                                featureBullet(icon: "moon.zzz", text: localization.string(for: "live_display.security.note_daily_lock"))
-                            }
-                        }
                     }
                 }
 
@@ -313,7 +277,15 @@ public struct LiveDisplaySettingsTabView: View {
                     title: localization.string(for: "live_display.section.controls"),
                     activeSection: $activeSectionId
                 ) {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            featureBullet(icon: "lock.shield", text: localization.string(for: "live_display.security.note_readonly"))
+                            featureBullet(icon: "checkmark.shield", text: localization.string(for: "live_display.security.note_privacy"))
+                            featureBullet(icon: "moon.zzz", text: localization.string(for: "live_display.security.note_daily_lock"))
+                        }
+
+                        Divider()
+
                         Toggle(
                             localization.string(for: "live_display.toggle.enable"),
                             isOn: Binding(
@@ -344,22 +316,58 @@ public struct LiveDisplaySettingsTabView: View {
 
                             Divider()
 
-                            // Viewer Screen Layout subsection (shown only when Live Queue Display is ON)
+                            // Viewer Screen Layout subsection (2 columns: mode toggle left, preview photo right)
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(localization.string(for: "live_display.section.layout"))
                                     .font(.subheadline.bold())
                                     .foregroundColor(FairQTheme.espresso)
 
-                                FairQSegmentedControl(
-                                    selection: $manager.displayMode,
-                                    options: LiveDisplayMode.allCases.map { ($0, localization.string(for: $0.localizationKey)) },
-                                    onSelect: { activeSectionId = "live.controls" }
-                                )
+                                Group {
+                                    if horizontalSizeClass == .regular {
+                                        HStack(alignment: .top, spacing: 16) {
+                                            viewerLayoutToggleColumn
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                            viewerLayoutPreviewColumn
+                                                .frame(maxWidth: .infinity, alignment: .top)
+                                        }
+                                    } else {
+                                        VStack(alignment: .leading, spacing: 12) {
+                                            viewerLayoutToggleColumn
+                                            viewerLayoutPreviewColumn
+                                        }
+                                    }
+                                }
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
 
-                                Text(localization.string(for: "live_display.mode.footer"))
-                                    .font(.caption)
-                                    .foregroundColor(FairQTheme.espressoSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                            Divider()
+
+                            // Privacy & Security subsection (under Viewer Screen Layout, hidden when OFF)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(localization.string(for: "live_display.section.security"))
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.espresso)
+
+                                Button(role: .destructive) {
+                                    activeSectionId = "live.controls"
+                                    showRotateConfirmation = true
+                                } label: {
+                                    HStack {
+                                        Spacer()
+                                        Label(
+                                            localization.string(for: "live_display.action.disconnect_rotate"),
+                                            systemImage: "arrow.triangle.2.circlepath"
+                                        )
+                                        .font(.subheadline.bold())
+                                        Spacer()
+                                    }
+                                    .foregroundColor(.white)
+                                    .frame(minHeight: 44)
+                                    .background(Color.red)
+                                    .cornerRadius(10)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                             .transition(.opacity.combined(with: .move(edge: .top)))
                         }
@@ -377,6 +385,61 @@ public struct LiveDisplaySettingsTabView: View {
         } message: {
             Text(localization.string(for: "live_display.rotate.confirm_message"))
         }
+    }
+
+    private var viewerLayoutToggleColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 8) {
+                ForEach(LiveDisplayMode.allCases, id: \.self) { mode in
+                    let isSelected = (manager.displayMode == mode)
+                    Button {
+                        activeSectionId = "live.controls"
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                            manager.displayMode = mode
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(isSelected ? .white : FairQTheme.espressoSecondary)
+                            Text(localization.string(for: mode.localizationKey))
+                                .font(.subheadline.weight(isSelected ? .bold : .medium))
+                                .foregroundColor(isSelected ? .white : FairQTheme.espresso)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? FairQTheme.sageTeal : FairQTheme.ivoryBackground)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Text(localization.string(for: "live_display.mode.footer"))
+                .font(.caption)
+                .foregroundColor(FairQTheme.espressoSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var viewerLayoutPreviewColumn: some View {
+        LiveDisplayLayoutPreviewCard(
+            displayMode: manager.displayMode,
+            liveQueue: manager.previewLiveQueue,
+            uniformMode: manager.previewUniformMode,
+            uniformColorHex: manager.previewUniformColorHex
+        )
     }
 
     private var statusPill: some View {
@@ -451,5 +514,201 @@ private struct RemoteViewingAwakeNoticeView: View {
                 isGlowing = true
             }
         }
+    }
+}
+
+private struct LiveDisplayLayoutPreviewCard: View {
+    let displayMode: LiveDisplayMode
+    let liveQueue: LiveQueueViewModel?
+    let uniformMode: UniformMode
+    let uniformColorHex: String
+    @EnvironmentObject private var localization: LocalizationManager
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 6) {
+            VStack(spacing: 0) {
+                // Mini Viewer Browser / TV Header Bar
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(FairQTheme.statIdleText)
+                        .frame(width: 6, height: 6)
+                    Text(liveQueue?.salonName ?? "Salon")
+                        .font(.system(size: 9, weight: .semibold, design: .serif))
+                        .foregroundColor(FairQTheme.espresso)
+                        .lineLimit(1)
+                    Spacer()
+                    Text(localization.string(for: "live_display.web.live_badge"))
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundColor(FairQTheme.statIdleText)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(FairQTheme.statIdleBg)
+                        .clipShape(Capsule())
+                    Text(localization.string(for: "live_display.web.view_only"))
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(FairQTheme.chromeSurface)
+                        .clipShape(Capsule())
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(FairQTheme.cardSurface)
+
+                Divider()
+
+                if displayMode == .floorAndRoster {
+                    floorAndRosterPreviewBody
+                } else {
+                    rosterOnlyPreviewBody
+                }
+            }
+            .aspectRatio(1.55, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .background(FairQTheme.ivoryBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(FairQTheme.espresso.opacity(0.28), lineWidth: 2)
+            )
+            .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
+
+            Text(localization.string(for: displayMode.localizationKey))
+                .font(.caption.weight(.medium))
+                .foregroundColor(FairQTheme.espressoSecondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var floorAndRosterPreviewBody: some View {
+        HStack(spacing: 0) {
+            Group {
+                if let liveQueue {
+                    SalonFloorView(
+                        activeTechnicianCount: max(1, liveQueue.activeTechnicianCount),
+                        renderMode: .staticMode,
+                        isObscured: false,
+                        isInteractionEnabled: false,
+                        seasonalTheme: liveQueue.seasonalTheme,
+                        floorTileStyle: liveQueue.floorTileStyle,
+                        wallSlatStyle: liveQueue.wallSlatStyle,
+                        ongDiaAltarStyle: liveQueue.ongDiaAltarStyle,
+                        waterFountainStyle: liveQueue.waterFountainStyle,
+                        uniformMode: uniformMode,
+                        uniformColorHex: uniformColorHex,
+                        salonName: liveQueue.salonName,
+                        technicians: liveQueue.floorTechRenderStates,
+                        waitingClientPresetIds: liveQueue.waitingClientPresetIds,
+                        furnitureStore: liveQueue.furnitureStore,
+                        characterCache: liveQueue.characterCache,
+                        aquarium: liveQueue.aquarium
+                    )
+                } else {
+                    FairQTheme.ivoryBackground
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 5) {
+                miniSectionTag(localization.string(for: "queue.status.available"))
+                miniTechRow(name: "Anna", badge: localization.string(for: "queue.badge.up_next"), isGold: true)
+                miniTechRow(name: "Mai", badge: nil, isGold: false)
+                miniSectionTag(localization.string(for: "queue.status.busy"))
+                miniTechRow(name: "Linh", badge: localization.string(for: "live_display.web.station_nail"), isGold: false)
+                Spacer(minLength: 0)
+            }
+            .padding(6)
+            .frame(width: 108)
+            .background(FairQTheme.cardSurface.opacity(0.7))
+        }
+    }
+
+    private var rosterOnlyPreviewBody: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                miniSectionTag(localization.string(for: "queue.status.available"))
+                miniTechRow(name: "Anna", badge: localization.string(for: "queue.badge.up_next"), isGold: true)
+                miniTechRow(name: "Mai", badge: nil, isGold: false)
+                miniSectionTag(localization.string(for: "queue.status.busy"))
+                miniTechRow(name: "Linh", badge: localization.string(for: "live_display.web.station_nail"), isGold: false)
+                miniTechRow(name: "Vy", badge: localization.string(for: "live_display.web.station_pedi"), isGold: false)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 5) {
+                miniSectionTag(localization.string(for: "live_display.web.waiting_list"))
+                miniWaitingRow(label: "\(localization.string(for: "live_display.web.waiting_client_prefix")) 1")
+                miniWaitingRow(label: "\(localization.string(for: "live_display.web.waiting_client_prefix")) 2")
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(8)
+    }
+
+    private func miniSectionTag(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 7.5, weight: .bold))
+            .foregroundColor(FairQTheme.espressoSecondary)
+            .lineLimit(1)
+    }
+
+    private func miniTechRow(name: String, badge: String?, isGold: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(isGold ? FairQTheme.highlightGlow : FairQTheme.sageTeal.opacity(0.45))
+                .frame(width: 8, height: 8)
+            Text(name)
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundColor(FairQTheme.espresso)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if let badge {
+                Text(badge)
+                    .font(.system(size: 6.5, weight: .bold))
+                    .foregroundColor(isGold ? FairQTheme.upNextGoldText : FairQTheme.espressoSecondary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(isGold ? FairQTheme.upNextGoldBg : FairQTheme.chromeSurface)
+                    .clipShape(Capsule())
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 4)
+        .background(FairQTheme.cardSurface)
+        .cornerRadius(5)
+        .overlay(
+            RoundedRectangle(cornerRadius: 5)
+                .stroke(isGold ? FairQTheme.highlightGlow : FairQTheme.borderWarm, lineWidth: isGold ? 1 : 0.6)
+        )
+    }
+
+    private func miniWaitingRow(label: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "person.fill")
+                .font(.system(size: 7))
+                .foregroundColor(FairQTheme.sageTeal)
+            Text(label)
+                .font(.system(size: 8.5, weight: .medium))
+                .foregroundColor(FairQTheme.espresso)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 4)
+        .background(FairQTheme.cardSurface)
+        .cornerRadius(5)
+        .overlay(
+            RoundedRectangle(cornerRadius: 5)
+                .stroke(FairQTheme.borderWarm, lineWidth: 0.6)
+        )
     }
 }
