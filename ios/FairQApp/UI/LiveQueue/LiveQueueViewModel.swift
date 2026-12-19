@@ -230,7 +230,7 @@ public final class LiveQueueViewModel: ObservableObject {
                 let toAdd = closedServices.filter { !existingIds.contains($0.id) }
                 historicalServices.append(contentsOf: toAdd)
             }
-            workingState.services = workingState.services.filter { $0.shiftSessionId == newShiftSessionId }
+            workingState.services = workingState.services.filter { $0.value.shiftSessionId == newShiftSessionId }
             shiftState = workingState
             stationMap.seatsByTechId.removeAll()
             eventLog.removeAll()

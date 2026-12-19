@@ -153,7 +153,7 @@ public final class OwnerHubViewModel: ObservableObject {
                 let existingIds = Set(liveQueue.historicalServices.map(\.id))
                 liveQueue.historicalServices.append(contentsOf: closedServices.filter { !existingIds.contains($0.id) })
             }
-            liveQueue.shiftState.services = liveQueue.shiftState.services.filter { $0.shiftSessionId == newSessionId }
+            liveQueue.shiftState.services = liveQueue.shiftState.services.filter { $0.value.shiftSessionId == newSessionId }
             liveQueue.stationMap.seatsByTechId.removeAll()
             liveQueue.eventLog.removeAll()
             persistenceStore?.recordMidnightReset(
