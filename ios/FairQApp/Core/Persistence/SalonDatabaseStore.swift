@@ -522,6 +522,20 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     sql: "UPDATE shift_sessions SET status = ?, closed_at_ms = ? WHERE id = ?",
                     arguments: [ShiftSessionStatus.autoClosed.rawValue, nowMs, closedShiftSessionId]
                 )
+                try db.execute(
+                    sql: """
+                    UPDATE service_assignments
+                    SET status = ?, finished_at_ms = COALESCE(finished_at_ms, ?)
+                    WHERE shift_session_id = ? AND status IN (?, ?)
+                    """,
+                    arguments: [
+                        AssignmentStatus.autoClosed.rawValue,
+                        nowMs,
+                        closedShiftSessionId,
+                        AssignmentStatus.active.rawValue,
+                        AssignmentStatus.queued.rawValue
+                    ]
+                )
                 if try ShiftSessionRecord.fetchOne(db, key: newShiftSessionId) == nil {
                     try ShiftSessionRecord(
                         id: newShiftSessionId,
