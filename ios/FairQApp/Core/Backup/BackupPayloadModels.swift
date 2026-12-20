@@ -16,6 +16,7 @@ public struct PortableSalonBackupPayload: Codable, Equatable, Sendable {
     public var ownerCredentialHash: String
     public var localRecoveryKey: String
     public var shiftState: ShiftState
+    public var pinHashesByTechId: [String: String]?
 
     public init(
         schemaVersion: Int = 1,
@@ -30,7 +31,8 @@ public struct PortableSalonBackupPayload: Codable, Equatable, Sendable {
         ownerAuthMode: OwnerAuthMode = .pin6,
         ownerCredentialHash: String,
         localRecoveryKey: String,
-        shiftState: ShiftState
+        shiftState: ShiftState,
+        pinHashesByTechId: [String: String]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.sourcePlatform = sourcePlatform
@@ -45,6 +47,7 @@ public struct PortableSalonBackupPayload: Codable, Equatable, Sendable {
         self.ownerCredentialHash = ownerCredentialHash
         self.localRecoveryKey = localRecoveryKey
         self.shiftState = shiftState
+        self.pinHashesByTechId = pinHashesByTechId
     }
 }
 

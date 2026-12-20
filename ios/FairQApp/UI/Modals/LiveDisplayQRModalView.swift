@@ -20,7 +20,14 @@ public struct LiveDisplayQRModalView: View {
     }
 
     public var body: some View {
-        NavigationView {
+        FairQModalScaffold(
+            title: localization.string(for: "live_display.title"),
+            headerTrailing: {
+                FairQHeaderPillButton(localization.string(for: "common.close"), style: .secondary) {
+                    dismiss()
+                }
+            }
+        ) {
             ScrollView {
                 VStack(spacing: 16) {
                     statusHeaderCard
@@ -35,18 +42,7 @@ public struct LiveDisplayQRModalView: View {
                 }
                 .padding(16)
             }
-            .background(FairQTheme.ivoryBackground.ignoresSafeArea())
-            .navigationTitle(localization.string(for: "live_display.title"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(localization.string(for: "common.close")) {
-                        dismiss()
-                    }
-                }
-            }
         }
-        .navigationViewStyle(.stack)
         .onAppear {
             manager.refreshNetworkAndStatus()
         }

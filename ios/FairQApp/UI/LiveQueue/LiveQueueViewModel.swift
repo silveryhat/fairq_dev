@@ -191,6 +191,7 @@ public final class LiveQueueViewModel: ObservableObject {
         isHydrating = true
         defer { isHydrating = false }
 
+        lastErrorMessage = nil
         salonName = snapshot.salonName
         shiftState = snapshot.shiftState
         stationMap = snapshot.stationMap
@@ -275,6 +276,30 @@ public final class LiveQueueViewModel: ObservableObject {
 
     public var isFloorObscured: Bool {
         isExternallyObscured || rosterDensity == .full
+    }
+
+    public var hasOwnerCredentialConfigured: Bool {
+        let storedHash: String? = (try? KeychainStore().get(.ownerCredentialHash)) ?? nil
+        return !(storedHash?.isEmpty ?? true)
+    }
+
+    public func resetInMemoryForFactoryReset() {
+        isHydrating = true
+        defer { isHydrating = false }
+
+        isExternallyObscured = false
+        lastErrorMessage = nil
+        salonName = "Royal Nail & Spa"
+        shiftState = ShiftState()
+        stationMap = StationAssignmentMap()
+        catalogServices = Self.defaultStarterCatalog()
+        eventLog = []
+        historicalServices = []
+        pinHashesByTechId = [:]
+        highlightedTechIds = []
+        scrollToTechId = nil
+        activeModal = nil
+        activeAuthRequest = nil
     }
 
     /// Exact Stats Bar UP NEXT / Empty-State message per Section 5B.

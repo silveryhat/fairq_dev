@@ -20,6 +20,7 @@ public final class FactoryResetManager: @unchecked Sendable {
         expectedSalonName: String,
         ownerCredential: String,
         authService: AuthService,
+        databaseManager: DatabaseManager? = nil,
         databaseDirectoryURL: URL? = nil,
         fileManager: FileManager = .default
     ) throws {
@@ -34,8 +35,12 @@ public final class FactoryResetManager: @unchecked Sendable {
             throw FactoryResetError.ownerAuthFailed(authResult)
         }
 
-        let resolvedDir = try databaseDirectoryURL ?? DatabaseManager.defaultDirectoryURL(fileManager: fileManager)
-        try DatabaseManager.deleteDatabaseFiles(at: resolvedDir, fileManager: fileManager)
+        if let databaseManager {
+            try databaseManager.closeForFactoryReset(fileManager: fileManager)
+        } else {
+            let resolvedDir = try databaseDirectoryURL ?? DatabaseManager.defaultDirectoryURL(fileManager: fileManager)
+            try DatabaseManager.deleteDatabaseFiles(at: resolvedDir, fileManager: fileManager)
+        }
         try keychain.performFactoryResetKeychainWipe()
         OfflineBackupArchiveService.cleanupStagedBackupFiles(fileManager: fileManager)
     }
@@ -44,6 +49,7 @@ public final class FactoryResetManager: @unchecked Sendable {
     public func executeImmediateResetVerified(
         enteredSalonName: String,
         expectedSalonName: String,
+        databaseManager: DatabaseManager? = nil,
         databaseDirectoryURL: URL? = nil,
         fileManager: FileManager = .default
     ) throws {
@@ -53,8 +59,12 @@ public final class FactoryResetManager: @unchecked Sendable {
             throw FactoryResetError.salonNameMismatch
         }
 
-        let resolvedDir = try databaseDirectoryURL ?? DatabaseManager.defaultDirectoryURL(fileManager: fileManager)
-        try DatabaseManager.deleteDatabaseFiles(at: resolvedDir, fileManager: fileManager)
+        if let databaseManager {
+            try databaseManager.closeForFactoryReset(fileManager: fileManager)
+        } else {
+            let resolvedDir = try databaseDirectoryURL ?? DatabaseManager.defaultDirectoryURL(fileManager: fileManager)
+            try DatabaseManager.deleteDatabaseFiles(at: resolvedDir, fileManager: fileManager)
+        }
         try keychain.performFactoryResetKeychainWipe()
         OfflineBackupArchiveService.cleanupStagedBackupFiles(fileManager: fileManager)
     }

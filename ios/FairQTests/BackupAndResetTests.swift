@@ -261,4 +261,98 @@ final class BackupAndResetTests: XCTestCase {
         XCTAssertNil(try keychain.get(.lastUnlockedDate))
         XCTAssertEqual(try keychain.get(.storeVerifiedTier), "pro")
     }
+
+    @MainActor
+    func testSameSessionFactoryResetFollowedByImmediateRestoreAndConfigSaveSucceeds() async throws {
+        let db = try DatabaseManager(directoryURL: tempDir)
+        let keychain = MockT9Keychain()
+        let clock = MockT9Clock()
+        let storeAdapter = MockT9StoreAdapter()
+
+        let coordinator = OnboardingCoordinator(
+            databaseManager: db,
+            keychainStore: keychain,
+            storeAdapter: storeAdapter,
+            clock: clock
+        )
+        _ = try await coordinator.completeQuickSetup(
+            QuickSetupInput(
+                salonName: "Royal Nail & Spa",
+                appLanguage: .en,
+                timezoneIdentifier: "UTC",
+                ownerPin6: "123456",
+                recoveryKey: "ABCD-EF23-4567-GHIJ-KLMN-OPQR"
+            )
+        )
+
+        let persistence = SalonDatabaseStore(databaseManager: db)
+        let loc = LocalizationManager(initialLanguage: .en, packs: [.en: [:], .vi: [:]])
+        let liveQueue = LiveQueueViewModel(furnitureStore: nil, characterCache: nil, persistenceStore: persistence)
+        liveQueue.bellChimeEnabled = false
+        let ownerHub = OwnerHubViewModel(
+            liveQueue: liveQueue,
+            storeAdapter: storeAdapter,
+            clock: clock,
+            persistenceStore: persistence,
+            localization: loc
+        )
+        let initialSnapshot = try XCTUnwrap(persistence.loadHydrationSnapshot(keychainStore: keychain, clock: clock))
+        ownerHub.hydrate(from: initialSnapshot)
+
+        let tech = try XCTUnwrap(ownerHub.addTechnician(displayName: "Bebe", pin4: "4321"))
+        let backupURL = try ownerHub.exportEncryptedBackup(password: "BackupPass2026!", language: .en, keychain: keychain)
+        let archiveData = try Data(contentsOf: backupURL)
+
+        // Execute Factory Reset in the live session (closing DB handles before deleting SQLite/WAL/SHM)
+        let resetMgr = FactoryResetManager(keychain: keychain)
+        try resetMgr.executeImmediateResetVerified(
+            enteredSalonName: "Royal Nail & Spa",
+            expectedSalonName: "Royal Nail & Spa",
+            databaseManager: db
+        )
+        XCTAssertTrue(db.isDatabaseClosed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: db.databaseURL.path))
+        XCTAssertFalse(persistence.hasSavedSalon())
+
+        liveQueue.resetInMemoryForFactoryReset()
+        ownerHub.resetInMemoryForFactoryReset()
+
+        // Immediately restore in the SAME session using the SAME DatabaseManager & SalonDatabaseStore
+        let restoreCoord = SafeRestoreCoordinator(
+            targetPlatform: "ios",
+            keychain: keychain,
+            storeAdapter: storeAdapter,
+            clock: clock
+        )
+        var catC = CategoryCEntitlementCache()
+        let todayLocal = clock.todayLocalDateString(timeZone: TimeZone(identifier: "UTC")!)
+        let outcome = try await restoreCoord.executeSafeRestore(
+            archiveData: archiveData,
+            secret: "BackupPass2026!",
+            todayLocalDate: todayLocal,
+            initiatedFromOwnerHub: false,
+            categoryCCache: &catC
+        )
+
+        persistence.persistRestoredSalon(outcome: outcome)
+        XCTAssertFalse(db.isDatabaseClosed)
+        XCTAssertNil(liveQueue.lastErrorMessage)
+
+        let restoredSnapshot = try XCTUnwrap(persistence.loadHydrationSnapshot(keychainStore: keychain, clock: clock))
+        ownerHub.hydrate(from: restoredSnapshot)
+
+        // Verify saving settings & queue actions in the newly restored session works without SQLite disk I/O error
+        ownerHub.salonAddress = "789 Restored Ave"
+        liveQueue.clockIn(techId: tech.id, now: clock.nowWallClock)
+        XCTAssertNil(liveQueue.lastErrorMessage)
+        XCTAssertNotNil(liveQueue.pinHashesByTechId[tech.id])
+
+        // Verify cold reload sees both the restored tech PIN and newly saved salon address
+        let coldDb = try DatabaseManager(directoryURL: tempDir)
+        let coldStore = SalonDatabaseStore(databaseManager: coldDb)
+        let coldSnap = try XCTUnwrap(coldStore.loadHydrationSnapshot(keychainStore: keychain, clock: clock))
+        XCTAssertEqual(coldSnap.salonAddress, "789 Restored Ave")
+        XCTAssertEqual(coldSnap.shiftState.technicians[tech.id]?.isClockedIn, true)
+        XCTAssertNotNil(coldSnap.pinHashesByTechId[tech.id])
+    }
 }

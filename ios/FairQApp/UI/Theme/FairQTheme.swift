@@ -512,3 +512,276 @@ public enum FairQKeyboardDismiss {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
+
+/// Shared modal chrome matching Salon Settings (`cardSurface` persistent header, warm border divider,
+/// `ivoryBackground` body) so every sheet/modal across the app shares a unified design.
+public struct FairQModalScaffold<HeaderLeading: View, HeaderTrailing: View, Content: View>: View {
+    public let title: String
+    public let headerLeading: () -> HeaderLeading
+    public let headerTrailing: () -> HeaderTrailing
+    public let content: () -> Content
+
+    public init(
+        title: String,
+        @ViewBuilder headerLeading: @escaping () -> HeaderLeading,
+        @ViewBuilder headerTrailing: @escaping () -> HeaderTrailing,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.headerLeading = headerLeading
+        self.headerTrailing = headerTrailing
+        self.content = content
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                headerLeading()
+                Text(title)
+                    .font(.headline)
+                    .foregroundColor(FairQTheme.espresso)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 8)
+                headerTrailing()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(FairQTheme.cardSurface)
+
+            Divider().background(FairQTheme.borderWarm)
+
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(FairQTheme.ivoryBackground)
+        }
+        .background(FairQTheme.ivoryBackground.ignoresSafeArea())
+    }
+}
+
+public extension FairQModalScaffold where HeaderLeading == EmptyView {
+    init(
+        title: String,
+        @ViewBuilder headerTrailing: @escaping () -> HeaderTrailing,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.init(
+            title: title,
+            headerLeading: { EmptyView() },
+            headerTrailing: headerTrailing,
+            content: content
+        )
+    }
+}
+
+/// Standard pill button used inside `FairQModalScaffold` headers (`Done`, `Cancel`, `Close`, `Save`).
+public struct FairQHeaderPillButton: View {
+    public enum Style {
+        case primary
+        case secondary
+    }
+
+    public let title: String
+    public let style: Style
+    public let isEnabled: Bool
+    public let action: () -> Void
+
+    public init(
+        _ title: String,
+        style: Style = .secondary,
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.style = style
+        self.isEnabled = isEnabled
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundColor(style == .primary ? .white : FairQTheme.espresso)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(backgroundColor)
+                .cornerRadius(9)
+                .frame(minWidth: 44, minHeight: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+    }
+
+    private var backgroundColor: Color {
+        switch style {
+        case .primary:
+            return isEnabled ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35)
+        case .secondary:
+            return FairQTheme.chromeSurface
+        }
+    }
+}
+
+/// Single-line truncated inline menu picker row that prevents option text from wrapping
+/// or overlapping description text on compact portrait screens.
+public struct FairQInlineMenuPickerRow<Option: Hashable>: View {
+    public let title: String
+    @Binding public var selection: Option
+    public let options: [(value: Option, label: String)]
+    public let isBoldTitle: Bool
+    public var onSelect: (() -> Void)?
+
+    public init(
+        title: String,
+        selection: Binding<Option>,
+        options: [(value: Option, label: String)],
+        isBoldTitle: Bool = false,
+        onSelect: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self._selection = selection
+        self.options = options
+        self.isBoldTitle = isBoldTitle
+        self.onSelect = onSelect
+    }
+
+    private var selectedLabel: String {
+        options.first(where: { $0.value == selection })?.label ?? ""
+    }
+
+    public var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.subheadline.weight(isBoldTitle ? .semibold : .medium))
+                .foregroundColor(FairQTheme.espresso)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+
+            Spacer(minLength: 8)
+
+            Menu {
+                ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                    Button {
+                        selection = option.value
+                        onSelect?()
+                    } label: {
+                        if option.value == selection {
+                            Label(option.label, systemImage: "checkmark")
+                        } else {
+                            Text(option.label)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(selectedLabel)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                }
+                .foregroundColor(FairQTheme.sageTeal)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+        }
+    }
+}
+
+/// Renders a crisp furniture photo icon for Nail Desk or Pedicure Chair from `FurnitureSpriteStore`.
+public struct StationIconPhotoView: View {
+    public let stationType: StationType
+    public let furnitureStore: FurnitureSpriteStore?
+    public let size: CGFloat
+
+    public init(stationType: StationType, furnitureStore: FurnitureSpriteStore?, size: CGFloat = 34) {
+        self.stationType = stationType
+        self.furnitureStore = furnitureStore
+        self.size = size
+    }
+
+    public var body: some View {
+        let assetId = (stationType == .pedicure) ? "pedicure_chair_basin" : "nail_desk_unit"
+        Group {
+            if let sprite = furnitureStore?.sprite(id: assetId, angle: .sw) {
+                Image(decorative: sprite.image, scale: 2.0)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(x: sprite.flipX ? -1 : 1, y: 1)
+            } else {
+                Image(systemName: stationType == .pedicure ? "chair.lounge.fill" : "tablecells.fill")
+                    .font(.system(size: size * 0.52, weight: .semibold))
+                    .foregroundColor(FairQTheme.sageTeal)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(stationType == .pedicure ? "Pedicure Chair" : "Nail Desk")
+    }
+}
+
+/// Photo-based Station Location toggle showing Nail Desk and Pedicure Chair furniture images.
+public struct StationPhotoSegmentedControl: View {
+    @Binding public var selection: StationType
+    public let furnitureStore: FurnitureSpriteStore?
+    public var onSelect: (() -> Void)?
+
+    public init(
+        selection: Binding<StationType>,
+        furnitureStore: FurnitureSpriteStore?,
+        onSelect: (() -> Void)? = nil
+    ) {
+        self._selection = selection
+        self.furnitureStore = furnitureStore
+        self.onSelect = onSelect
+    }
+
+    public var body: some View {
+        HStack(spacing: 6) {
+            stationOption(.nailDesk, accessibilityTitle: "Nail Desk")
+            stationOption(.pedicure, accessibilityTitle: "Pedicure Chair")
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(FairQTheme.ivoryBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+        )
+    }
+
+    private func stationOption(_ station: StationType, accessibilityTitle: String) -> some View {
+        let isSelected = (selection == station)
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                selection = station
+            }
+            onSelect?()
+        } label: {
+            StationIconPhotoView(
+                stationType: station,
+                furnitureStore: furnitureStore,
+                size: 46
+            )
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isSelected ? FairQTheme.sageTeal.opacity(0.18) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(isSelected ? FairQTheme.sageTeal : Color.clear, lineWidth: 2)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityTitle)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}

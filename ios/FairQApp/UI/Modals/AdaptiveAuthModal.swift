@@ -117,8 +117,8 @@ public struct AdaptiveAuthModalView: View {
                         }
 
                         if usesNumericKeypad {
-                            pinDotsView
-                            numericKeypadView
+                            FairQPinDotsView(count: inputText.count, length: targetPinLength, reduceMotion: reduceMotion)
+                            FairQNumericKeypad(reduceMotion: reduceMotion, onKeyTap: handleKeyTap)
                         } else {
                             fullKeyboardCredentialView
                         }
@@ -175,42 +175,6 @@ public struct AdaptiveAuthModalView: View {
         }
         .onDisappear {
             timerController.cancel()
-        }
-    }
-
-    private var pinDotsView: some View {
-        HStack(spacing: 14) {
-            ForEach(0..<targetPinLength, id: \.self) { idx in
-                let isFilled = idx < inputText.count
-                Circle()
-                    .fill(isFilled ? FairQTheme.espresso : Color.clear)
-                    .frame(width: 14, height: 14)
-                    .overlay(Circle().stroke(FairQTheme.espresso, lineWidth: 1.5))
-                    .scaleEffect(reduceMotion ? 1.0 : (isFilled ? 1.12 : 1.0))
-                    .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.65), value: isFilled)
-            }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private var numericKeypadView: some View {
-        let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["C", "0", "⌫"]]
-        return VStack(spacing: 12) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 18) {
-                    ForEach(row, id: \.self) { key in
-                        Button {
-                            handleKeyTap(key)
-                        } label: {
-                            Text(key)
-                                .font(.title2.bold())
-                                .foregroundColor(FairQTheme.espresso)
-                                .frame(width: 72, height: 56)
-                        }
-                        .buttonStyle(NumericKeypadButtonStyle(reduceMotion: reduceMotion))
-                    }
-                }
-            }
         }
     }
 
@@ -323,6 +287,64 @@ public struct AdaptiveAuthModalView: View {
                     request.onAuthorized()
                 } else if res == .biometricsInvalidatedFallbackToCredential {
                     errorMessage = "Biometrics changed; please enter PIN/Passcode."
+                }
+            }
+        }
+    }
+}
+
+public struct FairQPinDotsView: View {
+    public let count: Int
+    public let length: Int
+    public let reduceMotion: Bool
+
+    public init(count: Int, length: Int, reduceMotion: Bool) {
+        self.count = count
+        self.length = length
+        self.reduceMotion = reduceMotion
+    }
+
+    public var body: some View {
+        HStack(spacing: 14) {
+            ForEach(0..<length, id: \.self) { idx in
+                let isFilled = idx < count
+                Circle()
+                    .fill(isFilled ? FairQTheme.espresso : Color.clear)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(FairQTheme.espresso, lineWidth: 1.5))
+                    .scaleEffect(reduceMotion ? 1.0 : (isFilled ? 1.12 : 1.0))
+                    .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.65), value: isFilled)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+public struct FairQNumericKeypad: View {
+    public let reduceMotion: Bool
+    public let onKeyTap: (String) -> Void
+
+    public init(reduceMotion: Bool, onKeyTap: @escaping (String) -> Void) {
+        self.reduceMotion = reduceMotion
+        self.onKeyTap = onKeyTap
+    }
+
+    public var body: some View {
+        let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["C", "0", "⌫"]]
+        VStack(spacing: 12) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 18) {
+                    ForEach(row, id: \.self) { key in
+                        Button {
+                            onKeyTap(key)
+                        } label: {
+                            Text(key)
+                                .font(.title2.bold())
+                                .foregroundColor(FairQTheme.espresso)
+                                .frame(width: 72, height: 56)
+                        }
+                        .buttonStyle(NumericKeypadButtonStyle(reduceMotion: reduceMotion))
+                    }
                 }
             }
         }

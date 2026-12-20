@@ -777,7 +777,17 @@ public struct LiveQueueScreen: View {
             }
             Spacer()
             Button {
-                viewModel.returnFromBreak(techId: tech.id)
+                if let storedHash = viewModel.pinHashesByTechId[tech.id], !storedHash.isEmpty {
+                    viewModel.activeAuthRequest = AdaptiveAuthRequest(
+                        title: "\(tech.displayName) — \(localization.string(for: "queue.action.return"))",
+                        mode: .techPinOnly(techId: tech.id, techName: tech.displayName, storedHash: storedHash),
+                        onAuthorized: {
+                            viewModel.returnFromBreak(techId: tech.id)
+                        }
+                    )
+                } else {
+                    viewModel.returnFromBreak(techId: tech.id)
+                }
             } label: {
                 Text(localization.string(for: "queue.action.return"))
                     .font(.subheadline.weight(.semibold))

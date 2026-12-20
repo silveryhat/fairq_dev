@@ -175,8 +175,6 @@ private struct AuthenticatedTechnicianPortalView: View {
 
     @EnvironmentObject private var localization: LocalizationManager
     @State private var draftDisplayName: String = ""
-    @State private var newPinInput: String = ""
-    @State private var confirmPinInput: String = ""
     @State private var activeSectionId: String?
 
     var body: some View {
@@ -266,6 +264,17 @@ private struct AuthenticatedTechnicianPortalView: View {
         }
         .onChange(of: technician.displayName) { updated in
             draftDisplayName = updated
+        }
+        .sheet(isPresented: $viewModel.isChangePinFormOpen) {
+            ChangeMyPinModalView(
+                onSubmit: { newPin, confirmPin in
+                    viewModel.changePin(newPin: newPin, confirmPin: confirmPin)
+                },
+                onDismiss: {
+                    viewModel.isChangePinFormOpen = false
+                }
+            )
+            .environmentObject(localization)
         }
     }
 
@@ -359,82 +368,26 @@ private struct AuthenticatedTechnicianPortalView: View {
 
                         Divider()
 
-                        // Change 4-Digit PIN (toggled form; hides banner ads when open)
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(localization.string(for: "portal.profile.change_pin"))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(FairQTheme.espresso)
+                        // Change 4-Digit PIN (full-width button opening 2-step numeric keypad modal)
+                        Button {
+                            activeSectionId = "portal.profile"
+                            FairQKeyboardDismiss.dismiss()
+                            viewModel.isChangePinFormOpen = true
+                        } label: {
+                            HStack(spacing: 8) {
                                 Spacer()
-                                Button {
-                                    activeSectionId = "portal.profile"
-                                    viewModel.isChangePinFormOpen.toggle()
-                                    newPinInput = ""
-                                    confirmPinInput = ""
-                                } label: {
-                                    Text(viewModel.isChangePinFormOpen
-                                         ? localization.string(for: "common.cancel")
-                                         : localization.string(for: "portal.profile.change_pin"))
-                                        .font(.caption.bold())
-                                        .foregroundColor(FairQTheme.sageTeal)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(FairQTheme.sageTeal.opacity(0.12))
-                                        .cornerRadius(8)
-                                        .frame(minWidth: 44, minHeight: 38)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
+                                Image(systemName: "key.fill")
+                                Text(localization.string(for: "portal.profile.change_pin_button"))
+                                    .font(.subheadline.bold())
+                                Spacer()
                             }
-
-                            if viewModel.isChangePinFormOpen {
-                                SecureField(localization.string(for: "portal.profile.new_pin"), text: $newPinInput)
-                                    .keyboardType(.numberPad)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled(true)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(FairQTheme.ivoryBackground)
-                                    .cornerRadius(9)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                                    )
-
-                                SecureField(localization.string(for: "portal.profile.confirm_pin"), text: $confirmPinInput)
-                                    .keyboardType(.numberPad)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled(true)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(FairQTheme.ivoryBackground)
-                                    .cornerRadius(9)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                                    )
-
-                                Button {
-                                    activeSectionId = "portal.profile"
-                                    if viewModel.changePin(newPin: newPinInput, confirmPin: confirmPinInput) {
-                                        newPinInput = ""
-                                        confirmPinInput = ""
-                                        FairQKeyboardDismiss.dismiss()
-                                    }
-                                } label: {
-                                    Text(localization.string(for: "common.save"))
-                                        .font(.subheadline.bold())
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 18)
-                                        .padding(.vertical, 10)
-                                        .background(FairQTheme.sageTeal)
-                                        .cornerRadius(9)
-                                        .frame(minWidth: 44, minHeight: 42)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(FairQTheme.sageTeal)
+                            .cornerRadius(10)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
 
@@ -629,6 +582,114 @@ private struct AuthenticatedTechnicianPortalView: View {
     }
 }
 
+private struct ChangeMyPinModalView: View {
+    let onSubmit: (String, String) -> Bool
+    let onDismiss: () -> Void
+
+    @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var firstPin: String = ""
+    @State private var confirmPin: String = ""
+    @State private var isConfirmStep: Bool = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        FairQModalScaffold(
+            title: localization.string(for: "portal.profile.change_pin_button"),
+            headerTrailing: {
+                FairQHeaderPillButton(localization.string(for: "common.cancel"), style: .secondary) {
+                    onDismiss()
+                }
+            }
+        ) {
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 16) {
+                        Text(
+                            isConfirmStep
+                                ? localization.string(for: "portal.profile.confirm_pin")
+                                : localization.string(for: "portal.profile.new_pin")
+                        )
+                        .font(.headline)
+                        .foregroundColor(FairQTheme.espresso)
+
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.caption.bold())
+                                .foregroundColor(.red)
+                                .multilineTextAlignment(.center)
+                        }
+
+                        FairQPinDotsView(
+                            count: isConfirmStep ? confirmPin.count : firstPin.count,
+                            length: 4,
+                            reduceMotion: reduceMotion
+                        )
+
+                        FairQNumericKeypad(reduceMotion: reduceMotion, onKeyTap: handleKeyTap)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 420)
+                    .background(FairQTheme.cardSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(18)
+            }
+        }
+    }
+
+    private func handleKeyTap(_ key: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        errorMessage = nil
+        switch key {
+        case "C":
+            if isConfirmStep {
+                confirmPin = ""
+            } else {
+                firstPin = ""
+            }
+        case "⌫":
+            if isConfirmStep {
+                if !confirmPin.isEmpty {
+                    confirmPin.removeLast()
+                } else {
+                    isConfirmStep = false
+                }
+            } else if !firstPin.isEmpty {
+                firstPin.removeLast()
+            }
+        default:
+            if !isConfirmStep {
+                if firstPin.count < 4 {
+                    firstPin.append(key)
+                    if firstPin.count == 4 {
+                        isConfirmStep = true
+                    }
+                }
+            } else if confirmPin.count < 4 {
+                confirmPin.append(key)
+                if confirmPin.count == 4 {
+                    if confirmPin == firstPin, onSubmit(firstPin, confirmPin) {
+                        onDismiss()
+                    } else {
+                        errorMessage = localization.string(for: "portal.profile.pin_mismatch")
+                        firstPin = ""
+                        confirmPin = ""
+                        isConfirmStep = false
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct AnimatedPresetPreviewView: View {
     let presetId: String
     let anim: String
@@ -636,45 +697,90 @@ private struct AnimatedPresetPreviewView: View {
     let uniformColorHex: String
     let cache: CharacterSpriteSheetCache?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var startDate: Date = Date()
+    @State private var prebuiltFrames: [CGImage] = []
+    @State private var fps: Double = 12.0
+
+    private var frameCacheToken: String {
+        "\(presetId)|\(anim)|\(uniformMode.rawValue)|\(uniformColorHex)"
+    }
 
     var body: some View {
-        if reduceMotion {
-            frameView(at: Date(timeIntervalSinceReferenceDate: 0))
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
-                frameView(at: context.date)
+        Group {
+            if prebuiltFrames.isEmpty {
+                Image(systemName: "figure.stand")
+                    .font(.system(size: 44))
+                    .foregroundColor(FairQTheme.sageTeal)
+            } else if reduceMotion || prebuiltFrames.count == 1 {
+                staticFrameCanvas(frame: prebuiltFrames[0])
+            } else {
+                TimelineView(.periodic(from: startDate, by: 1.0 / 24.0)) { context in
+                    Canvas { canvasContext, size in
+                        let elapsed = max(0, context.date.timeIntervalSince(startDate))
+                        let idx = Int(elapsed * fps) % prebuiltFrames.count
+                        drawFrame(prebuiltFrames[idx], in: &canvasContext, size: size)
+                    }
+                }
             }
+        }
+        .onAppear {
+            rebuildFrames()
+        }
+        .onChange(of: frameCacheToken) { _ in
+            rebuildFrames()
         }
     }
 
-    @ViewBuilder
-    private func frameView(at date: Date) -> some View {
-        let sheet = cache?.techSheet(presetId: presetId, anim: anim, angle: .se)
-            ?? cache?.techSheet(presetId: presetId, anim: "idle", angle: .se)
-        if let sheet {
-            let fps = max(1, sheet.fps)
-            let frameIndex = reduceMotion
-                ? 0
-                : Int(date.timeIntervalSinceReferenceDate * Double(fps)) % max(1, sheet.frameCount)
-            if let frameCG = sheet.croppedFrame(at: frameIndex) {
-                let displayCG: CGImage = {
-                    guard uniformMode == .salonUniform else { return frameCG }
-                    let key = "\(presetId)_\(anim)_se_\(frameIndex)_\(uniformColorHex)"
-                    return UniformTintProcessor.tintedClothingImage(
-                        from: frameCG,
+    private func staticFrameCanvas(frame: CGImage) -> some View {
+        Canvas { canvasContext, size in
+            drawFrame(frame, in: &canvasContext, size: size)
+        }
+    }
+
+    private func drawFrame(_ frame: CGImage, in canvasContext: inout GraphicsContext, size: CGSize) {
+        let inset: CGFloat = 6
+        let availW = max(1, size.width - inset * 2)
+        let availH = max(1, size.height - inset * 2)
+        let imgW = CGFloat(frame.width)
+        let imgH = CGFloat(frame.height)
+        guard imgW > 0, imgH > 0 else { return }
+        let scale = min(availW / imgW, availH / imgH)
+        let drawW = imgW * scale
+        let drawH = imgH * scale
+        let rect = CGRect(
+            x: (size.width - drawW) / 2.0,
+            y: (size.height - drawH) / 2.0,
+            width: drawW,
+            height: drawH
+        )
+        canvasContext.draw(Image(decorative: frame, scale: 2.0), in: rect)
+    }
+
+    private func rebuildFrames() {
+        startDate = Date()
+        guard let sheet = cache?.techSheet(presetId: presetId, anim: anim, angle: .se)
+            ?? cache?.techSheet(presetId: presetId, anim: "idle", angle: .se) else {
+            prebuiltFrames = []
+            return
+        }
+        fps = Double(max(1, sheet.fps))
+        var frames: [CGImage] = []
+        frames.reserveCapacity(sheet.frameCount)
+        for idx in 0..<max(1, sheet.frameCount) {
+            if let raw = sheet.croppedFrame(at: idx) {
+                if uniformMode == .salonUniform {
+                    let key = "\(presetId)_\(anim)_se_\(idx)_\(uniformColorHex)"
+                    let tinted = UniformTintProcessor.tintedClothingImage(
+                        from: raw,
                         uniformHex: uniformColorHex,
                         cacheKey: key
-                    ) ?? frameCG
-                }()
-                Image(decorative: displayCG, scale: 2.0)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(6)
+                    ) ?? raw
+                    frames.append(tinted)
+                } else {
+                    frames.append(raw)
+                }
             }
-        } else {
-            Image(systemName: "figure.stand")
-                .font(.system(size: 44))
-                .foregroundColor(FairQTheme.sageTeal)
         }
+        prebuiltFrames = frames
     }
 }

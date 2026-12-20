@@ -508,4 +508,80 @@ final class OwnerHubAndPDFTests: XCTestCase {
         XCTAssertEqual(portal.selectedTab, .profileEditor)
         XCTAssertEqual(TechnicianPortalTab.allCases, [.profileEditor, .records])
     }
+
+    func testSelectedHistoryDateQueriesPastShiftFromSQLite() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FairQHistoryTests_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let db = try DatabaseManager(directoryURL: tempDir)
+        let store = SalonDatabaseStore(databaseManager: db)
+        let nowMs: Int64 = 1_750_000_000_000
+
+        try db.dbQueue.write { conn in
+            try SalonConfigRecord(
+                id: 1, salonName: "Test Salon", salonAddress: nil, timezoneIdentifier: "UTC",
+                appLanguage: "en", floorPresetMode: "live", uiTheme: "warm_spa", seasonalTheme: "none",
+                uniformMode: "preset_colors", uniformColorHex: "#6F998E", lateRuleEnabled: false,
+                lateRuleGraceMinutes: 30, ownerAuthMode: "pin6", ownerPinHash: nil,
+                cloudBackupEnabled: false, cloudKeyMode: "passphrase", sourcePlatform: "ios",
+                lastResetDate: "2026-12-20", cachedTier: "free", pendingDowngradeTier: nil,
+                createdAtMs: nowMs, updatedAtMs: nowMs
+            ).insert(conn)
+
+            try TechnicianRecord(
+                id: "t1", displayName: "Bebe", presetId: "tech_f_01", creationSeq: 0,
+                pinHash: "hash", activeStatus: "active", isClockedIn: false, queueState: "idle",
+                queueOrder: 0, isLateActive: false, latePermanentlyCleared: false,
+                clockedInAtMs: nil, createdAtMs: nowMs, updatedAtMs: nowMs
+            ).insert(conn)
+
+            try ShiftSessionRecord(
+                id: "shift-past", shiftDate: "2026-12-18", status: "auto_closed",
+                openedAtMs: nowMs - 172_800_000, closedAtMs: nowMs - 86_400_000
+            ).insert(conn)
+
+            try ShiftSessionRecord(
+                id: "shift-today", shiftDate: "2026-12-20", status: "open",
+                openedAtMs: nowMs, closedAtMs: nil
+            ).insert(conn)
+
+            try ServiceAssignmentRecord(
+                id: "svc-past", shiftSessionId: "shift-past", clientGroupId: "cg1", rootClientGroupId: "cg1",
+                serviceId: nil, serviceNameSnapshot: "Gel Pedicure", priceCentsSnapshot: 5000,
+                stationType: "pedicure", baseTenths: 50, reductionPct: 0, finalTenths: 50,
+                status: "finished", isAppointment: false, assignedTechId: "t1", queueOrder: 0,
+                serviceSequenceId: 1, assignedAtMs: nowMs - 170_000_000, finishedAtMs: nowMs - 169_000_000
+            ).insert(conn)
+
+            try SplitLedgerRecord(
+                id: "split-past", assignmentId: "svc-past", techId: "t1",
+                creditedTenths: 50, earnedWhileLate: false
+            ).insert(conn)
+        }
+
+        let liveQueue = LiveQueueViewModel(furnitureStore: nil, characterCache: nil, persistenceStore: store)
+        let hub = OwnerHubViewModel(liveQueue: liveQueue, persistenceStore: store)
+        let snap = try XCTUnwrap(store.loadHydrationSnapshot())
+        hub.hydrate(from: snap)
+        hub.timezoneIdentifier = "UTC"
+
+        XCTAssertTrue(hub.isViewingLiveShift)
+
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 12
+        comps.day = 18
+        comps.hour = 12
+        comps.timeZone = TimeZone(identifier: "UTC")
+        hub.selectedHistoryDate = Calendar(identifier: .gregorian).date(from: comps)!
+
+        XCTAssertFalse(hub.isViewingLiveShift)
+        let report = hub.selectedHistoryReport
+        XCTAssertEqual(report.summary.shiftDate, "2026-12-18")
+        XCTAssertEqual(report.summary.servedClientsCount, 1)
+        XCTAssertEqual(report.summary.totalRevenueCents, 5000)
+        XCTAssertEqual(report.summary.totalTenths, 50)
+        XCTAssertEqual(report.summary.techTotals.first?.displayName, "Bebe")
+    }
 }

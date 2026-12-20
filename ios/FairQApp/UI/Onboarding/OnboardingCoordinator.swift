@@ -74,7 +74,8 @@ public final class OnboardingCoordinator: ObservableObject {
     }
 
     public static func hasSavedSalon(in dbManager: DatabaseManager) -> Bool {
-        (try? dbManager.dbQueue.read { db in
+        guard !dbManager.isDatabaseClosed else { return false }
+        return (try? dbManager.dbQueue.read { db in
             try SalonConfigRecord.fetchOne(db, key: 1) != nil
         }) ?? false
     }
@@ -253,7 +254,8 @@ public final class OnboardingCoordinator: ObservableObject {
         )
 
         if let dbManager = databaseManager {
-            try await dbManager.dbQueue.write { db in
+            let queue = try dbManager.ensureOpen()
+            try await queue.write { db in
                 try config.save(db)
                 // Pre-populate Mon-Sun Open 09:00-19:00 (540..1140 minutes)
                 for day in 1...7 {

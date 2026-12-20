@@ -101,7 +101,8 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     }
 
     public func hasSavedSalon() -> Bool {
-        (try? databaseManager.dbQueue.read { (db: Database) -> Bool in
+        guard !databaseManager.isDatabaseClosed else { return false }
+        return (try? databaseManager.dbQueue.read { (db: Database) -> Bool in
             try SalonConfigRecord.fetchOne(db, key: 1) != nil
         }) ?? false
     }
@@ -112,6 +113,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         keychainStore: KeychainStoring = KeychainStore(),
         clock: ClockProviding = SystemClock()
     ) throws -> SalonHydrationSnapshot? {
+        guard !databaseManager.isDatabaseClosed else { return nil }
         let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
 
         return try databaseManager.dbQueue.write { (db: Database) -> SalonHydrationSnapshot? in
@@ -449,6 +451,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     }
 
     public func saveCatalogService(_ option: CatalogServiceOption, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+        guard !databaseManager.isDatabaseClosed else { return }
         do {
             try databaseManager.dbQueue.write { (db: Database) -> Void in
                 let nextOrder = try ServiceCategoryRecord.fetchCount(db)
@@ -460,6 +463,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     }
 
     public func deleteCatalogService(id: String) {
+        guard !databaseManager.isDatabaseClosed else { return }
         do {
             try databaseManager.dbQueue.write { (db: Database) -> Void in
                 if var existing = try ServiceRecord.fetchOne(db, key: id) {
@@ -480,6 +484,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         appendedEvent: LiveQueueEventEntry? = nil,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
+        guard !databaseManager.isDatabaseClosed else { return }
         do {
             try databaseManager.dbQueue.write { (db: Database) -> Void in
                 guard try SalonConfigRecord.fetchOne(db, key: 1) != nil else {
@@ -513,6 +518,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         appendedEvent: LiveQueueEventEntry? = nil,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
+        guard !databaseManager.isDatabaseClosed else { return }
         do {
             try databaseManager.dbQueue.write { (db: Database) -> Void in
                 guard try SalonConfigRecord.fetchOne(db, key: 1) != nil else {
@@ -572,6 +578,7 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         _ snapshot: SalonConfigUpdateSnapshot,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
+        guard !databaseManager.isDatabaseClosed else { return }
         do {
             try databaseManager.dbQueue.write { (db: Database) -> Void in
                 guard var config = try SalonConfigRecord.fetchOne(db, key: 1) else {
@@ -614,7 +621,8 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         let payload = outcome.restoredPayload
         let state = payload.shiftState
         do {
-            try databaseManager.dbQueue.write { (db: Database) -> Void in
+            let queue = try databaseManager.ensureOpen()
+            try queue.write { (db: Database) -> Void in
                 // Clear existing salon runtime tables (keeping services catalog if already populated or re-seeding)
                 try EarlyBlockerRecord.deleteAll(db)
                 try SplitLedgerRecord.deleteAll(db)
@@ -664,11 +672,104 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     ).insert(db)
                 }
 
-                try Self.upsertShiftState(state, pinHashesByTechId: [:], nowMs: nowMs, in: db)
+                try Self.upsertShiftState(state, pinHashesByTechId: payload.pinHashesByTechId ?? [:], nowMs: nowMs, in: db)
                 _ = try Self.loadOrSeedCatalogServices(in: db, nowMs: nowMs)
             }
         } catch {
             reportPersistenceError(error, context: "restored salon")
+        }
+    }
+
+    // MARK: - Historical Shift Report Lookup
+
+    public struct HistoricalShiftData: Equatable, Sendable {
+        public let summary: ShiftMetricsSummary
+        public let events: [LiveQueueEventEntry]
+    }
+
+    public func loadHistoricalShift(
+        forShiftDate dateString: String,
+        techNamesById: [String: String]
+    ) -> HistoricalShiftData? {
+        guard !databaseManager.isDatabaseClosed else { return nil }
+        return try? databaseManager.dbQueue.read { (db: Database) -> HistoricalShiftData? in
+            let sessions = try ShiftSessionRecord
+                .filter(Column("shift_date") == dateString)
+                .order(Column("opened_at_ms").desc)
+                .fetchAll(db)
+            guard let primarySession = sessions.first else {
+                return nil
+            }
+            let sessionIds = sessions.map(\.id)
+            let assignmentRows = try ServiceAssignmentRecord
+                .filter(sessionIds.contains(Column("shift_session_id")))
+                .order(Column("assigned_at_ms").asc, Column("service_sequence_id").asc)
+                .fetchAll(db)
+            let assignmentIds = assignmentRows.map(\.id)
+            let ledgerRows = assignmentIds.isEmpty
+                ? []
+                : try SplitLedgerRecord
+                    .filter(assignmentIds.contains(Column("assignment_id")))
+                    .fetchAll(db)
+            let ledgerByAssignment = Dictionary(grouping: ledgerRows, by: \.assignmentId)
+
+            let services: [QueueServiceItem] = assignmentRows.map { row in
+                let entries = (ledgerByAssignment[row.id] ?? []).map {
+                    SplitLedgerEntry(
+                        techId: $0.techId,
+                        creditedTenths: $0.creditedTenths,
+                        earnedWhileLate: $0.earnedWhileLate
+                    )
+                }
+                let holderId = row.assignedTechId ?? entries.first?.techId ?? ""
+                return QueueServiceItem(
+                    id: row.id,
+                    shiftSessionId: primarySession.id,
+                    assignedTechId: holderId,
+                    clientGroupId: row.clientGroupId,
+                    rootClientGroupId: row.rootClientGroupId,
+                    serviceName: row.serviceNameSnapshot,
+                    priceCents: row.priceCentsSnapshot,
+                    stationType: StationType(rawValue: row.stationType) ?? .nailDesk,
+                    baseTenths: row.baseTenths,
+                    reductionPct: row.reductionPct,
+                    finalTenths: row.finalTenths,
+                    isAppointment: row.isAppointment,
+                    status: AssignmentStatus(rawValue: row.status) ?? .finished,
+                    queueOrder: row.queueOrder,
+                    createdAtMs: row.assignedAtMs,
+                    serviceSequenceId: row.serviceSequenceId,
+                    finishedAtMs: row.finishedAtMs,
+                    splitLedger: entries
+                )
+            }
+
+            let eventRows = try StructuredEventRecord
+                .filter(sessionIds.contains(Column("shift_session_id")))
+                .order(Column("occurred_at_ms").desc, Column.rowID.desc)
+                .fetchAll(db)
+            let decoder = JSONDecoder()
+            let events: [LiveQueueEventEntry] = eventRows.compactMap { row in
+                guard let data = row.payloadJson.data(using: .utf8),
+                      let payload = try? decoder.decode(StructuredEventPayload.self, from: data) else {
+                    return nil
+                }
+                return LiveQueueEventEntry(
+                    id: row.id,
+                    event: payload,
+                    timestamp: Date(timeIntervalSince1970: Double(row.occurredAtMs) / 1000.0)
+                )
+            }
+
+            let isOpen = sessions.contains { $0.status == ShiftSessionStatus.open.rawValue }
+            let summary = ShiftMetricsCalculator.calculate(
+                shiftSessionId: primarySession.id,
+                shiftDate: dateString,
+                isInProgress: isOpen,
+                services: services,
+                techNamesById: techNamesById
+            )
+            return HistoricalShiftData(summary: summary, events: events)
         }
     }
 

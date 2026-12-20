@@ -7,20 +7,29 @@ public extension UTType {
 
 /// Backup & Reset tab — Offline Encrypted Backup (.fairqbackup) & Immediate Factory Reset.
 public struct Tab6BackupAndResetView: View {
+    private enum BackupActionMode: Equatable {
+        case export
+        case restore(URL)
+    }
+
     @ObservedObject public var viewModel: OwnerHubViewModel
     @EnvironmentObject private var localization: LocalizationManager
 
     public let factoryResetManager: FactoryResetManager
     public let onExportBackup: (String) -> Void
-    public let onImportBackupURL: (URL) -> Void
+    public let onRestoreBackup: (URL, String) async throws -> Void
     public let onFactoryResetCompleted: () -> Void
 
+    @State private var activeBackupMode: BackupActionMode?
     @State private var backupPassword: String = ""
     @State private var revealPassword: Bool = false
+    @State private var isRestoring: Bool = false
+    @State private var backupStatusError: String?
     @State private var showImportPicker: Bool = false
-    @State private var enteredResetSalonName: String = ""
+
+    @State private var showResetSalonNameModal: Bool = false
+    @State private var confirmedResetSalonName: String = ""
     @State private var pendingResetAuthRequest: AdaptiveAuthRequest?
-    @State private var showConfirmResetAlert: Bool = false
     @State private var statusBanner: String?
     @State private var activeSectionId: String?
 
@@ -28,21 +37,20 @@ public struct Tab6BackupAndResetView: View {
         viewModel: OwnerHubViewModel,
         factoryResetManager: FactoryResetManager = FactoryResetManager(),
         onExportBackup: @escaping (String) -> Void = { _ in },
-        onImportBackupURL: @escaping (URL) -> Void = { _ in },
+        onRestoreBackup: @escaping (URL, String) async throws -> Void = { _, _ in },
         onFactoryResetCompleted: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.factoryResetManager = factoryResetManager
         self.onExportBackup = onExportBackup
-        self.onImportBackupURL = onImportBackupURL
+        self.onRestoreBackup = onRestoreBackup
         self.onFactoryResetCompleted = onFactoryResetCompleted
     }
 
     public var body: some View {
-        let canExport = TextNormalizer.normalizeBackupPassword(backupPassword) != nil
-        let canReset = TextNormalizer.normalizeSingleLine(enteredResetSalonName) != nil
+        let isPasswordValid = TextNormalizer.normalizeBackupPassword(backupPassword) != nil
 
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SalonSettingsSectionCard(
                     id: "backup.offline",
@@ -50,47 +58,17 @@ public struct Tab6BackupAndResetView: View {
                     activeSection: $activeSectionId
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Group {
-                                if revealPassword {
-                                    TextField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
-                                } else {
-                                    SecureField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
-                                }
-                            }
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled(true)
-
-                            Button {
-                                activeSectionId = "backup.offline"
-                                revealPassword.toggle()
-                            } label: {
-                                Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                    .foregroundColor(FairQTheme.espressoSecondary)
-                                    .frame(width: 40, height: 36)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(revealPassword ? "Hide backup password" : "Show backup password")
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(FairQTheme.ivoryBackground)
-                        .cornerRadius(9)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                        )
-
-                        Text(localization.string(for: "backup.export.reminder"))
-                            .font(.caption)
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-
                         HStack(spacing: 12) {
                             Button {
                                 activeSectionId = "backup.offline"
-                                onExportBackup(backupPassword)
+                                backupStatusError = nil
+                                if case .export = activeBackupMode, isPasswordValid {
+                                    onExportBackup(backupPassword)
+                                } else {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        activeBackupMode = .export
+                                    }
+                                }
                             } label: {
                                 HStack {
                                     Spacer()
@@ -103,15 +81,15 @@ public struct Tab6BackupAndResetView: View {
                                 .padding(.horizontal, 8)
                                 .foregroundColor(.white)
                                 .frame(minHeight: 44)
-                                .background(canExport ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                                .background(FairQTheme.sageTeal)
                                 .cornerRadius(10)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .disabled(!canExport)
 
                             Button {
                                 activeSectionId = "backup.offline"
+                                backupStatusError = nil
                                 showImportPicker = true
                             } label: {
                                 HStack {
@@ -134,6 +112,103 @@ public struct Tab6BackupAndResetView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                        }
+
+                        if let mode = activeBackupMode {
+                            Divider()
+
+                            if case .restore(let fileURL) = mode {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "doc.badge.checkmark")
+                                        .foregroundColor(FairQTheme.sageTeal)
+                                    Text(fileURL.lastPathComponent)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(FairQTheme.espresso)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Spacer()
+                                }
+                            }
+
+                            HStack {
+                                Group {
+                                    if revealPassword {
+                                        TextField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
+                                    } else {
+                                        SecureField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
+                                    }
+                                }
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled(true)
+
+                                Button {
+                                    activeSectionId = "backup.offline"
+                                    revealPassword.toggle()
+                                } label: {
+                                    Image(systemName: revealPassword ? "eye.slash" : "eye")
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                        .frame(width: 40, height: 36)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(revealPassword ? "Hide backup password" : "Show backup password")
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(9)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            )
+
+                            if case .export = mode {
+                                Text(localization.string(for: "backup.export.reminder"))
+                                    .font(.caption)
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            Button {
+                                activeSectionId = "backup.offline"
+                                FairQKeyboardDismiss.dismiss()
+                                switch mode {
+                                case .export:
+                                    onExportBackup(backupPassword)
+                                case .restore(let fileURL):
+                                    Task { await performRestore(from: fileURL) }
+                                }
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    if isRestoring {
+                                        ProgressView()
+                                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    } else {
+                                        Text(
+                                            mode == .export
+                                                ? localization.string(for: "settings.backup.confirm_download")
+                                                : localization.string(for: "settings.backup.confirm_restore")
+                                        )
+                                        .font(.subheadline.bold())
+                                    }
+                                    Spacer()
+                                }
+                                .foregroundColor(.white)
+                                .frame(minHeight: 44)
+                                .background((isPasswordValid && !isRestoring) ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                                .cornerRadius(10)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!isPasswordValid || isRestoring)
+                        }
+
+                        if let backupStatusError {
+                            Text(backupStatusError)
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.red)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -167,20 +242,11 @@ public struct Tab6BackupAndResetView: View {
                                 .stroke(FairQTheme.borderWarm, lineWidth: 1)
                         )
 
-                        TextField(localization.string(for: "settings.backup.reset_salon_name"), text: $enteredResetSalonName)
-                            .autocorrectionDisabled(true)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(FairQTheme.ivoryBackground)
-                            .cornerRadius(9)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                            )
-
                         Button(role: .destructive) {
                             activeSectionId = "backup.reset"
-                            initiateResetWithPinModal()
+                            statusBanner = nil
+                            FairQKeyboardDismiss.dismiss()
+                            showResetSalonNameModal = true
                         } label: {
                             HStack {
                                 Spacer()
@@ -190,12 +256,11 @@ public struct Tab6BackupAndResetView: View {
                             }
                             .foregroundColor(.white)
                             .frame(minHeight: 44)
-                            .background(canReset ? Color.red : FairQTheme.espressoSecondary.opacity(0.35))
+                            .background(Color.red)
                             .cornerRadius(10)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(!canReset)
 
                         if let statusBanner {
                             Text(statusBanner)
@@ -208,6 +273,22 @@ public struct Tab6BackupAndResetView: View {
             .padding(16)
         }
         .background(FairQTheme.ivoryBackground)
+        .sheet(isPresented: $showResetSalonNameModal) {
+            FactoryResetSalonNameModal(
+                expectedSalonName: viewModel.liveQueue.salonName,
+                onConfirmedName: { enteredName in
+                    confirmedResetSalonName = enteredName
+                    showResetSalonNameModal = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        initiateResetPinModal()
+                    }
+                },
+                onCancel: {
+                    showResetSalonNameModal = false
+                }
+            )
+            .environmentObject(localization)
+        }
         .sheet(item: $pendingResetAuthRequest) { req in
             AdaptiveAuthModalView(
                 request: req,
@@ -216,53 +297,185 @@ public struct Tab6BackupAndResetView: View {
             )
             .environmentObject(localization)
         }
-        .alert("Erase All Salon Data?", isPresented: $showConfirmResetAlert) {
-            Button(localization.string(for: "settings.backup.reset_button"), role: .destructive) {
-                performImmediateReset()
-            }
-            Button(localization.string(for: "common.cancel"), role: .cancel) {}
-        } message: {
-            Text(localization.string(for: "settings.backup.reset_desc"))
-        }
         .fileImporter(
             isPresented: $showImportPicker,
             allowedContentTypes: [.fairqBackup, .data],
             allowsMultipleSelection: false
         ) { result in
-            if case .success(let urls) = result, let first = urls.first {
-                onImportBackupURL(first)
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                handleSelectedRestoreFile(url)
+            case .failure(let error):
+                backupStatusError = error.localizedDescription
             }
         }
     }
 
-    private func initiateResetWithPinModal() {
-        guard let normEntered = TextNormalizer.normalizeSingleLine(enteredResetSalonName),
-              let normExpected = TextNormalizer.normalizeSingleLine(viewModel.liveQueue.salonName),
-              normEntered == normExpected else {
-            statusBanner = "Salon name does not match."
-            return
+    private func handleSelectedRestoreFile(_ url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
         }
-        statusBanner = nil
+        do {
+            let data = try Data(contentsOf: url)
+            _ = try BackupArchiveHeader.parse(from: data)
+            backupStatusError = nil
+            backupPassword = ""
+            withAnimation(.easeInOut(duration: 0.2)) {
+                activeBackupMode = .restore(url)
+            }
+        } catch {
+            activeBackupMode = nil
+            backupStatusError = "Selected file is not a valid .fairqbackup archive."
+        }
+    }
+
+    @MainActor
+    private func performRestore(from url: URL) async {
+        isRestoring = true
+        backupStatusError = nil
+        defer { isRestoring = false }
+        do {
+            try await onRestoreBackup(url, backupPassword)
+            backupPassword = ""
+            activeBackupMode = nil
+        } catch {
+            backupStatusError = "Could not restore backup. Please verify the file and password."
+        }
+    }
+
+    private func initiateResetPinModal() {
         FairQKeyboardDismiss.dismiss()
         pendingResetAuthRequest = AdaptiveAuthRequest(
             title: localization.string(for: "settings.backup.section.reset"),
             mode: .ownerOnly(ownerMode: viewModel.liveQueue.ownerAuthMode, context: .factoryResetInitiation)
         ) {
-            showConfirmResetAlert = true
+            performImmediateReset()
         }
     }
 
     private func performImmediateReset() {
         do {
             try factoryResetManager.executeImmediateResetVerified(
-                enteredSalonName: enteredResetSalonName,
-                expectedSalonName: viewModel.liveQueue.salonName
+                enteredSalonName: confirmedResetSalonName,
+                expectedSalonName: viewModel.liveQueue.salonName,
+                databaseManager: viewModel.persistenceStore?.databaseManager
             )
             statusBanner = nil
-            enteredResetSalonName = ""
+            confirmedResetSalonName = ""
             onFactoryResetCompleted()
         } catch {
             statusBanner = "Salon name does not match."
+        }
+    }
+}
+
+private struct FactoryResetSalonNameModal: View {
+    let expectedSalonName: String
+    let onConfirmedName: (String) -> Void
+    let onCancel: () -> Void
+
+    @EnvironmentObject private var localization: LocalizationManager
+    @State private var enteredName: String = ""
+    @State private var errorMessage: String?
+    @State private var activeSectionId: String? = "reset.confirm"
+
+    private var isExactMatch: Bool {
+        guard let normEntered = TextNormalizer.normalizeSingleLine(enteredName),
+              let normExpected = TextNormalizer.normalizeSingleLine(expectedSalonName) else {
+            return false
+        }
+        return normEntered == normExpected
+    }
+
+    var body: some View {
+        FairQModalScaffold(
+            title: localization.string(for: "settings.backup.reset_modal_title"),
+            headerLeading: {
+                FairQHeaderPillButton(localization.string(for: "common.cancel"), style: .secondary) {
+                    FairQKeyboardDismiss.dismiss()
+                    onCancel()
+                }
+            },
+            headerTrailing: { EmptyView() }
+        ) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SalonSettingsSectionCard(
+                        id: "reset.confirm",
+                        title: localization.string(for: "settings.backup.section.reset"),
+                        activeSection: $activeSectionId
+                    ) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(localization.string(for: "settings.backup.reset_desc"))
+                                .font(.subheadline)
+                                .foregroundColor(FairQTheme.espressoSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text(
+                                localization.string(
+                                    for: "settings.backup.reset_salon_label",
+                                    params: ["name": expectedSalonName]
+                                )
+                            )
+                            .font(.subheadline.bold())
+                            .foregroundColor(FairQTheme.espresso)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(9)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            )
+
+                            TextField(localization.string(for: "settings.backup.reset_salon_name"), text: $enteredName)
+                                .autocorrectionDisabled(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(FairQTheme.ivoryBackground)
+                                .cornerRadius(9)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                                )
+
+                            if let errorMessage {
+                                Text(errorMessage)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.red)
+                            }
+
+                            Button(role: .destructive) {
+                                FairQKeyboardDismiss.dismiss()
+                                if isExactMatch {
+                                    errorMessage = nil
+                                    onConfirmedName(enteredName)
+                                } else {
+                                    errorMessage = "Salon name does not match."
+                                }
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    Label(localization.string(for: "settings.backup.reset_proceed"), systemImage: "trash")
+                                        .font(.subheadline.bold())
+                                    Spacer()
+                                }
+                                .foregroundColor(.white)
+                                .frame(minHeight: 46)
+                                .background(isExactMatch ? Color.red : FairQTheme.espressoSecondary.opacity(0.35))
+                                .cornerRadius(10)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!isExactMatch)
+                        }
+                    }
+                }
+                .padding(16)
+            }
         }
     }
 }

@@ -147,7 +147,9 @@ struct FairQApp: App {
                                                     withAnimation(.easeInOut(duration: 0.2)) {
                                                         activePortal = nil
                                                     }
-                                                    liveQueueViewModel.isExternallyObscured = false
+                                                    _ = liveDisplayManager.setEnabled(false)
+                                                    liveQueueViewModel.resetInMemoryForFactoryReset()
+                                                    ownerHubViewModel.resetInMemoryForFactoryReset()
                                                     onboardingCoordinator.resetSandbox()
                                                     onboardingCoordinator.route = .quickStartOverSandbox
                                                 }

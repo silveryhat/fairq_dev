@@ -196,93 +196,148 @@ public struct DemoSettingsModalView: View {
     @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.dismiss) private var dismiss
+    @State private var activeSectionId: String? = "demo.lang"
 
     public var body: some View {
-        NavigationView {
-            Form {
-                Section(header: Text("Language")) {
-                    Picker("Language", selection: Binding(
-                        get: { localization.language },
-                        set: { newLang in
-                            coordinator.preSetupLanguage = newLang
-                            localization.setLanguage(newLang)
+        FairQModalScaffold(
+            title: localization.string(for: "queue.tip.demo_settings"),
+            headerTrailing: {
+                FairQHeaderPillButton(localization.string(for: "common.done"), style: .primary) {
+                    dismiss()
+                }
+            }
+        ) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SalonSettingsSectionCard(
+                        id: "demo.lang",
+                        title: localization.string(for: "settings.salon.language.label"),
+                        activeSection: $activeSectionId
+                    ) {
+                        FairQSegmentedControl(
+                            selection: Binding(
+                                get: { localization.language },
+                                set: { newLang in
+                                    coordinator.preSetupLanguage = newLang
+                                    localization.setLanguage(newLang)
+                                }
+                            ),
+                            options: [
+                                (AppLanguage.en, "English"),
+                                (AppLanguage.vi, "Tiếng Việt")
+                            ],
+                            onSelect: { activeSectionId = "demo.lang" }
+                        )
+                    }
+
+                    SalonSettingsSectionCard(
+                        id: "demo.theme",
+                        title: localization.string(for: "theme.section"),
+                        activeSection: $activeSectionId
+                    ) {
+                        FairQInlineMenuPickerRow(
+                            title: localization.string(for: "theme.section"),
+                            selection: $themeManager.currentTheme,
+                            options: InterfaceTheme.allCases.map { ($0, localization.string(for: $0.localizationKey)) },
+                            isBoldTitle: true,
+                            onSelect: { activeSectionId = "demo.theme" }
+                        )
+                    }
+
+                    SalonSettingsSectionCard(
+                        id: "demo.floor",
+                        title: localization.string(for: "settings.salon.section.design_and_preview"),
+                        activeSection: $activeSectionId
+                    ) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            FairQInlineMenuPickerRow(
+                                title: localization.string(for: "wall.slats.section"),
+                                selection: $coordinator.sandboxViewModel.wallSlatStyle,
+                                options: [
+                                    (.warmOak, localization.string(for: "wall.slats.warm_oak")),
+                                    (.spaceGray, localization.string(for: "wall.slats.space_gray")),
+                                    (.sageGreen, localization.string(for: "wall.slats.sage_green")),
+                                    (.warmBeige, localization.string(for: "wall.slats.warm_beige"))
+                                ],
+                                onSelect: { activeSectionId = "demo.floor" }
+                            )
+                            Divider()
+                            FairQInlineMenuPickerRow(
+                                title: localization.string(for: "floor.tile.section"),
+                                selection: $coordinator.sandboxViewModel.floorTileStyle,
+                                options: [
+                                    (.oakPlank, localization.string(for: "floor.tile.oak_plank")),
+                                    (.creamMarble, localization.string(for: "floor.tile.cream_marble")),
+                                    (.blushChecker, localization.string(for: "floor.tile.blush_checker")),
+                                    (.slatePorcelain, localization.string(for: "floor.tile.slate_porcelain")),
+                                    (.sageCeramic, localization.string(for: "floor.tile.sage_ceramic")),
+                                    (.travertineSand, localization.string(for: "floor.tile.travertine_sand"))
+                                ],
+                                onSelect: { activeSectionId = "demo.floor" }
+                            )
+                            Divider()
+                            FairQInlineMenuPickerRow(
+                                title: localization.string(for: "floor.fountain.label"),
+                                selection: $coordinator.sandboxViewModel.waterFountainStyle,
+                                options: [
+                                    (.none, localization.string(for: "floor.fountain.none")),
+                                    (.zenBamboo, localization.string(for: "floor.fountain.zen_bamboo")),
+                                    (.lotusCeramic, localization.string(for: "floor.fountain.lotus_ceramic")),
+                                    (.terracottaUrn, localization.string(for: "floor.fountain.terracotta_urn"))
+                                ],
+                                onSelect: { activeSectionId = "demo.floor" }
+                            )
+                            Divider()
+                            FairQInlineMenuPickerRow(
+                                title: localization.string(for: "floor.altar.label"),
+                                selection: $coordinator.sandboxViewModel.ongDiaAltarStyle,
+                                options: [
+                                    (.none, localization.string(for: "floor.altar.none")),
+                                    (.rosewood, localization.string(for: "floor.altar.rosewood")),
+                                    (.honeyOak, localization.string(for: "floor.altar.honey_oak")),
+                                    (.creamWalnut, localization.string(for: "floor.altar.cream_walnut"))
+                                ],
+                                onSelect: { activeSectionId = "demo.floor" }
+                            )
+                            Divider()
+                            FairQInlineMenuPickerRow(
+                                title: localization.string(for: "settings.salon.seasonal.label"),
+                                selection: $coordinator.sandboxViewModel.seasonalTheme,
+                                options: [
+                                    (.none, localization.string(for: "settings.salon.seasonal.none")),
+                                    (.newYear, localization.string(for: "settings.salon.seasonal.new_year")),
+                                    (.lunarNewYear, localization.string(for: "settings.salon.seasonal.lunar_new_year")),
+                                    (.summer, localization.string(for: "settings.salon.seasonal.summer")),
+                                    (.fall, localization.string(for: "settings.salon.seasonal.fall")),
+                                    (.halloween, localization.string(for: "settings.salon.seasonal.halloween")),
+                                    (.winter, localization.string(for: "settings.salon.seasonal.winter"))
+                                ],
+                                onSelect: { activeSectionId = "demo.floor" }
+                            )
                         }
-                    )) {
-                        Text("English").tag(AppLanguage.en)
-                        Text("Tiếng Việt").tag(AppLanguage.vi)
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Section(header: Text(localization.string(for: "theme.section"))) {
-                    Picker(localization.string(for: "theme.section"), selection: $themeManager.currentTheme) {
-                        ForEach(InterfaceTheme.allCases, id: \.self) { theme in
-                            Text(localization.string(for: theme.localizationKey)).tag(theme)
-                        }
-                    }
-                }
-
-                Section(header: Text(localization.string(for: "floor.options.section"))) {
-                    Picker(localization.string(for: "floor.tile.section"), selection: $coordinator.sandboxViewModel.floorTileStyle) {
-                        Text(localization.string(for: "floor.tile.oak_plank")).tag(FloorTileStyle.oakPlank)
-                        Text(localization.string(for: "floor.tile.cream_marble")).tag(FloorTileStyle.creamMarble)
-                        Text(localization.string(for: "floor.tile.blush_checker")).tag(FloorTileStyle.blushChecker)
-                        Text(localization.string(for: "floor.tile.slate_porcelain")).tag(FloorTileStyle.slatePorcelain)
-                        Text(localization.string(for: "floor.tile.sage_ceramic")).tag(FloorTileStyle.sageCeramic)
-                        Text(localization.string(for: "floor.tile.travertine_sand")).tag(FloorTileStyle.travertineSand)
                     }
 
-                    Picker(localization.string(for: "floor.altar.label"), selection: $coordinator.sandboxViewModel.ongDiaAltarStyle) {
-                        Text(localization.string(for: "floor.altar.none")).tag(OngDiaAltarStyle.none)
-                        Text(localization.string(for: "floor.altar.rosewood")).tag(OngDiaAltarStyle.rosewood)
-                        Text(localization.string(for: "floor.altar.honey_oak")).tag(OngDiaAltarStyle.honeyOak)
-                        Text(localization.string(for: "floor.altar.cream_walnut")).tag(OngDiaAltarStyle.creamWalnut)
-                    }
-
-                    Picker(localization.string(for: "floor.fountain.label"), selection: $coordinator.sandboxViewModel.waterFountainStyle) {
-                        Text(localization.string(for: "floor.fountain.none")).tag(WaterFountainStyle.none)
-                        Text(localization.string(for: "floor.fountain.zen_bamboo")).tag(WaterFountainStyle.zenBamboo)
-                        Text(localization.string(for: "floor.fountain.lotus_ceramic")).tag(WaterFountainStyle.lotusCeramic)
-                        Text(localization.string(for: "floor.fountain.terracotta_urn")).tag(WaterFountainStyle.terracottaUrn)
-                    }
-                }
-
-                Section(header: Text(localization.string(for: "wall.slats.section"))) {
-                    Picker(localization.string(for: "wall.slats.section"), selection: $coordinator.sandboxViewModel.wallSlatStyle) {
-                        Text(localization.string(for: "wall.slats.warm_oak")).tag(WallSlatStyle.warmOak)
-                        Text(localization.string(for: "wall.slats.space_gray")).tag(WallSlatStyle.spaceGray)
-                        Text(localization.string(for: "wall.slats.sage_green")).tag(WallSlatStyle.sageGreen)
-                        Text(localization.string(for: "wall.slats.warm_beige")).tag(WallSlatStyle.warmBeige)
-                    }
-                }
-
-                Section(header: Text("Seasonal Floor Theme")) {
-                    Picker("Seasonal Theme", selection: $coordinator.sandboxViewModel.seasonalTheme) {
-                        Text("None").tag(SeasonalFloorTheme.none)
-                        Text("New Year").tag(SeasonalFloorTheme.newYear)
-                        Text("Lunar New Year").tag(SeasonalFloorTheme.lunarNewYear)
-                        Text("Summer").tag(SeasonalFloorTheme.summer)
-                        Text("Fall").tag(SeasonalFloorTheme.fall)
-                        Text("Halloween").tag(SeasonalFloorTheme.halloween)
-                        Text("Winter").tag(SeasonalFloorTheme.winter)
-                    }
-                }
-
-                Section {
-                    Button("Reset Demo Salon") {
+                    Button {
                         coordinator.resetSandbox()
                         dismiss()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Label("Reset Demo Salon", systemImage: "arrow.clockwise")
+                                .font(.subheadline.bold())
+                            Spacer()
+                        }
+                        .foregroundColor(.white)
+                        .frame(minHeight: 46)
+                        .background(FairQTheme.sageTeal)
+                        .cornerRadius(10)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
-            }
-            .navigationTitle("Demo Settings")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(localization.string(for: "common.done")) { dismiss() }
-                }
+                .padding(16)
             }
         }
-        .navigationViewStyle(.stack)
     }
 }
 

@@ -42,6 +42,7 @@ public final class OwnerHubViewModel: ObservableObject {
         }
     }
     @Published public var omitDollarValuesInPDF: Bool = false
+    @Published public var selectedHistoryDate: Date = Date()
     @Published public var entitlementState: SalonEntitlementState
     @Published public var entitlementCache: CategoryCEntitlementCache
     @Published public var entitlementBanners: [EntitlementBanner] = []
@@ -102,10 +103,33 @@ public final class OwnerHubViewModel: ObservableObject {
             pendingDowngradeTier: snapshot.pendingDowngradeTier
         )
         syncEntitlementTechnicians()
+        selectedHistoryDate = Self.dateFromLocalString(snapshot.shiftState.shiftDate, timezoneIdentifier: snapshot.timezoneIdentifier) ?? clock.nowWallClock
         localization?.setLanguage(snapshot.appLanguage)
         if FairQThemeManager.shared.currentTheme != snapshot.uiTheme {
             FairQThemeManager.shared.currentTheme = snapshot.uiTheme
         }
+    }
+
+    public func resetInMemoryForFactoryReset() {
+        isHydrating = true
+        defer { isHydrating = false }
+
+        selectedTab = .salonInfo
+        salonAddress = ""
+        timezoneIdentifier = TimeZone.current.identifier
+        uniformMode = .presetColors
+        uniformColorHex = "#6F998E"
+        omitDollarValuesInPDF = false
+        selectedHistoryDate = clock.nowWallClock
+        entitlementState = SalonEntitlementState()
+        entitlementCache = CategoryCEntitlementCache()
+        entitlementBanners = []
+        exportedPDFURL = nil
+        exportedBackupURL = nil
+        isProcessingPurchase = false
+        membershipStatusMessage = nil
+        lastErrorMessage = nil
+        nextTechCreationSeq = 0
     }
 
     public func persistSalonConfig() {
@@ -141,6 +165,64 @@ public final class OwnerHubViewModel: ObservableObject {
             services: Array(liveQueue.shiftState.services.values),
             techNamesById: names
         )
+    }
+
+    private static func dateFormatter(timezoneIdentifier: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: timezoneIdentifier) ?? .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
+
+    private static func dateFromLocalString(_ dateString: String, timezoneIdentifier: String) -> Date? {
+        dateFormatter(timezoneIdentifier: timezoneIdentifier).date(from: dateString)
+    }
+
+    public var selectedHistoryDateString: String {
+        Self.dateFormatter(timezoneIdentifier: timezoneIdentifier).string(from: selectedHistoryDate)
+    }
+
+    public var isViewingLiveShift: Bool {
+        selectedHistoryDateString == liveQueue.shiftState.shiftDate
+    }
+
+    public func resetHistoryDateToToday() {
+        selectedHistoryDate = Self.dateFromLocalString(
+            liveQueue.shiftState.shiftDate,
+            timezoneIdentifier: timezoneIdentifier
+        ) ?? clock.nowWallClock
+    }
+
+    public var selectedHistoryReport: SalonDatabaseStore.HistoricalShiftData {
+        if isViewingLiveShift {
+            return SalonDatabaseStore.HistoricalShiftData(
+                summary: activeShiftMetrics,
+                events: liveQueue.eventLog
+            )
+        }
+        let targetDate = selectedHistoryDateString
+        let names = liveQueue.shiftState.technicians.mapValues(\.displayName)
+        if let persisted = persistenceStore?.loadHistoricalShift(forShiftDate: targetDate, techNamesById: names) {
+            return persisted
+        }
+        // Fallback to in-memory historicalServices if persistenceStore is nil (e.g. unit tests)
+        let dayFormatter = Self.dateFormatter(timezoneIdentifier: timezoneIdentifier)
+        let matchingServices = liveQueue.historicalServices.filter { svc in
+            let ms = svc.finishedAtMs ?? svc.createdAtMs
+            let svcDate = dayFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000.0))
+            return svcDate == targetDate
+        }
+        let sessionId = matchingServices.first?.shiftSessionId ?? "history-\(targetDate)"
+        let summary = ShiftMetricsCalculator.calculate(
+            shiftSessionId: sessionId,
+            shiftDate: targetDate,
+            isInProgress: false,
+            services: matchingServices,
+            techNamesById: names
+        )
+        return SalonDatabaseStore.HistoricalShiftData(summary: summary, events: [])
     }
 
     // MARK: - Tab 1: Salon Information & Timezone Change Guard
@@ -460,8 +542,9 @@ public final class OwnerHubViewModel: ObservableObject {
     // MARK: - Tab 4: Bundled-Font PDF Export
 
     public func exportActiveShiftPDF(localization: LocalizationManager, bundle: Bundle = .main) throws -> URL {
-        let summary = activeShiftMetrics
-        let renderedEvents = liveQueue.eventLog.reversed().map { entry -> String in
+        let report = selectedHistoryReport
+        let summary = report.summary
+        let renderedEvents = report.events.reversed().map { entry -> String in
             if omitDollarValuesInPDF && entry.event.type == .serviceCompleted {
                 let noPricePayload = StructuredEventPayload(
                     type: .serviceCompletedNoPrice,
@@ -573,7 +656,8 @@ public final class OwnerHubViewModel: ObservableObject {
             ownerAuthMode: liveQueue.ownerAuthMode,
             ownerCredentialHash: ownerHash,
             localRecoveryKey: recoveryKey,
-            shiftState: liveQueue.shiftState
+            shiftState: liveQueue.shiftState,
+            pinHashesByTechId: liveQueue.pinHashesByTechId
         )
         let archiveData = try OfflineBackupArchiveService.exportArchive(payload: payload, password: normalizedPassword)
         let url = try OfflineBackupArchiveService.stageTemporaryBackupFile(

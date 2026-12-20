@@ -9,7 +9,15 @@ public final class DatabaseManager: @unchecked Sendable {
 
     public let directoryURL: URL
     public let databaseURL: URL
-    public let dbQueue: DatabaseQueue
+    public private(set) var dbQueue: DatabaseQueue
+    private let stateLock = NSLock()
+    private var _isClosed: Bool = false
+
+    public var isDatabaseClosed: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _isClosed
+    }
 
     public static func defaultDirectoryURL(fileManager: FileManager = .default) throws -> URL {
         let appSupport = try fileManager.url(
@@ -25,25 +33,74 @@ public final class DatabaseManager: @unchecked Sendable {
         try defaultDirectoryURL(fileManager: fileManager).appendingPathComponent(databaseFileName)
     }
 
-    public init(directoryURL: URL? = nil, fileManager: FileManager = .default) throws {
-        let resolvedDir = try directoryURL ?? Self.defaultDirectoryURL(fileManager: fileManager)
-        self.directoryURL = resolvedDir
-        self.databaseURL = resolvedDir.appendingPathComponent(Self.databaseFileName)
-
-        try fileManager.createDirectory(at: resolvedDir, withIntermediateDirectories: true)
-        try Self.applyBackupExclusion(to: resolvedDir)
-
+    private static func makeConfiguration() -> Configuration {
         var config = Configuration()
         config.foreignKeysEnabled = true
         config.prepareDatabase { db in
             try db.execute(sql: "PRAGMA journal_mode = WAL")
             try db.execute(sql: "PRAGMA synchronous = NORMAL")
         }
+        return config
+    }
 
-        self.dbQueue = try DatabaseQueue(path: databaseURL.path, configuration: config)
-        try Self.migrator.migrate(dbQueue)
-        try ensureProtectedCategoryExists()
+    private static func openAndMigrate(
+        directoryURL: URL,
+        databaseURL: URL,
+        fileManager: FileManager
+    ) throws -> DatabaseQueue {
+        try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        try applyBackupExclusion(to: directoryURL)
+
+        let queue = try DatabaseQueue(path: databaseURL.path, configuration: makeConfiguration())
+        try migrator.migrate(queue)
+        try queue.write { db in
+            try ensureProtectedCategoryExists(in: db)
+        }
+        return queue
+    }
+
+    public init(directoryURL: URL? = nil, fileManager: FileManager = .default) throws {
+        let resolvedDir = try directoryURL ?? Self.defaultDirectoryURL(fileManager: fileManager)
+        self.directoryURL = resolvedDir
+        self.databaseURL = resolvedDir.appendingPathComponent(Self.databaseFileName)
+        self.dbQueue = try Self.openAndMigrate(
+            directoryURL: resolvedDir,
+            databaseURL: self.databaseURL,
+            fileManager: fileManager
+        )
         try excludeDatabaseFilesFromBackup(fileManager: fileManager)
+    }
+
+    /// Closes the live `DatabaseQueue` before deleting SQLite/WAL/SHM files so a subsequent
+    /// same-session restore or quick setup can reopen a clean database without SQLite I/O errors.
+    public func closeForFactoryReset(fileManager: FileManager = .default) throws {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if !_isClosed {
+            try? dbQueue.close()
+            _isClosed = true
+        }
+        try Self.deleteDatabaseFiles(at: directoryURL, fileManager: fileManager)
+    }
+
+    /// Ensures the SQLite database connection is open (reopening and migrating if previously closed
+    /// by a same-session Factory Reset).
+    @discardableResult
+    public func ensureOpen(fileManager: FileManager = .default) throws -> DatabaseQueue {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if !_isClosed {
+            return dbQueue
+        }
+        let reopened = try Self.openAndMigrate(
+            directoryURL: directoryURL,
+            databaseURL: databaseURL,
+            fileManager: fileManager
+        )
+        self.dbQueue = reopened
+        self._isClosed = false
+        try excludeDatabaseFilesFromBackup(fileManager: fileManager)
+        return reopened
     }
 
     /// Ensures `NSURLIsExcludedFromBackupKey = true` on the database directory and any
