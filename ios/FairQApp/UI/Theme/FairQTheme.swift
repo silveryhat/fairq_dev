@@ -692,11 +692,12 @@ public struct FairQDoneToastOverlay: View {
 
     public var body: some View {
         if isVisible {
+            let warmGlow = Color(red: 245.0 / 255.0, green: 185.0 / 255.0, blue: 113.0 / 255.0)
             VStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 38, weight: .semibold))
                     .foregroundColor(FairQTheme.sageTeal)
-                    .shadow(color: Color(hex: 0xF5B971).opacity(0.65), radius: 10, x: 0, y: 0)
+                    .shadow(color: warmGlow.opacity(0.65), radius: 10, x: 0, y: 0)
 
                 Text(title)
                     .font(.headline.bold())
@@ -710,9 +711,9 @@ public struct FairQDoneToastOverlay: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color(hex: 0xF5B971).opacity(0.55), lineWidth: 1.2)
+                    .stroke(warmGlow.opacity(0.55), lineWidth: 1.2)
             )
-            .shadow(color: Color(hex: 0xF5B971).opacity(0.45), radius: 20, x: 0, y: 0)
+            .shadow(color: warmGlow.opacity(0.45), radius: 20, x: 0, y: 0)
             .shadow(color: Color.black.opacity(0.14), radius: 10, x: 4, y: 6)
             .allowsHitTesting(false)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
