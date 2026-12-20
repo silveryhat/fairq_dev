@@ -484,6 +484,28 @@ public struct SalonSettingsSectionCard<Content: View>: View {
     }
 }
 
+/// Responsive sizing helper for blurred-overlay modals (Create My Salon, Restore Salon,
+/// Salon Settings, Technician Portal).
+/// - Small / compact screens (iPhone portrait & landscape, narrow split-view): 92% × 92%
+/// - Regular tablet screens (iPad): 75% × 85%
+public enum FairQModalLayout {
+    public static func overlaySize(
+        for containerSize: CGSize,
+        horizontalSizeClass: UserInterfaceSizeClass?,
+        verticalSizeClass: UserInterfaceSizeClass?
+    ) -> CGSize {
+        let isSmallScreen = horizontalSizeClass == .compact
+            || verticalSizeClass == .compact
+            || min(containerSize.width, containerSize.height) < 600
+        let widthFactor: CGFloat = isSmallScreen ? 0.92 : 0.75
+        let heightFactor: CGFloat = isSmallScreen ? 0.92 : 0.85
+        return CGSize(
+            width: containerSize.width * widthFactor,
+            height: containerSize.height * heightFactor
+        )
+    }
+}
+
 /// Utility to dismiss the iOS on-screen keyboard immediately after form actions succeed.
 public enum FairQKeyboardDismiss {
     public static func dismiss() {

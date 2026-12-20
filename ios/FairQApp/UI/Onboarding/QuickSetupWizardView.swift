@@ -15,6 +15,8 @@ public struct QuickSetupWizardView: View {
     }
 
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @FocusState private var focusedField: SetupField?
     @State private var salonName: String = ""
     @State private var timezoneId: String = TimeZone.current.identifier
@@ -42,8 +44,13 @@ public struct QuickSetupWizardView: View {
 
     public var body: some View {
         GeometryReader { geo in
-            let modalWidth = geo.size.width * 0.75
-            let modalHeight = geo.size.height * 0.85
+            let modalSize = FairQModalLayout.overlaySize(
+                for: geo.size,
+                horizontalSizeClass: horizontalSizeClass,
+                verticalSizeClass: verticalSizeClass
+            )
+            let modalWidth = modalSize.width
+            let modalHeight = modalSize.height
 
             ZStack {
                 LiveQueueScreen(viewModel: coordinator.sandboxViewModel)
@@ -59,6 +66,8 @@ public struct QuickSetupWizardView: View {
                         Text(localization.string(for: "setup.title"))
                             .font(.headline)
                             .foregroundColor(FairQTheme.espresso)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         Spacer()
                         Button {
                             dismissKeyboard()
@@ -231,7 +240,7 @@ public struct QuickSetupWizardView: View {
                                                     focusedField = isFocused ? .ownerPin : nil
                                                 }
                                             )
-                                            .padding(.horizontal, 16)
+                                            .padding(.horizontal, 12)
                                             .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
                                             .background(
                                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -283,9 +292,12 @@ public struct QuickSetupWizardView: View {
                                             .font(.system(.title3, design: .monospaced).bold())
                                             .foregroundColor(FairQTheme.espresso)
                                             .multilineTextAlignment(.center)
+                                            .lineLimit(2)
+                                            .minimumScaleFactor(0.75)
+                                            .fixedSize(horizontal: false, vertical: true)
                                             .textSelection(.enabled)
                                             .padding(.vertical, 14)
-                                            .padding(.horizontal, 16)
+                                            .padding(.horizontal, 12)
                                             .frame(maxWidth: .infinity)
                                             .background(
                                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -341,6 +353,7 @@ public struct QuickSetupWizardView: View {
                             .disabled(!canSubmit)
                         }
                         .padding(16)
+                        .frame(width: modalWidth)
                     }
                     .background(FairQTheme.ivoryBackground)
                     .modifier(InteractiveScrollKeyboardDismissModifier())
@@ -445,11 +458,22 @@ private struct Pin6UITextField: UIViewRepresentable {
         tf.keyboardType = .numberPad
         tf.textAlignment = .center
         tf.font = UIFont.monospacedSystemFont(ofSize: 30, weight: .bold)
+        tf.adjustsFontSizeToFitWidth = true
+        tf.minimumFontSize = 18
         tf.textColor = UIColor(FairQTheme.espresso)
         tf.placeholder = placeholder
         tf.text = text
+        tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tf.setContentHuggingPriority(.defaultLow, for: .horizontal)
         tf.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         return tf
+    }
+
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+        let width = proposal.width ?? uiView.intrinsicContentSize.width
+        let height = proposal.height ?? uiView.intrinsicContentSize.height
+        return CGSize(width: width, height: height)
     }
 
     func updateUIView(_ uiView: UITextField, context: Context) {

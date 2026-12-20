@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 public struct QuickStartOverlayContainer: View {
     @ObservedObject public var coordinator: OnboardingCoordinator
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     public var onRestoreCompleted: (SafeRestoreOutcome) -> Void
 
     public init(
@@ -26,12 +28,19 @@ public struct QuickStartOverlayContainer: View {
                     .overlay(Color.black.opacity(0.22))
 
                 if coordinator.showRestoreBackupSheet {
+                    let modalSize = FairQModalLayout.overlaySize(
+                        for: geo.size,
+                        horizontalSizeClass: horizontalSizeClass,
+                        verticalSizeClass: verticalSizeClass
+                    )
+
                     Color.black.opacity(0.18)
                         .ignoresSafeArea()
                         .transition(.opacity)
 
                     QuickStartRestoreBackupSheet(
                         coordinator: coordinator,
+                        modalWidth: modalSize.width,
                         onRestoreCompleted: { outcome in
                             onRestoreCompleted(outcome)
                             coordinator.showRestoreBackupSheet = false
@@ -40,8 +49,8 @@ public struct QuickStartOverlayContainer: View {
                     )
                     .environmentObject(localization)
                     .frame(
-                        width: geo.size.width * 0.75,
-                        height: geo.size.height * 0.85
+                        width: modalSize.width,
+                        height: modalSize.height
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(
@@ -281,6 +290,7 @@ public struct DemoSettingsModalView: View {
 private struct QuickStartRestoreBackupSheet: View {
     @ObservedObject var coordinator: OnboardingCoordinator
     @EnvironmentObject private var localization: LocalizationManager
+    let modalWidth: CGFloat
     let onRestoreCompleted: (SafeRestoreOutcome) -> Void
 
     @State private var selectedFileURL: URL?
@@ -298,6 +308,8 @@ private struct QuickStartRestoreBackupSheet: View {
                 Text(localization.string(for: "onboarding.quick_start.restore_backup"))
                     .font(.headline)
                     .foregroundColor(FairQTheme.espresso)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer()
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -427,6 +439,7 @@ private struct QuickStartRestoreBackupSheet: View {
                     .disabled(!canRestore)
                 }
                 .padding(16)
+                .frame(width: modalWidth)
             }
             .background(FairQTheme.ivoryBackground)
         }

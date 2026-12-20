@@ -96,8 +96,11 @@ public struct Tab6BackupAndResetView: View {
                                     Spacer()
                                     Label(localization.string(for: "settings.backup.export_button"), systemImage: "square.and.arrow.up")
                                         .font(.subheadline.bold())
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                     Spacer()
                                 }
+                                .padding(.horizontal, 8)
                                 .foregroundColor(.white)
                                 .frame(minHeight: 44)
                                 .background(canExport ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
@@ -115,8 +118,11 @@ public struct Tab6BackupAndResetView: View {
                                     Spacer()
                                     Label(localization.string(for: "settings.backup.import_button"), systemImage: "square.and.arrow.down")
                                         .font(.subheadline.bold())
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                     Spacer()
                                 }
+                                .padding(.horizontal, 8)
                                 .foregroundColor(FairQTheme.sageTeal)
                                 .frame(minHeight: 44)
                                 .background(FairQTheme.ivoryBackground)

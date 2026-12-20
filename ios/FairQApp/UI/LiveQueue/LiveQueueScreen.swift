@@ -373,27 +373,32 @@ public struct LiveQueueScreen: View {
     }
 
     private var pinnedActionHeader: some View {
-        GeometryReader { geo in
-            let spacing: CGFloat = 10
-            let usableWidth = max(0, geo.size.width - spacing)
-            let assignWidth = usableWidth * (1.2 / 2.2)
-            let clockInWidth = usableWidth * (1.0 / 2.2)
+        let snap = viewModel.rosterSnapshot
+        let hasAssignableTechs = !(snap.idle.isEmpty && snap.busy.isEmpty)
 
-            HStack(spacing: spacing) {
-                Button {
-                    viewModel.activeModal = .assign
-                } label: {
-                    Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
-                        .font(.callout.weight(.semibold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .frame(width: assignWidth, height: 52)
-                        .background(FairQTheme.sageTeal)
-                        .cornerRadius(10)
-                        .contentShape(Rectangle())
+        return GeometryReader { geo in
+            let spacing: CGFloat = 10
+            let usableWidth = max(0, geo.size.width - (hasAssignableTechs ? spacing : 0))
+            let assignWidth = usableWidth * (1.2 / 2.2)
+            let clockInWidth = hasAssignableTechs ? usableWidth * (1.0 / 2.2) : geo.size.width
+
+            HStack(spacing: hasAssignableTechs ? spacing : 0) {
+                if hasAssignableTechs {
+                    Button {
+                        viewModel.activeModal = .assign
+                    } label: {
+                        Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
+                            .font(.callout.weight(.semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .frame(width: assignWidth, height: 52)
+                            .background(FairQTheme.sageTeal)
+                            .cornerRadius(10)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
 
                 Button {
                     viewModel.activeModal = .clockIn

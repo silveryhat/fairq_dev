@@ -137,11 +137,7 @@ struct FairQApp: App {
                                 .allowsHitTesting(activePortal == nil)
 
                                 if let overlay = activePortal {
-                                    Color.black.opacity(0.28)
-                                        .ignoresSafeArea()
-                                        .transition(.opacity)
-
-                                    Group {
+                                    PortalOverlayContainer(containerSize: geo.size) {
                                         switch overlay {
                                         case .ownerHub:
                                             OwnerHubView(
@@ -172,17 +168,6 @@ struct FairQApp: App {
                                             .environmentObject(localization)
                                         }
                                     }
-                                    .frame(
-                                        width: geo.size.width * 0.75,
-                                        height: geo.size.height * 0.85
-                                    )
-                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                                    )
-                                    .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                                 }
                             }
                         }
@@ -234,5 +219,39 @@ struct FairQApp: App {
             mode: .ownerOnly(ownerMode: liveQueueViewModel.ownerAuthMode, context: .ownerHubLogin),
             onAuthorized: openHub
         )
+    }
+}
+
+/// Hosts Salon Settings and Technician Portal overlays with responsive sizing:
+/// 92% × 92% on small/compact screens (iPhone) and 75% × 85% on regular tablets (iPad).
+private struct PortalOverlayContainer<Content: View>: View {
+    let containerSize: CGSize
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    var body: some View {
+        let modalSize = FairQModalLayout.overlaySize(
+            for: containerSize,
+            horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass
+        )
+
+        ZStack {
+            Color.black.opacity(0.28)
+                .ignoresSafeArea()
+                .transition(.opacity)
+
+            content()
+                .frame(width: modalSize.width, height: modalSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        }
     }
 }
