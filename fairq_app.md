@@ -256,6 +256,16 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
      - `UI/Modals/LiveDisplayQRModalView.swift` & `LiveQueueScreen.swift` bottom Tip Bar button (shown next to `Event Log` only when unlocked and enabled; displays live status, `active/limit` pill, Pro upgrade banner when Standard hits `2/2`, QR code + copyable URL, 4-step instructions, and `"Disconnect All & New QR"` alert).
 - Exit Gate: `LiveDisplayTests` verify token validation, viewer cap replacement/eviction, path-traversal rejection, `405`/`403` HTTP enforcement, privacy filtering & Daily Lock redaction, and `isIdleTimerDisabled` / tier-downgrade lifecycle.
 
+### Milestone T12 — Real Banner Ads Integration (Google AdMob + Non-Personalized Sponsors)
+- Current State: `SponsorsAdCardView` (`Core/Monetization/BannerAdProvider.swift`) renders a clean `"Sponsors"` card holder at the top of each tab in Salon Settings & Technician Portal and above the bottom tip bar in Full mode (`LiveQueueScreen`), collapsing automatically on paid plans (`Standard`/`Pro`) or offline. `OwnerHubViewModel` and `TechnicianPortalViewModel` currently default to `NoOpBannerAdProvider`.
+- 5-Step Integration Instructions (When Ready to Enable Live Ads):
+  1. **Create Google AdMob Account & Ad Units:** Register FairQ in AdMob and create Banner Ad Units for `fairq-owner-hub-banner`, `fairq-tech-portal-banner`, and `fairq-full-mode-banner`.
+  2. **Add Google Mobile Ads SDK (`ios/project.yml`):** Add Swift Package dependency `https://github.com/googleads/swift-package-manager-google-mobile-ads` and link `GoogleMobileAds` to the `FairQApp` target.
+  3. **Configure `Info.plist`:** Add `GADApplicationIdentifier` (your AdMob App ID) and `SKAdNetworkItems` (Google's SKAdNetwork IDs) in `ios/project.yml`.
+  4. **Implement `AdMobBannerAdProvider`:** Create `AdMobBannerAdProvider: BannerAdProvider` wrapping `GADBannerView` inside a `UIViewRepresentable`, and inject it into `OwnerHubViewModel`, `TechnicianPortalViewModel`, and `LiveQueueScreen` in `App/FairQApp.swift`.
+  5. **Privacy & App Store Compliance:** Use **non-personalized (contextual) ads** (`GADRequest` with `npa = "1"`) so the front-desk iPad does not need an App Tracking Transparency (ATT) popup, and update App Store Connect **App Privacy** disclosures before release.
+- Exit Gate: Live/test AdMob banners render inside `SponsorsAdCardView` on Free tier when online and collapse cleanly to zero height on Standard/Pro or offline.
+
 
 4. PHASE 2 ANDROID PORT ROADMAP (WHEN READY AFTER iOS)
 --------------------------------------------------------------------------------

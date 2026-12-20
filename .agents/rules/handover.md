@@ -4,8 +4,8 @@ trigger: always_on
 
 # Nail Salon FairQ — Asset Pipeline & iOS Implementation Handoff Note
 
-> **Last Updated:** 2026-12-20 15:52 EST
-> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch at `84abb97`, CI running on `84abb97` after prior `ca05c43` / `b2cd5ef`; local `/handover` doc sync edits in `fairq_app.md`, `shared/nail_salon_fairq_spec.txt`, and `.agents/rules/handover.md` pending next batch commit; untracked `2026_12_19_19_10_33_IMG_8204.PNG`, `IMG_8206.PNG`, `IMG_8208.JPG` kept out of git)
+> **Last Updated:** 2026-12-20 18:00 EST
+> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch at `0e92956`, CI running on `0e92956` after prior `2b612a3` / `84abb97`; local `fairq_app.md` & `.agents/rules/handover.md` edits pending next batch commit; untracked `2026_12_19_19_10_33_IMG_8204.PNG`, `IMG_8206.PNG`, `IMG_8208.JPG` kept out of git)
 > **Project Root:** Mirrored `fairq_dev` folder inside Google Drive (local OS path varies between Work PC and Home PC — always run commands from the `fairq_dev` root)
 > **Source-of-Truth Docs (Synced):** `fairq_app.md`, `shared/nail_salon_fairq_spec.txt`, `shared/concept_salon.png`, `DESIGN.md`
 > **Workspace Rules:** `.agents/rules/handover.md`, `.agents/rules/git_workflow.md` (always confirm before `git commit` / `git push`; never stage local `IMG_*` QA captures), `.agents/rules/code_quality.md` (`always_on`: no premature abstraction, strict separation of concerns, explicit types & validation, clean error handling, scope discipline)
@@ -31,14 +31,18 @@ trigger: always_on
 ## 2. Current Progress Snapshot
 
 ### Completed & Validated Assets (`python build_assets.py --target validate` exits `0`)
-- **[DONE]** Concept Art, Furniture (`41/35`, incl. 3 SW Ông Địa altars), Koi (`3/3`), Neutral Clients (`4/4`), Technicians (`12/12`, `262` sprite sheets + 2D busts), iOS App Icon (`1024×1024`), Localization (`en.json`/`vi.json` **`394/394` keys matched**), Bundled Font (`shared/Fonts/NotoSans-Regular.ttf`).
+- **[DONE]** Concept Art, Furniture (`41/35`, incl. 3 SW Ông Địa altars), Koi (`3/3`), Neutral Clients (`4/4`), Technicians (`12/12`, `262` sprite sheets + 2D busts), iOS App Icon (`1024×1024`), Localization (`en.json`/`vi.json` **`396/396` keys matched**), Bundled Font (`shared/Fonts/NotoSans-Regular.ttf`).
 - **Walk Sprite Shoe Fix (`7ab4a3d`):** 32 `walk_*@2x.png` sheets at `400×528` (`FRAME_H_WALK = 528`, pivot `(200, 434)`).
 - **Clean Chair Outlines (`7ab4a3d`):** `pedicure_chair_basin` & `waiting_massage_chair` use original Blender renders (`2.25px @3x` `#4A3528`) — **no manual thick outline post-processing**.
 
-### iOS Implementation & QA Polish (`802e10a` -> `84abb97`, CI running on `84abb97`)
+### iOS Implementation & QA Polish (`802e10a` -> `0e92956`, CI running on `0e92956`)
 - **[DONE] Core Milestones T0–T11 + HIG Audit:** Persistence, Crypto/Auth, Queue/LateRule/MidnightReset, StoreKit2/Entitlements, 2.5D Floor Engine, Live Queue & Modals, Onboarding/Sandbox, Salon Settings & PDF Export, Backup/Restore/Factory Reset, Tech Portal, Local Wi-Fi Live Queue Display.
 - **[DONE & PUSHED `7ab4a3d` -> `ca05c43`]:** Floor/wall styles, `SalonDatabaseStore.swift` (`v2`), `SalonSettingsSectionCard`, `UniformTintProcessor.swift` (`33%–95%`), reception desk salon name (`~23.85°`), Create My Salon (`92%×92%` / `75%×85%`), Demo/empty-roster guards, `1.5×`/`1.1×` tab pills, same-session Factory Reset → Restore SQLite fix, unified `FairQModalScaffold`, Clock-In/Return/Finish/Void/Transfer PIN gates, 3 dark themes (`Midnight Champagne`, `Noir & Dusty Rose`, `Midnight Sapphire`), Closed-Shop Floor Mode, and hidden-by-default altar/fountain.
-- **[DONE & PUSHED `84abb97`] UX Polish, Live Stream Restructure & Keypad Upgrades:**
+- **[DONE & PUSHED `0e92956`] Sponsors Card, Plan Pricing/Caps, Services 2-Col Sticky & Theme Logo Fix:**
+  - **Sponsors Ad Card (`BannerAdProvider.swift`, `OwnerHubView.swift`, `TechnicianPortalView.swift`, `LiveQueueScreen.swift`):** Added `SponsorsAdCardView` at the top of each tab in Salon Settings & Technician Portal and compact above the bottom tip bar in Full mode (Free tier only).
+  - **Plan Caps & Pricing (`StoreAdapter.swift`, `FairQ.storekit`, `en.json`, `vi.json`):** Free `5` techs, Standard `$8/mo` (`15` techs), Pro `$15/mo` (`25` techs). Membership cards on regular widths expand `+25%` (`62.5%` / `37.5%`) on tap and reset to `50/50` when focusing another card.
+  - **Services 2-Col Sticky & Live Stream Toggle (`OwnerHubView.swift`, `LiveDisplaySettingsTabView.swift`):** Landscape tablet Services tab has sticky `Add Service` left + scrollable `Catalog` right, underlined service name links to edit (no Edit button), `1.0s` `"Done!"` toast, `Enable Streaming Server` under `Viewer(s)`, and `FairQThemeManager` observation on `DefaultSalonLogoView`.
+- **[DONE & PUSHED `84abb97` -> `2b612a3`] UX Polish, Live Stream Restructure & Keypad Upgrades:**
   - **Global Auto-Dismiss Keyboard (`FairQTheme.swift`, `FairQApp.swift`, `AdaptiveAuthModal.swift`):** `FairQKeyboardDismissInstaller` (`UITapGestureRecognizer` with `cancelsTouchesInView = false`, ignoring `UITextField`/`UITextView`) attached via `.fairQAutoDismissKeyboard()` so tapping any toggle, button, picker, or other section dismisses the keyboard.
   - **Delete Confirmations & `"Done!"` Toast (`OwnerHubView.swift`, `FairQTheme.swift`):** Added confirmation `.alert`s before `softDeleteTechnician` and `deleteService`; added centered semi-transparent warm-glow `FairQDoneToastOverlay` (`"Done!"`, auto-fades after ~1.35s) on technician/service creation; renamed `"Avatar Preview"` → `"Character"`.
   - **95%×95% Numeric Keypad & Glow Feedback (`AdaptiveAuthModal.swift`, `TechnicianPortalView.swift`):** `FairQNumericKeypad` modals fill 95% width × 95% height of the modal body with swift sage-teal highlight + glow on key press.
@@ -78,8 +82,9 @@ trigger: always_on
 ---
 
 ## 5. Exact Next Steps to Resume in a New Chat
-1. **Verify CI & Sideload Fresh `.ipa` (`84abb97`):** Confirm **iOS Build & XCTest** + **Build Unsigned .ipa** pass on `84abb97`, download `FairQApp-unsigned-ipa`, sideload onto iPhone & iPad, and QA: global keyboard auto-dismiss on outside taps, delete confirmation alerts for technicians/services, `"Character"` label, `"Done!"` warm-glow checkmark toast on creation, 95%×95% numeric keypad with glow tap feedback, bottom-right shadows on Salon Settings/Tech Portal/Event Log, restructured **Salon Live Stream** tab, updated Membership labels (`Total Technicians` / `Salon Live Stream`), America & Canada timezone options, plus prior `ca05c43` dark themes & Closed-Shop Floor Mode.
-2. **Batch-Commit Local `/handover` Doc Sync:** Upon user confirmation, commit the synced `shared/nail_salon_fairq_spec.txt`, `fairq_app.md`, and `.agents/rules/handover.md` (keeping `2026_12_19_19_10_33_IMG_8204.PNG`, `IMG_8206.PNG`, `IMG_8208.JPG` untracked).
+1. **Verify CI & Sideload Fresh `.ipa` (`0e92956`):** Confirm **iOS Build & XCTest** + **Build Unsigned .ipa** pass on `0e92956` and QA: **Sponsors** ad cards, updated plans (`Free 5`, `Standard $8/15`, `Pro $15/25`) + interactive `±25%` Membership column sizing, landscape tablet sticky Services 2-column + underlined tap-to-edit names, `Enable Streaming Server` under `Viewer(s)`, `1.0s` `"Done!"` toast, and theme-reactive `DefaultSalonLogoView`.
+2. **Milestone T12 — Real Banner Ads Integration (Google AdMob):** Follow the 5-step guide in `fairq_app.md` Milestone T12 (AdMob account & units -> `google-mobile-ads` SPM in `ios/project.yml` -> `GADApplicationIdentifier` & `SKAdNetworkItems` in `Info.plist` -> `AdMobBannerAdProvider` -> non-personalized `npa = "1"` ads + App Privacy disclosures).
+3. **Batch-Commit Local Doc Sync:** Upon user confirmation, commit `fairq_app.md` and `.agents/rules/handover.md` (keeping `IMG_*` untracked).
 3. **Header Logo Redesign (Deferred):** When ready, revisit replacing `DefaultSalonLogoView` in `FairQTheme.swift` using the minimalist fine-line Nano Banana 3 prompt/concepts.
 4. **⚠️ Remove Pre-Release QA Bypass Before App Store Release:** Delete `LiveDisplayManager.qaUnlockBypassEnabled` and all `TODO(PRE-RELEASE REMOVE)` blocks in `LiveDisplayManager.swift`, `LiveDisplaySettingsTabView.swift`, and `LiveDisplayTests.swift`.
 5. **Deploy `web/` Landing Page & Session Close Sync:** Swap `#app-store-soon` in `web/index.html` for the live App Store URL when published; stop any running dev server, close Antigravity, and wait until Google Drive for Desktop displays **"Everything is up to date"** before shutting down or switching PCs.

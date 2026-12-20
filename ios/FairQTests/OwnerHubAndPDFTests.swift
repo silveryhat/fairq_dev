@@ -106,18 +106,20 @@ final class OwnerHubAndPDFTests: XCTestCase {
             entitlementState: SalonEntitlementState(currentTier: .free)
         )
 
-        // Add 4 techs (Free cap = 4) with deterministic presets tech_f_01..04
+        // Add 5 techs (Free cap = 5) with deterministic presets tech_f_01..05
         let t1 = hub.addTechnician(displayName: "Tech 1", pin4: "1111")
         let t2 = hub.addTechnician(displayName: "Tech 2", pin4: "2222")
         let t3 = hub.addTechnician(displayName: "Tech 3", pin4: "3333")
         let t4 = hub.addTechnician(displayName: "Tech 4", pin4: "4444")
+        let t5 = hub.addTechnician(displayName: "Tech 5", pin4: "5555")
         XCTAssertEqual(t1?.presetId, "tech_f_01")
         XCTAssertEqual(t2?.presetId, "tech_f_02")
         XCTAssertEqual(t3?.presetId, "tech_f_03")
         XCTAssertEqual(t4?.presetId, "tech_f_04")
+        XCTAssertEqual(t5?.presetId, "tech_f_05")
 
-        // 5th tech blocked by Free quota (4)
-        XCTAssertNil(hub.addTechnician(displayName: "Tech 5", pin4: "5555"))
+        // 6th tech blocked by Free quota (5)
+        XCTAssertNil(hub.addTechnician(displayName: "Tech 6", pin4: "6666"))
 
         // Soft-delete blocked while tech has an active service
         liveQueue.clockIn(techId: t1!.id)
