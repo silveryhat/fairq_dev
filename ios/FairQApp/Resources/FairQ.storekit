@@ -75,7 +75,7 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "12.00",
+          "displayPrice" : "8.00",
           "familyShareable" : false,
           "groupNumber" : 2,
           "internalID" : "2000000001",
@@ -87,7 +87,7 @@
           },
           "localizations" : [
             {
-              "description" : "Up to 12 active technicians, no ads, and automatic encrypted cloud backup.",
+              "description" : "Up to 15 active technicians, no ads, and automatic encrypted cloud backup.",
               "displayName" : "FairQ Standard",
               "locale" : "en_US"
             }
@@ -105,7 +105,7 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "18.00",
+          "displayPrice" : "15.00",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "2000000002",

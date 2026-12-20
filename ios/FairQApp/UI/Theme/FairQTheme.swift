@@ -404,12 +404,14 @@ private struct SpaLotusEmblemShape: Shape {
 /// Default boutique nail-spa medallion logo rendered alongside the salon name.
 public struct DefaultSalonLogoView: View {
     public let size: CGFloat
+    @ObservedObject private var themeManager = FairQThemeManager.shared
 
     public init(size: CGFloat = 28) {
         self.size = size
     }
 
     public var body: some View {
+        let _ = themeManager.currentTheme
         ZStack {
             Circle()
                 .fill(
@@ -683,6 +685,7 @@ public enum FairQTimeZones {
 public struct FairQDoneToastOverlay: View {
     public let title: String
     public let isVisible: Bool
+    @ObservedObject private var themeManager = FairQThemeManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(title: String, isVisible: Bool) {
@@ -796,6 +799,7 @@ public struct FairQHeaderPillButton: View {
     public let style: Style
     public let isEnabled: Bool
     public let action: () -> Void
+    @ObservedObject private var themeManager = FairQThemeManager.shared
 
     public init(
         _ title: String,

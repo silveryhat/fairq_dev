@@ -21,8 +21,8 @@ public enum SubscriptionTier: String, Codable, Equatable, Comparable, CaseIterab
 
     public var technicianCap: Int {
         switch self {
-        case .free: return 4
-        case .standard: return 12
+        case .free: return 5
+        case .standard: return 15
         case .pro: return 25
         }
     }

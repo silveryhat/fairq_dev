@@ -200,7 +200,7 @@ final class BackupAndResetTests: XCTestCase {
         }
 
         // 2. Cross-platform offline restore (Android -> iOS, Pro backup, 6 techs):
-        //    NEVER trusts foreign tier or restore_date -> resolves to Free (cap 4) & pauses excess 2 techs, resets cloud flags!
+        //    NEVER trusts foreign tier or restore_date -> resolves to Free (cap 5) & pauses excess 1 tech, resets cloud flags!
         let androidPayload = try makeSamplePayload(sourcePlatform: "android", tier: .pro, cloudEnabled: true, techCount: 6)
         let androidArchive = try OfflineBackupArchiveService.exportArchive(payload: androidPayload, password: "Pass123", iterations: 1_000)
         var freshCatC = CategoryCEntitlementCache()
@@ -217,7 +217,7 @@ final class BackupAndResetTests: XCTestCase {
         XCTAssertFalse(crossPlatformOut.restoredPayload.cloudBackupEnabled)
         XCTAssertEqual(crossPlatformOut.resolvedTier, .free)
         XCTAssertEqual(crossPlatformOut.finalSalonState.currentTier, .free)
-        XCTAssertEqual(crossPlatformOut.finalSalonState.activeTechnicianCount, 4)
+        XCTAssertEqual(crossPlatformOut.finalSalonState.activeTechnicianCount, 5)
         XCTAssertNil(freshCatC.restoreDate)
     }
 

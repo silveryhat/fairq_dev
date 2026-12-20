@@ -16,6 +16,8 @@ public struct LiveQueueScreen: View {
     @State private var expandDismissTask: Task<Void, Never>?
     public var customHeaderTitle: String?
     public var liveDisplayManager: LiveDisplayManager?
+    public var adProvider: (any BannerAdProvider)?
+    public var showSponsorsBanner: Bool
     public var onOpenOwnerHub: (() -> Void)?
     public var onOpenTechPortal: (() -> Void)?
     public var onOpenUpgradeToPro: (() -> Void)?
@@ -26,6 +28,8 @@ public struct LiveQueueScreen: View {
         viewModel: LiveQueueViewModel,
         customHeaderTitle: String? = nil,
         liveDisplayManager: LiveDisplayManager? = nil,
+        adProvider: (any BannerAdProvider)? = nil,
+        showSponsorsBanner: Bool = false,
         onOpenOwnerHub: (() -> Void)? = nil,
         onOpenTechPortal: (() -> Void)? = nil,
         onOpenUpgradeToPro: (() -> Void)? = nil,
@@ -35,6 +39,8 @@ public struct LiveQueueScreen: View {
         self.viewModel = viewModel
         self.customHeaderTitle = customHeaderTitle
         self.liveDisplayManager = liveDisplayManager
+        self.adProvider = adProvider
+        self.showSponsorsBanner = showSponsorsBanner
         self.onOpenOwnerHub = onOpenOwnerHub
         self.onOpenTechPortal = onOpenTechPortal
         self.onOpenUpgradeToPro = onOpenUpgradeToPro
@@ -87,6 +93,19 @@ public struct LiveQueueScreen: View {
                     smartphonePortraitWorkspace(availableHeight: max(360, geo.size.height - 96))
                 } else {
                     smartphoneLandscapeWorkspace(size: geo.size)
+                }
+
+                if showSponsorsBanner && onDemoCTA == nil, let adProvider {
+                    SponsorsAdCardView(
+                        title: localization.string(for: "ads.sponsors.title"),
+                        placeholderText: localization.string(for: "ads.sponsors.placeholder"),
+                        provider: adProvider,
+                        adUnitID: "fairq-full-mode-banner",
+                        isAllowed: true,
+                        compact: true
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                 }
 
                 Divider().background(FairQTheme.borderWarm)

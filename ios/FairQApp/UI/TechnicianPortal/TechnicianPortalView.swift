@@ -242,6 +242,21 @@ private struct AuthenticatedTechnicianPortalView: View {
 
             Divider().background(FairQTheme.borderWarm)
 
+            // Free-tier online-only Sponsors Card at top of each tab (hidden when paid, offline, or PIN form open)
+            if viewModel.shouldShowBannerAd(isOnline: isOnline) {
+                SponsorsAdCardView(
+                    title: localization.string(for: "ads.sponsors.title"),
+                    placeholderText: localization.string(for: "ads.sponsors.placeholder"),
+                    provider: viewModel.adProvider,
+                    adUnitID: "fairq-tech-portal-banner",
+                    isAllowed: true
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+                .background(FairQTheme.ivoryBackground)
+            }
+
             // Tab Content
             Group {
                 switch viewModel.selectedTab {
@@ -250,13 +265,6 @@ private struct AuthenticatedTechnicianPortalView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // Free-tier online-only Banner Ad Slot (hidden when paid, offline, or PIN form open)
-            BannerAdSlotView(
-                provider: viewModel.adProvider,
-                adUnitID: "fairq-tech-portal-banner",
-                isAllowed: viewModel.shouldShowBannerAd(isOnline: isOnline)
-            )
         }
         .background(FairQTheme.ivoryBackground.ignoresSafeArea())
         .onAppear {

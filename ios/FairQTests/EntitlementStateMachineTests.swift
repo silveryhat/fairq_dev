@@ -142,7 +142,7 @@ final class EntitlementStateMachineTests: XCTestCase {
 
     func testDeferredDowngradeCompletesAtMidnightAndAutoUnlockOnStrictCapIncrease() {
         var cache = CategoryCEntitlementCache(storeVerifiedTier: .standard, lastSeenTimestamp: t0)
-        // 6 active technicians, 2 currently clocked in -> downgrade to Free (cap 4) MUST defer!
+        // 6 active technicians, 2 currently clocked in -> downgrade to Free (cap 5) MUST defer!
         var salon = SalonEntitlementState(currentTier: .standard, technicians: makeTechs(count: 6, clockedInCount: 2))
 
         let expiredSnapshot = StoreEntitlementSnapshot(
@@ -154,7 +154,7 @@ final class EntitlementStateMachineTests: XCTestCase {
         XCTAssertEqual(deferredRes.downgradeOutcome, .deferredPendingDowngrade(targetTier: .free))
         XCTAssertEqual(salon.currentTier, .standard)
         XCTAssertEqual(salon.pendingDowngradeTier, .free)
-        XCTAssertEqual(salon.effectiveTechnicianCap, 4)
+        XCTAssertEqual(salon.effectiveTechnicianCap, 5)
         XCTAssertTrue(salon.cloudBackupUploadsPaused)
         XCTAssertNotNil(cache.lastStoreExpiredAt)
 
@@ -165,16 +165,16 @@ final class EntitlementStateMachineTests: XCTestCase {
         let midnightRes = EntitlementStateMachine.applyOfflineCheck(cache: &cache, salonState: &salon, now: t0 + 2 * day)
         XCTAssertEqual(
             midnightRes.downgradeOutcome,
-            .completedImmediately(targetTier: .free, pausedTechIds: ["tech-05", "tech-06"])
+            .completedImmediately(targetTier: .free, pausedTechIds: ["tech-06"])
         )
         XCTAssertEqual(salon.currentTier, .free)
         XCTAssertNil(salon.pendingDowngradeTier)
-        XCTAssertEqual(salon.activeTechnicianCount, 4)
+        XCTAssertEqual(salon.activeTechnicianCount, 5)
         XCTAssertTrue(midnightRes.freeTierAdsEnabled)
-        // Oldest 4 remain active; tech-05 & tech-06 moved to paused_downgrade
-        XCTAssertEqual(salon.technicians.filter { $0.activeStatus == .pausedDowngrade }.map(\.id), ["tech-05", "tech-06"])
+        // Oldest 5 remain active; tech-06 moved to paused_downgrade
+        XCTAssertEqual(salon.technicians.filter { $0.activeStatus == .pausedDowngrade }.map(\.id), ["tech-06"])
 
-        // Resubscribe to Standard (cap 12 > previous cap 4) -> auto-unlocks tech-05 & tech-06!
+        // Resubscribe to Standard (cap 15 > previous cap 5) -> auto-unlocks tech-06!
         let resubSnapshot = StoreEntitlementSnapshot(
             tier: .standard,
             status: .subscribed,
@@ -184,7 +184,7 @@ final class EntitlementStateMachineTests: XCTestCase {
         )
         let resubRes = EntitlementStateMachine.applyOnlineRefresh(snapshot: resubSnapshot, cache: &cache, salonState: &salon)
         XCTAssertEqual(resubRes.effectiveSalonTier, .standard)
-        XCTAssertEqual(resubRes.autoUnlockedTechIds, ["tech-05", "tech-06"])
+        XCTAssertEqual(resubRes.autoUnlockedTechIds, ["tech-06"])
         XCTAssertEqual(salon.activeTechnicianCount, 6)
 
         // Same-cap renewal (Standard -> Standard) does NOT auto-unlock a paused tech

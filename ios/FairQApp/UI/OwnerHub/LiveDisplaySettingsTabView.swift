@@ -232,24 +232,6 @@ public struct LiveDisplaySettingsTabView: View {
                     activeSection: $activeSectionId
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Toggle(
-                            localization.string(for: "live_display.toggle.enable"),
-                            isOn: Binding(
-                                get: { manager.isEnabled },
-                                set: { newVal in
-                                    activeSectionId = "live.status"
-                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                                        _ = manager.setEnabled(newVal)
-                                    }
-                                }
-                            )
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(FairQTheme.espresso)
-                        .tint(FairQTheme.sageTeal)
-
-                        Divider()
-
                         HStack {
                             Text(localization.string(for: "live_display.status.label"))
                                 .foregroundColor(FairQTheme.espresso)
@@ -288,6 +270,24 @@ public struct LiveDisplaySettingsTabView: View {
                             }
                             .buttonStyle(.plain)
                         }
+
+                        Divider()
+
+                        Toggle(
+                            localization.string(for: "live_display.toggle.enable"),
+                            isOn: Binding(
+                                get: { manager.isEnabled },
+                                set: { newVal in
+                                    activeSectionId = "live.status"
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                                        _ = manager.setEnabled(newVal)
+                                    }
+                                }
+                            )
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(FairQTheme.espresso)
+                        .tint(FairQTheme.sageTeal)
 
                         if manager.isEnabled {
                             Divider()

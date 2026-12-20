@@ -35,6 +35,7 @@ public struct OwnerHubView: View {
     @State private var servicePendingDelete: CatalogServiceOption?
     @State private var showCreatedDoneToast: Bool = false
     @State private var doneToastDismissTask: Task<Void, Never>?
+    @State private var focusedPlanIsPro: Bool? = nil
 
     public init(
         viewModel: OwnerHubViewModel,
@@ -96,12 +97,32 @@ public struct OwnerHubView: View {
 
                 Divider().background(FairQTheme.borderWarm)
 
+                let showSponsors = viewModel.entitlementState.currentTier == .free
+                    && isOnline
+                    && shareFileItem == nil
+                    && !showOfferCodeSheet
+                    && editingTech == nil
+                    && editingService == nil
+                if showSponsors {
+                    SponsorsAdCardView(
+                        title: localization.string(for: "ads.sponsors.title"),
+                        placeholderText: localization.string(for: "ads.sponsors.placeholder"),
+                        provider: viewModel.adProvider,
+                        adUnitID: "fairq-owner-hub-banner",
+                        isAllowed: true
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                    .background(FairQTheme.ivoryBackground)
+                }
+
                 // Active Tab Content
                 Group {
                     switch viewModel.selectedTab {
                     case .salonInfo: salonInfoTab
                     case .technicians: techniciansTab(containerSize: geo.size)
-                    case .services: servicesTab
+                    case .services: servicesTab(containerSize: geo.size)
                     case .history: historyTab
                     case .liveDisplay:
                         if let manager = liveDisplayManager {
@@ -120,7 +141,7 @@ public struct OwnerHubView: View {
                                 viewModel.selectedTab = .membership
                             }
                         }
-                    case .membership: membershipTab
+                    case .membership: membershipTab(containerSize: geo.size)
                     case .backupAndReset:
                         Tab6BackupAndResetView(
                             viewModel: viewModel,
@@ -153,23 +174,6 @@ public struct OwnerHubView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                 }
-
-                // Free-tier online-only Banner Ad Slot (collapses with zero gap when paid/offline/sensitive screen or modal open)
-                BannerAdSlotView(
-                    provider: viewModel.adProvider,
-                    adUnitID: "fairq-owner-hub-banner",
-                    isAllowed: AdVisibilityPolicy.shouldShowBannerAd(
-                        currentTier: viewModel.entitlementState.currentTier,
-                        screen: .authenticatedOwnerHub,
-                        isOnline: isOnline,
-                        isSensitiveModalOrSheetOpen: shareFileItem != nil
-                            || showOfferCodeSheet
-                            || editingTech != nil
-                            || editingService != nil
-                            || viewModel.selectedTab == .membership
-                            || viewModel.selectedTab == .backupAndReset
-                    )
-                )
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .background(FairQTheme.ivoryBackground.ignoresSafeArea())
@@ -269,7 +273,7 @@ public struct OwnerHubView: View {
         }
         doneToastDismissTask = Task { @MainActor in
             do {
-                try await Task.sleep(nanoseconds: 1_350_000_000)
+                try await Task.sleep(nanoseconds: 1_000_000_000)
             } catch {
                 // Cancelled when another creation toast is triggered or view disappears.
                 return
@@ -285,6 +289,7 @@ public struct OwnerHubView: View {
         return Button {
             viewModel.selectedTab = tab
             activeSectionId = nil
+            focusedPlanIsPro = nil
         } label: {
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -1166,180 +1171,192 @@ public struct OwnerHubView: View {
 
     // MARK: - Services Tab
 
-    private var servicesTab: some View {
+    private func servicesTab(containerSize: CGSize) -> some View {
+        let isLandscapeTablet = horizontalSizeClass == .regular && containerSize.width > containerSize.height
         let canSaveService = TextNormalizer.normalizeSingleLine(newServiceName) != nil
+        let sortedServices = viewModel.liveQueue.catalogServices.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
 
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                SalonSettingsSectionCard(
-                    id: "services.add",
-                    title: localization.string(for: "settings.services.section.add"),
-                    activeSection: $activeSectionId
-                ) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            fieldTitle(localization.string(for: "settings.services.field.name"))
-                            styledTextField(
-                                localization.string(for: "settings.services.field.name"),
-                                text: $newServiceName
+        let addServiceCard = SalonSettingsSectionCard(
+            id: "services.add",
+            title: localization.string(for: "settings.services.section.add"),
+            activeSection: $activeSectionId
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    fieldTitle(localization.string(for: "settings.services.field.name"))
+                    styledTextField(
+                        localization.string(for: "settings.services.field.name"),
+                        text: $newServiceName
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        fieldTitle(localization.string(for: "settings.services.field.price"))
+                        Spacer()
+                        Text("$\(Int(newServicePriceDollars.rounded()))")
+                            .font(.subheadline.bold().monospacedDigit())
+                            .foregroundColor(FairQTheme.sageTeal)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(FairQTheme.ivoryBackground)
+                            .cornerRadius(7)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
                             )
-                        }
+                    }
+                    Slider(value: $newServicePriceDollars, in: 1...250, step: 1) {
+                        Text(localization.string(for: "settings.services.field.price"))
+                    } minimumValueLabel: {
+                        Text("$1")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                    } maximumValueLabel: {
+                        Text("$250")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(FairQTheme.espressoSecondary)
+                    }
+                    .tint(FairQTheme.sageTeal)
+                }
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                fieldTitle(localization.string(for: "settings.services.field.price"))
-                                Spacer()
-                                Text("$\(Int(newServicePriceDollars.rounded()))")
-                                    .font(.subheadline.bold().monospacedDigit())
+                VStack(alignment: .leading, spacing: 6) {
+                    fieldTitle(localization.string(for: "settings.services.field.station"))
+                    StationPhotoSegmentedControl(
+                        selection: $newServiceStation,
+                        furnitureStore: viewModel.liveQueue.furnitureStore,
+                        onSelect: { activeSectionId = "services.add" }
+                    )
+                }
+
+                if let err = viewModel.lastErrorMessage {
+                    Text(err)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.red)
+                }
+
+                Button {
+                    activeSectionId = "services.add"
+                    let cents = Int(newServicePriceDollars.rounded()) * 100
+                    if viewModel.addService(
+                        name: newServiceName,
+                        priceCents: cents,
+                        stationType: newServiceStation,
+                        categoryName: SalonConstants.protectedCategoryCanonicalName
+                    ) {
+                        newServiceName = ""
+                        FairQKeyboardDismiss.dismiss()
+                        triggerCreatedDoneToast()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Spacer()
+                        Image(systemName: "plus.circle.fill")
+                        Text(localization.string(for: "settings.services.action.save"))
+                            .font(.subheadline.bold())
+                        Spacer()
+                    }
+                    .foregroundColor(.white)
+                    .frame(minHeight: 46)
+                    .background(canSaveService ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
+                    .cornerRadius(10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSaveService)
+            }
+        }
+
+        let catalogCard = SalonSettingsSectionCard(
+            id: "services.catalog",
+            title: localization.string(
+                for: "settings.services.section.catalog",
+                params: ["count": "\(sortedServices.count)"]
+            ),
+            activeSection: $activeSectionId
+        ) {
+            VStack(spacing: 0) {
+                ForEach(Array(sortedServices.enumerated()), id: \.element.id) { idx, svc in
+                    HStack(spacing: 12) {
+                        StationIconPhotoView(
+                            stationType: svc.stationType,
+                            furnitureStore: viewModel.liveQueue.furnitureStore,
+                            size: 36
+                        )
+                        .padding(4)
+                        .background(FairQTheme.ivoryBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                        )
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Button {
+                                activeSectionId = "services.catalog"
+                                editingService = svc
+                            } label: {
+                                Text(svc.name)
+                                    .font(.subheadline.bold())
+                                    .underline()
                                     .foregroundColor(FairQTheme.sageTeal)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(FairQTheme.ivoryBackground)
-                                    .cornerRadius(7)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                                    )
+                                    .multilineTextAlignment(.leading)
                             }
-                            Slider(value: $newServicePriceDollars, in: 1...250, step: 1) {
-                                Text(localization.string(for: "settings.services.field.price"))
-                            } minimumValueLabel: {
-                                Text("$1")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundColor(FairQTheme.espressoSecondary)
-                            } maximumValueLabel: {
-                                Text("$250")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundColor(FairQTheme.espressoSecondary)
-                            }
-                            .tint(FairQTheme.sageTeal)
+                            .buttonStyle(.plain)
+                            Text(Self.formatCatalogPrice(cents: svc.priceCents))
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(FairQTheme.espressoSecondary)
                         }
+                        Spacer()
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            fieldTitle(localization.string(for: "settings.services.field.station"))
-                            StationPhotoSegmentedControl(
-                                selection: $newServiceStation,
-                                furnitureStore: viewModel.liveQueue.furnitureStore,
-                                onSelect: { activeSectionId = "services.add" }
-                            )
-                        }
-
-                        if let err = viewModel.lastErrorMessage {
-                            Text(err)
+                        Button(role: .destructive) {
+                            activeSectionId = "services.catalog"
+                            servicePendingDelete = svc
+                        } label: {
+                            Text(localization.string(for: "settings.tech.action.delete"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundColor(.red)
-                        }
-
-                        Button {
-                            activeSectionId = "services.add"
-                            let cents = Int(newServicePriceDollars.rounded()) * 100
-                            if viewModel.addService(
-                                name: newServiceName,
-                                priceCents: cents,
-                                stationType: newServiceStation,
-                                categoryName: SalonConstants.protectedCategoryCanonicalName
-                            ) {
-                                newServiceName = ""
-                                FairQKeyboardDismiss.dismiss()
-                                triggerCreatedDoneToast()
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Spacer()
-                                Image(systemName: "plus.circle.fill")
-                                Text(localization.string(for: "settings.services.action.save"))
-                                    .font(.subheadline.bold())
-                                Spacer()
-                            }
-                            .foregroundColor(.white)
-                            .frame(minHeight: 46)
-                            .background(canSaveService ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.35))
-                            .cornerRadius(10)
-                            .contentShape(Rectangle())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.red.opacity(0.08))
+                                .cornerRadius(7)
+                                .frame(minWidth: 44, minHeight: 38)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(!canSaveService)
                     }
-                }
+                    .padding(.vertical, 8)
 
-                let sortedServices = viewModel.liveQueue.catalogServices.sorted {
-                    $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-                }
-                SalonSettingsSectionCard(
-                    id: "services.catalog",
-                    title: localization.string(
-                        for: "settings.services.section.catalog",
-                        params: ["count": "\(sortedServices.count)"]
-                    ),
-                    activeSection: $activeSectionId
-                ) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(sortedServices.enumerated()), id: \.element.id) { idx, svc in
-                            HStack(spacing: 12) {
-                                StationIconPhotoView(
-                                    stationType: svc.stationType,
-                                    furnitureStore: viewModel.liveQueue.furnitureStore,
-                                    size: 36
-                                )
-                                .padding(4)
-                                .background(FairQTheme.ivoryBackground)
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                                )
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(svc.name)
-                                        .font(.subheadline.bold())
-                                        .foregroundColor(FairQTheme.espresso)
-                                    Text(Self.formatCatalogPrice(cents: svc.priceCents))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                }
-                                Spacer()
-                                Button {
-                                    activeSectionId = "services.catalog"
-                                    editingService = svc
-                                } label: {
-                                    Text(localization.string(for: "settings.tech.action.edit"))
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(FairQTheme.sageTeal)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(FairQTheme.sageTeal.opacity(0.12))
-                                        .cornerRadius(7)
-                                        .frame(minWidth: 44, minHeight: 38)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                Button(role: .destructive) {
-                                    activeSectionId = "services.catalog"
-                                    servicePendingDelete = svc
-                                } label: {
-                                    Text(localization.string(for: "settings.tech.action.delete"))
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(.red)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color.red.opacity(0.08))
-                                        .cornerRadius(7)
-                                        .frame(minWidth: 44, minHeight: 38)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.vertical, 8)
-
-                            if idx < sortedServices.count - 1 {
-                                Divider()
-                            }
-                        }
+                    if idx < sortedServices.count - 1 {
+                        Divider()
                     }
                 }
             }
-            .padding(16)
+        }
+
+        return Group {
+            if isLandscapeTablet {
+                HStack(alignment: .top, spacing: 18) {
+                    addServiceCard
+                        .frame(maxWidth: .infinity, alignment: .top)
+                    ScrollView {
+                        catalogCard
+                            .padding(.bottom, 16)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(16)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        addServiceCard
+                        catalogCard
+                    }
+                    .padding(16)
+                }
+            }
         }
         .background(FairQTheme.ivoryBackground)
     }
@@ -1497,7 +1514,7 @@ public struct OwnerHubView: View {
 
     // MARK: - Membership Tab
 
-    private var membershipTab: some View {
+    private func membershipTab(containerSize: CGSize) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SalonSettingsSectionCard(
@@ -1540,17 +1557,41 @@ public struct OwnerHubView: View {
                 ) {
                     Group {
                         if horizontalSizeClass == .regular {
+                            let availableWidth = max(320, containerSize.width - 80)
+                            let stdFactor: CGFloat = focusedPlanIsPro == false ? 0.625 : (focusedPlanIsPro == true ? 0.375 : 0.5)
+                            let proFactor: CGFloat = focusedPlanIsPro == true ? 0.625 : (focusedPlanIsPro == false ? 0.375 : 0.5)
                             HStack(alignment: .top, spacing: 16) {
                                 membershipPlanCard(isPro: false)
-                                    .frame(maxWidth: .infinity)
+                                    .frame(width: availableWidth * stdFactor)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+                                            activeSectionId = "membership.plans"
+                                            focusedPlanIsPro = false
+                                        }
+                                    }
                                 membershipPlanCard(isPro: true)
-                                    .frame(maxWidth: .infinity)
+                                    .frame(width: availableWidth * proFactor)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+                                            activeSectionId = "membership.plans"
+                                            focusedPlanIsPro = true
+                                        }
+                                    }
                             }
                         } else {
                             VStack(spacing: 16) {
                                 membershipPlanCard(isPro: false)
                                 membershipPlanCard(isPro: true)
                             }
+                        }
+                    }
+                }
+                .onChange(of: activeSectionId) { newSection in
+                    if newSection != "membership.plans", focusedPlanIsPro != nil {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+                            focusedPlanIsPro = nil
                         }
                     }
                 }
@@ -1628,11 +1669,11 @@ public struct OwnerHubView: View {
         let targetTier: SubscriptionTier = isPro ? .pro : .standard
         let isCurrent = (viewModel.entitlementState.currentTier == targetTier)
         let title = isPro ? "Pro" : "Standard"
-        let price = isPro ? "$18" : "$12"
+        let price = isPro ? "$15" : "$8"
         let subtitle = isPro
             ? localization.string(for: "settings.membership.pro_subtitle")
             : localization.string(for: "settings.membership.standard_subtitle")
-        let previewTechCount = isPro ? 20 : 10
+        let previewTechCount = isPro ? 20 : 12
         let previewTechs = sampleMembershipPreviewTechnicians(isPro: isPro)
         let benefits: [String] = isPro
             ? [

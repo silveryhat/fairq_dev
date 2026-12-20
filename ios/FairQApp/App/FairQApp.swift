@@ -120,6 +120,8 @@ struct FairQApp: App {
                                 LiveQueueScreen(
                                     viewModel: liveQueueViewModel,
                                     liveDisplayManager: liveDisplayManager,
+                                    adProvider: ownerHubViewModel.adProvider,
+                                    showSponsorsBanner: ownerHubViewModel.entitlementState.currentTier == .free,
                                     onOpenOwnerHub: {
                                         presentOwnerAuthenticatedHub(tab: .salonInfo)
                                     },
