@@ -170,7 +170,7 @@ public struct QuickSetupWizardView: View {
                                             .foregroundColor(FairQTheme.espressoSecondary)
                                             .fixedSize(horizontal: false, vertical: true)
                                         Picker(localization.string(for: "setup.timezone.label"), selection: $timezoneId) {
-                                            ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { tz in
+                                            ForEach(FairQTimeZones.americaAndCanadaIdentifiers(including: timezoneId), id: \.self) { tz in
                                                 Text(tz).tag(tz)
                                             }
                                         }

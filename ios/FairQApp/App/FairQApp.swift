@@ -178,6 +178,7 @@ struct FairQApp: App {
             }
             .environmentObject(localization)
             .preferredColorScheme(themeManager.currentTheme.isDark ? .dark : .light)
+            .fairQAutoDismissKeyboard()
             .onAppear {
                 liveDisplayManager.isLiveQueueRouteActive = (onboardingCoordinator.route == .liveQueue)
             }
@@ -252,7 +253,7 @@ private struct PortalOverlayContainer<Content: View>: View {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .stroke(FairQTheme.borderWarm, lineWidth: 1)
                 )
-                .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
+                .shadow(color: Color.black.opacity(0.22), radius: 16, x: 6, y: 8)
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
         }
     }

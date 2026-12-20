@@ -603,44 +603,42 @@ private struct ChangeMyPinModalView: View {
                 }
             }
         ) {
-            ScrollView {
-                VStack(spacing: 18) {
-                    VStack(spacing: 16) {
-                        Text(
-                            isConfirmStep
-                                ? localization.string(for: "portal.profile.confirm_pin")
-                                : localization.string(for: "portal.profile.new_pin")
-                        )
-                        .font(.headline)
-                        .foregroundColor(FairQTheme.espresso)
-
-                        if let errorMessage {
-                            Text(errorMessage)
-                                .font(.caption.bold())
-                                .foregroundColor(.red)
-                                .multilineTextAlignment(.center)
-                        }
-
-                        FairQPinDotsView(
-                            count: isConfirmStep ? confirmPin.count : firstPin.count,
-                            length: 4,
-                            reduceMotion: reduceMotion
-                        )
-
-                        FairQNumericKeypad(reduceMotion: reduceMotion, onKeyTap: handleKeyTap)
-                    }
-                    .padding(20)
-                    .frame(maxWidth: 420)
-                    .background(FairQTheme.cardSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+            GeometryReader { geo in
+                VStack(spacing: 14) {
+                    Text(
+                        isConfirmStep
+                            ? localization.string(for: "portal.profile.confirm_pin")
+                            : localization.string(for: "portal.profile.new_pin")
                     )
-                    .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+                    .font(.headline)
+                    .foregroundColor(FairQTheme.espresso)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption.bold())
+                            .foregroundColor(.red)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    FairQPinDotsView(
+                        count: isConfirmStep ? confirmPin.count : firstPin.count,
+                        length: 4,
+                        reduceMotion: reduceMotion
+                    )
+
+                    FairQNumericKeypad(reduceMotion: reduceMotion, onKeyTap: handleKeyTap)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(18)
+                .padding(16)
+                .frame(width: geo.size.width * 0.95, height: geo.size.height * 0.95)
+                .background(FairQTheme.cardSurface)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

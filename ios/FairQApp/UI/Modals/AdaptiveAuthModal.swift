@@ -89,9 +89,9 @@ public struct AdaptiveAuthModalView: View {
 
             Divider().background(FairQTheme.borderWarm)
 
-            ScrollView {
-                VStack(spacing: 18) {
-                    VStack(spacing: 16) {
+            if usesNumericKeypad {
+                GeometryReader { geo in
+                    VStack(spacing: 14) {
                         if isDualPin {
                             FairQSegmentedControl(
                                 selection: $useOwnerMode,
@@ -116,12 +116,10 @@ public struct AdaptiveAuthModalView: View {
                                 .padding(.horizontal)
                         }
 
-                        if usesNumericKeypad {
-                            FairQPinDotsView(count: inputText.count, length: targetPinLength, reduceMotion: reduceMotion)
-                            FairQNumericKeypad(reduceMotion: reduceMotion, onKeyTap: handleKeyTap)
-                        } else {
-                            fullKeyboardCredentialView
-                        }
+                        FairQPinDotsView(count: inputText.count, length: targetPinLength, reduceMotion: reduceMotion)
+
+                        FairQNumericKeypad(reduceMotion: reduceMotion, onKeyTap: handleKeyTap)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         if let ctx = activePromptContext, ctx.allowsBiometrics, authService.isBiometricsEnabled() {
                             Button {
@@ -130,7 +128,7 @@ public struct AdaptiveAuthModalView: View {
                                 Label("Use Face ID / Touch ID", systemImage: "faceid")
                                     .font(.subheadline.bold())
                                     .foregroundColor(FairQTheme.sageTeal)
-                                    .padding(.top, 4)
+                                    .padding(.top, 2)
                             }
                             .buttonStyle(.plain)
                         }
@@ -150,8 +148,8 @@ public struct AdaptiveAuthModalView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(20)
-                    .frame(maxWidth: 420)
+                    .padding(16)
+                    .frame(width: geo.size.width * 0.95, height: geo.size.height * 0.95)
                     .background(FairQTheme.cardSurface)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
@@ -159,12 +157,83 @@ public struct AdaptiveAuthModalView: View {
                             .stroke(FairQTheme.borderWarm, lineWidth: 1)
                     )
                     .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(18)
+                .background(FairQTheme.ivoryBackground)
+            } else {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        VStack(spacing: 16) {
+                            if isDualPin {
+                                FairQSegmentedControl(
+                                    selection: $useOwnerMode,
+                                    options: [
+                                        (false, "Technician PIN"),
+                                        (true, "Owner Auth")
+                                    ],
+                                    onSelect: {
+                                        inputText = ""
+                                        useRecoveryKeyMode = false
+                                        errorMessage = nil
+                                        timerController.recordActivity()
+                                    }
+                                )
+                            }
+
+                            if let errorMessage {
+                                Text(errorMessage)
+                                    .font(.caption.bold())
+                                    .foregroundColor(.red)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal)
+                            }
+
+                            fullKeyboardCredentialView
+
+                            if let ctx = activePromptContext, ctx.allowsBiometrics, authService.isBiometricsEnabled() {
+                                Button {
+                                    triggerBiometrics(context: ctx)
+                                } label: {
+                                    Label("Use Face ID / Touch ID", systemImage: "faceid")
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(FairQTheme.sageTeal)
+                                        .padding(.top, 4)
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            if activeOwnerMode != nil {
+                                Button {
+                                    useRecoveryKeyMode.toggle()
+                                    inputText = ""
+                                    errorMessage = nil
+                                    timerController.recordActivity()
+                                } label: {
+                                    Text(useRecoveryKeyMode ? "Back to Owner PIN / Passcode" : localization.string(for: "auth.forgot_pin"))
+                                        .font(.caption.bold())
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                        .padding(.top, 2)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(20)
+                        .frame(maxWidth: 420)
+                        .background(FairQTheme.cardSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(18)
+                }
+                .background(FairQTheme.ivoryBackground)
             }
-            .background(FairQTheme.ivoryBackground)
         }
+        .fairQAutoDismissKeyboard()
         .onAppear {
             if case .ownerOnly = request.mode {
                 useOwnerMode = true
@@ -339,9 +408,10 @@ public struct FairQNumericKeypad: View {
                             onKeyTap(key)
                         } label: {
                             Text(key)
-                                .font(.title2.bold())
+                                .font(.title.bold())
                                 .foregroundColor(FairQTheme.espresso)
-                                .frame(width: 72, height: 56)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(minHeight: 52)
                         }
                         .buttonStyle(NumericKeypadButtonStyle(reduceMotion: reduceMotion))
                     }
@@ -358,17 +428,23 @@ private struct NumericKeypadButtonStyle: ButtonStyle {
         configuration.label
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(configuration.isPressed ? FairQTheme.sageTeal.opacity(0.28) : FairQTheme.chromeSurface)
+                    .fill(configuration.isPressed ? FairQTheme.sageTeal.opacity(0.42) : FairQTheme.chromeSurface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(
                         configuration.isPressed ? FairQTheme.sageTeal : FairQTheme.borderWarm.opacity(0.65),
-                        lineWidth: configuration.isPressed ? 1.8 : 1
+                        lineWidth: configuration.isPressed ? 2.4 : 1
                     )
             )
-            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.92 : 1.0))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+            .shadow(
+                color: configuration.isPressed ? FairQTheme.sageTeal.opacity(0.55) : .clear,
+                radius: configuration.isPressed ? 12 : 0,
+                x: 0,
+                y: 0
+            )
+            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.94 : 1.0))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

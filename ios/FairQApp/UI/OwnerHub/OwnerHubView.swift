@@ -31,6 +31,10 @@ public struct OwnerHubView: View {
     @State private var shareFileItem: OwnerHubShareFile?
     @State private var showOfferCodeSheet: Bool = false
     @State private var backupErrorMessage: String?
+    @State private var techPendingDelete: QueuedTechnician?
+    @State private var servicePendingDelete: CatalogServiceOption?
+    @State private var showCreatedDoneToast: Bool = false
+    @State private var doneToastDismissTask: Task<Void, Never>?
 
     public init(
         viewModel: OwnerHubViewModel,
@@ -169,6 +173,58 @@ public struct OwnerHubView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .background(FairQTheme.ivoryBackground.ignoresSafeArea())
+            .overlay {
+                FairQDoneToastOverlay(
+                    title: localization.string(for: "settings.created.done_toast"),
+                    isVisible: showCreatedDoneToast
+                )
+            }
+        }
+        .alert(
+            localization.string(for: "settings.tech.delete_confirm_title"),
+            isPresented: Binding(
+                get: { techPendingDelete != nil },
+                set: { if !$0 { techPendingDelete = nil } }
+            ),
+            presenting: techPendingDelete
+        ) { tech in
+            Button(localization.string(for: "common.cancel"), role: .cancel) {
+                techPendingDelete = nil
+            }
+            Button(localization.string(for: "settings.tech.action.delete"), role: .destructive) {
+                _ = viewModel.softDeleteTechnician(techId: tech.id)
+                techPendingDelete = nil
+            }
+        } message: { tech in
+            Text(
+                localization.string(
+                    for: "settings.tech.delete_confirm_message",
+                    params: ["name": tech.displayName]
+                )
+            )
+        }
+        .alert(
+            localization.string(for: "settings.services.delete_confirm_title"),
+            isPresented: Binding(
+                get: { servicePendingDelete != nil },
+                set: { if !$0 { servicePendingDelete = nil } }
+            ),
+            presenting: servicePendingDelete
+        ) { svc in
+            Button(localization.string(for: "common.cancel"), role: .cancel) {
+                servicePendingDelete = nil
+            }
+            Button(localization.string(for: "settings.tech.action.delete"), role: .destructive) {
+                viewModel.deleteService(id: svc.id)
+                servicePendingDelete = nil
+            }
+        } message: { svc in
+            Text(
+                localization.string(
+                    for: "settings.services.delete_confirm_message",
+                    params: ["name": svc.name]
+                )
+            )
         }
         .sheet(item: $shareFileItem) { item in
             ActivityShareSheet(items: [item.url])
@@ -203,6 +259,24 @@ public struct OwnerHubView: View {
                 }
             )
             .environmentObject(localization)
+        }
+    }
+
+    private func triggerCreatedDoneToast() {
+        doneToastDismissTask?.cancel()
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            showCreatedDoneToast = true
+        }
+        doneToastDismissTask = Task { @MainActor in
+            do {
+                try await Task.sleep(nanoseconds: 1_350_000_000)
+            } catch {
+                // Cancelled when another creation toast is triggered or view disappears.
+                return
+            }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
+                showCreatedDoneToast = false
+            }
         }
     }
 
@@ -280,7 +354,7 @@ public struct OwnerHubView: View {
                                     get: { viewModel.timezoneIdentifier },
                                     set: { viewModel.updateTimezone(to: $0) }
                                 ),
-                                options: TimeZone.knownTimeZoneIdentifiers.map { ($0, $0) },
+                                options: FairQTimeZones.americaAndCanadaIdentifiers(including: viewModel.timezoneIdentifier).map { ($0, $0) },
                                 isBoldTitle: true,
                                 onSelect: { activeSectionId = "salon.identity" }
                             )
@@ -828,6 +902,7 @@ public struct OwnerHubView: View {
                         newTechPresetId = nextUnused.presetId
                     }
                     FairQKeyboardDismiss.dismiss()
+                    triggerCreatedDoneToast()
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -1060,7 +1135,7 @@ public struct OwnerHubView: View {
 
                                     Button(role: .destructive) {
                                         activeSectionId = "tech.list"
-                                        _ = viewModel.softDeleteTechnician(techId: tech.id)
+                                        techPendingDelete = tech
                                     } label: {
                                         Text(localization.string(for: "settings.tech.action.delete"))
                                             .font(.caption.weight(.semibold))
@@ -1166,6 +1241,7 @@ public struct OwnerHubView: View {
                             ) {
                                 newServiceName = ""
                                 FairQKeyboardDismiss.dismiss()
+                                triggerCreatedDoneToast()
                             }
                         } label: {
                             HStack(spacing: 8) {
@@ -1240,7 +1316,7 @@ public struct OwnerHubView: View {
 
                                 Button(role: .destructive) {
                                     activeSectionId = "services.catalog"
-                                    viewModel.deleteService(id: svc.id)
+                                    servicePendingDelete = svc
                                 } label: {
                                     Text(localization.string(for: "settings.tech.action.delete"))
                                         .font(.caption.weight(.semibold))

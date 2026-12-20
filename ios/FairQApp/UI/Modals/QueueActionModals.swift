@@ -1076,7 +1076,7 @@ public struct EventLogModalView: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .stroke(FairQTheme.borderWarm, lineWidth: 1)
                     )
-                    .shadow(color: Color.black.opacity(0.03), radius: 4, y: 1)
+                    .shadow(color: Color.black.opacity(0.14), radius: 10, x: 5, y: 6)
                 }
                 .padding(16)
             }

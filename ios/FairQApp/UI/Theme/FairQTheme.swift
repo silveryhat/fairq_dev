@@ -597,6 +597,129 @@ public enum FairQKeyboardDismiss {
     }
 }
 
+/// Attaches a non-canceling tap recognizer on the host `UIWindow` so tapping any toggle,
+/// button, picker, or other section automatically dismisses the on-screen keyboard without
+/// interfering with taps inside `UITextField` / `UITextView`.
+private struct FairQKeyboardDismissInstaller: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeyboardDismissInstallerView {
+        KeyboardDismissInstallerView()
+    }
+
+    func updateUIView(_ uiView: KeyboardDismissInstallerView, context: Context) {}
+
+    final class KeyboardDismissInstallerView: UIView, UIGestureRecognizerDelegate {
+        private static let recognizerName = "FairQAutoDismissKeyboardTap"
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let window else { return }
+            let alreadyInstalled = window.gestureRecognizers?.contains {
+                $0.name == Self.recognizerName
+            } ?? false
+            guard !alreadyInstalled else { return }
+
+            let tap = UITapGestureRecognizer(target: self, action: #selector(handleWindowTap))
+            tap.name = Self.recognizerName
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesBegan = false
+            tap.delaysTouchesEnded = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+        }
+
+        @objc private func handleWindowTap() {
+            FairQKeyboardDismiss.dismiss()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var current: UIView? = touch.view
+            while let view = current {
+                if view is UITextField || view is UITextView {
+                    return false
+                }
+                current = view.superview
+            }
+            return true
+        }
+    }
+}
+
+public extension View {
+    /// Automatically dismisses the on-screen keyboard when the user taps outside any text input.
+    func fairQAutoDismissKeyboard() -> some View {
+        background(
+            FairQKeyboardDismissInstaller()
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        )
+    }
+}
+
+/// Curated timezone list limited to America and Canada identifiers.
+public enum FairQTimeZones {
+    public static func americaAndCanadaIdentifiers(including currentId: String? = nil) -> [String] {
+        var ids = TimeZone.knownTimeZoneIdentifiers.filter {
+            $0.hasPrefix("America/") || $0.hasPrefix("Canada/")
+        }
+        if let currentId, !currentId.isEmpty, !ids.contains(currentId) {
+            ids.insert(currentId, at: 0)
+        }
+        return ids
+    }
+}
+
+/// Semi-transparent warm-glow checkmark indicator shown briefly at the center of the screen
+/// when a technician or service is successfully created.
+public struct FairQDoneToastOverlay: View {
+    public let title: String
+    public let isVisible: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(title: String, isVisible: Bool) {
+        self.title = title
+        self.isVisible = isVisible
+    }
+
+    public var body: some View {
+        if isVisible {
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 38, weight: .semibold))
+                    .foregroundColor(FairQTheme.sageTeal)
+                    .shadow(color: Color(hex: 0xF5B971).opacity(0.65), radius: 10, x: 0, y: 0)
+
+                Text(title)
+                    .font(.headline.bold())
+                    .foregroundColor(FairQTheme.espresso)
+            }
+            .padding(.horizontal, 26)
+            .padding(.vertical, 18)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(FairQTheme.cardSurface.opacity(0.86))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color(hex: 0xF5B971).opacity(0.55), lineWidth: 1.2)
+            )
+            .shadow(color: Color(hex: 0xF5B971).opacity(0.45), radius: 20, x: 0, y: 0)
+            .shadow(color: Color.black.opacity(0.14), radius: 10, x: 4, y: 6)
+            .allowsHitTesting(false)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+        }
+    }
+}
+
 /// Shared modal chrome matching Salon Settings (`cardSurface` persistent header, warm border divider,
 /// `ivoryBackground` body) so every sheet/modal across the app shares a unified design.
 public struct FairQModalScaffold<HeaderLeading: View, HeaderTrailing: View, Content: View>: View {
@@ -642,6 +765,7 @@ public struct FairQModalScaffold<HeaderLeading: View, HeaderTrailing: View, Cont
         }
         .background(FairQTheme.ivoryBackground.ignoresSafeArea())
         .preferredColorScheme(themeManager.currentTheme.isDark ? .dark : .light)
+        .fairQAutoDismissKeyboard()
     }
 }
 

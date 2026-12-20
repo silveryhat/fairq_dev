@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Dedicated Salon Portal tab for Live Queue Display:
 /// - Free tier: visual explanation + plan comparison; toggling on directs straight to Membership tab.
-/// - Standard ($12, up to 2 devices) & Pro ($18, up to 5 devices): Broadcast Status + Privacy & Security,
-///   and Remote Viewing Settings (master toggle, glowing screen-awake notice, and Viewer Screen Layout).
+/// - Standard ($12, up to 2 devices) & Pro ($18, up to 5 devices): Salon Live Stream card
+///   with Enable Streaming Server switch above Streaming Status, Viewer(s), and (when switched on)
+///   Viewer Screen Layout and Privacy & Security sections.
 public struct LiveDisplaySettingsTabView: View {
     @ObservedObject public var manager: LiveDisplayManager
     @EnvironmentObject private var localization: LocalizationManager
@@ -99,7 +100,7 @@ public struct LiveDisplaySettingsTabView: View {
 
                 SalonSettingsSectionCard(
                     id: "live.free.controls",
-                    title: localization.string(for: "live_display.section.controls"),
+                    title: localization.string(for: "live_display.section.status"),
                     activeSection: $activeSectionId
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -230,7 +231,25 @@ public struct LiveDisplaySettingsTabView: View {
                     title: localization.string(for: "live_display.section.status"),
                     activeSection: $activeSectionId
                 ) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(
+                            localization.string(for: "live_display.toggle.enable"),
+                            isOn: Binding(
+                                get: { manager.isEnabled },
+                                set: { newVal in
+                                    activeSectionId = "live.status"
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                                        _ = manager.setEnabled(newVal)
+                                    }
+                                }
+                            )
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(FairQTheme.espresso)
+                        .tint(FairQTheme.sageTeal)
+
+                        Divider()
+
                         HStack {
                             Text(localization.string(for: "live_display.status.label"))
                                 .foregroundColor(FairQTheme.espresso)
@@ -269,45 +288,10 @@ public struct LiveDisplaySettingsTabView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                    }
-                }
-
-                SalonSettingsSectionCard(
-                    id: "live.controls",
-                    title: localization.string(for: "live_display.section.controls"),
-                    activeSection: $activeSectionId
-                ) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            featureBullet(icon: "lock.shield", text: localization.string(for: "live_display.security.note_readonly"))
-                            featureBullet(icon: "checkmark.shield", text: localization.string(for: "live_display.security.note_privacy"))
-                            featureBullet(icon: "moon.zzz", text: localization.string(for: "live_display.security.note_daily_lock"))
-                        }
-
-                        Divider()
-
-                        Toggle(
-                            localization.string(for: "live_display.toggle.enable"),
-                            isOn: Binding(
-                                get: { manager.isEnabled },
-                                set: { newVal in
-                                    activeSectionId = "live.controls"
-                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                                        _ = manager.setEnabled(newVal)
-                                    }
-                                }
-                            )
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(FairQTheme.espresso)
-                        .tint(FairQTheme.sageTeal)
-
-                        Text(localization.string(for: "live_display.awake.footer"))
-                            .font(.caption)
-                            .foregroundColor(FairQTheme.espressoSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
 
                         if manager.isEnabled {
+                            Divider()
+
                             RemoteViewingAwakeNoticeView(
                                 text: localization.string(for: "live_display.awake.notice"),
                                 reduceMotion: reduceMotion
@@ -349,7 +333,7 @@ public struct LiveDisplaySettingsTabView: View {
                                     .foregroundColor(FairQTheme.espresso)
 
                                 Button(role: .destructive) {
-                                    activeSectionId = "live.controls"
+                                    activeSectionId = "live.status"
                                     showRotateConfirmation = true
                                 } label: {
                                     HStack {
