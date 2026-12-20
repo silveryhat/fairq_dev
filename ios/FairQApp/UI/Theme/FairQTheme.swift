@@ -39,6 +39,18 @@ public enum InterfaceTheme: String, Codable, CaseIterable, Sendable {
     case roseQuartz = "rose_quartz"
     case terracottaOlive = "terracotta_olive"
     case lavenderCashmere = "lavender_cashmere"
+    case midnightChampagne = "midnight_champagne"
+    case noirRose = "noir_rose"
+    case midnightSapphire = "midnight_sapphire"
+
+    public var isDark: Bool {
+        switch self {
+        case .midnightChampagne, .noirRose, .midnightSapphire:
+            return true
+        case .warmSpa, .roseQuartz, .terracottaOlive, .lavenderCashmere:
+            return false
+        }
+    }
 
     public var localizationKey: String {
         switch self {
@@ -46,6 +58,9 @@ public enum InterfaceTheme: String, Codable, CaseIterable, Sendable {
         case .roseQuartz: return "theme.rose_quartz"
         case .terracottaOlive: return "theme.terracotta_olive"
         case .lavenderCashmere: return "theme.lavender_cashmere"
+        case .midnightChampagne: return "theme.midnight_champagne"
+        case .noirRose: return "theme.noir_rose"
+        case .midnightSapphire: return "theme.midnight_sapphire"
         }
     }
 }
@@ -169,6 +184,75 @@ public struct FairQThemePalette: Sendable {
                 lateAmberBg: rgb(244, 226, 190),
                 lateAmberText: rgb(117, 82, 24),
                 highlightGlow: rgb(226, 172, 107)
+            )
+        case .midnightChampagne:
+            return FairQThemePalette(
+                ivoryBackground: rgb(20, 19, 22),
+                cardSurface: rgb(30, 28, 33),
+                busyCardSurface: rgb(39, 36, 42),
+                onBreakCardSurface: rgb(26, 24, 29),
+                chromeSurface: rgb(36, 33, 40),
+                sageTeal: rgb(158, 123, 59),
+                espresso: rgb(243, 239, 232),
+                espressoSecondary: rgb(179, 171, 160),
+                borderWarm: rgb(51, 46, 54),
+                upNextCoralBg: rgb(61, 35, 32),
+                upNextCoralText: rgb(242, 168, 155),
+                upNextGoldBg: rgb(59, 48, 27),
+                upNextGoldText: rgb(242, 206, 130),
+                statIdleBg: rgb(30, 51, 43),
+                statIdleText: rgb(138, 209, 183),
+                statLateGrayBg: rgb(44, 41, 48),
+                statLateGrayText: rgb(180, 174, 168),
+                lateAmberBg: rgb(58, 45, 22),
+                lateAmberText: rgb(236, 196, 118),
+                highlightGlow: rgb(229, 197, 133)
+            )
+        case .noirRose:
+            return FairQThemePalette(
+                ivoryBackground: rgb(22, 19, 21),
+                cardSurface: rgb(33, 28, 31),
+                busyCardSurface: rgb(43, 36, 40),
+                onBreakCardSurface: rgb(27, 23, 25),
+                chromeSurface: rgb(39, 33, 37),
+                sageTeal: rgb(158, 82, 98),
+                espresso: rgb(246, 239, 241),
+                espressoSecondary: rgb(184, 165, 170),
+                borderWarm: rgb(55, 45, 50),
+                upNextCoralBg: rgb(64, 34, 41),
+                upNextCoralText: rgb(242, 164, 176),
+                upNextGoldBg: rgb(58, 46, 30),
+                upNextGoldText: rgb(240, 203, 138),
+                statIdleBg: rgb(30, 50, 44),
+                statIdleText: rgb(140, 205, 183),
+                statLateGrayBg: rgb(46, 40, 43),
+                statLateGrayText: rgb(184, 172, 176),
+                lateAmberBg: rgb(56, 43, 24),
+                lateAmberText: rgb(232, 190, 120),
+                highlightGlow: rgb(221, 168, 176)
+            )
+        case .midnightSapphire:
+            return FairQThemePalette(
+                ivoryBackground: rgb(17, 21, 31),
+                cardSurface: rgb(26, 32, 46),
+                busyCardSurface: rgb(34, 41, 58),
+                onBreakCardSurface: rgb(21, 26, 38),
+                chromeSurface: rgb(32, 39, 56),
+                sageTeal: rgb(71, 104, 158),
+                espresso: rgb(238, 242, 248),
+                espressoSecondary: rgb(156, 168, 188),
+                borderWarm: rgb(45, 54, 74),
+                upNextCoralBg: rgb(59, 35, 38),
+                upNextCoralText: rgb(242, 165, 172),
+                upNextGoldBg: rgb(54, 47, 30),
+                upNextGoldText: rgb(238, 208, 142),
+                statIdleBg: rgb(27, 49, 48),
+                statIdleText: rgb(134, 207, 196),
+                statLateGrayBg: rgb(39, 45, 60),
+                statLateGrayText: rgb(168, 178, 196),
+                lateAmberBg: rgb(54, 43, 25),
+                lateAmberText: rgb(232, 194, 122),
+                highlightGlow: rgb(199, 214, 238)
             )
         }
     }
@@ -520,6 +604,7 @@ public struct FairQModalScaffold<HeaderLeading: View, HeaderTrailing: View, Cont
     public let headerLeading: () -> HeaderLeading
     public let headerTrailing: () -> HeaderTrailing
     public let content: () -> Content
+    @ObservedObject private var themeManager = FairQThemeManager.shared
 
     public init(
         title: String,
@@ -556,6 +641,7 @@ public struct FairQModalScaffold<HeaderLeading: View, HeaderTrailing: View, Cont
                 .background(FairQTheme.ivoryBackground)
         }
         .background(FairQTheme.ivoryBackground.ignoresSafeArea())
+        .preferredColorScheme(themeManager.currentTheme.isDark ? .dark : .light)
     }
 }
 

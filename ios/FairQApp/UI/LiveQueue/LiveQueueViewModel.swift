@@ -109,7 +109,7 @@ public final class LiveQueueViewModel: ObservableObject {
            let saved = OngDiaAltarStyle(rawValue: raw) {
             return saved
         }
-        return .honeyOak
+        return .none
     }() {
         didSet {
             UserDefaults.standard.set(ongDiaAltarStyle.rawValue, forKey: "fairq.ong_dia_altar_style")
@@ -120,7 +120,7 @@ public final class LiveQueueViewModel: ObservableObject {
            let saved = WaterFountainStyle(rawValue: raw) {
             return saved
         }
-        return .zenBamboo
+        return .none
     }() {
         didSet {
             UserDefaults.standard.set(waterFountainStyle.rawValue, forKey: "fairq.water_fountain_style")
@@ -272,6 +272,10 @@ public final class LiveQueueViewModel: ObservableObject {
 
     public var activeTechnicianCount: Int {
         max(1, shiftState.technicians.values.filter { $0.activeStatus == .active }.count)
+    }
+
+    public var hasClockedInTechnician: Bool {
+        shiftState.technicians.values.contains { $0.activeStatus == .active && $0.isClockedIn }
     }
 
     public var isFloorObscured: Bool {

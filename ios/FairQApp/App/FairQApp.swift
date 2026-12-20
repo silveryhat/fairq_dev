@@ -177,7 +177,7 @@ struct FairQApp: App {
                 }
             }
             .environmentObject(localization)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(themeManager.currentTheme.isDark ? .dark : .light)
             .onAppear {
                 liveDisplayManager.isLiveQueueRouteActive = (onboardingCoordinator.route == .liveQueue)
             }

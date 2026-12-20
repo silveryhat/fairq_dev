@@ -100,4 +100,29 @@ final class LiveQueueViewModelTests: XCTestCase {
         )
         XCTAssertEqual(vm.catalogServices.count, initialCount + 1)
     }
+
+    func testClosedShopFlagTracksClockedInTechsAndDefaultsHideAltarAndFountain() {
+        let altarKey = "fairq.ong_dia_altar_style"
+        let fountainKey = "fairq.water_fountain_style"
+        let prevAltar = UserDefaults.standard.string(forKey: altarKey)
+        let prevFountain = UserDefaults.standard.string(forKey: fountainKey)
+        UserDefaults.standard.removeObject(forKey: altarKey)
+        UserDefaults.standard.removeObject(forKey: fountainKey)
+        defer {
+            if let prevAltar { UserDefaults.standard.set(prevAltar, forKey: altarKey) } else { UserDefaults.standard.removeObject(forKey: altarKey) }
+            if let prevFountain { UserDefaults.standard.set(prevFountain, forKey: fountainKey) } else { UserDefaults.standard.removeObject(forKey: fountainKey) }
+        }
+
+        var shift = ShiftState()
+        shift.technicians["t1"] = QueuedTechnician(id: "t1", displayName: "Bebe", presetId: "tech_f_01")
+        let vm = LiveQueueViewModel(shiftState: shift, furnitureStore: nil, characterCache: nil)
+        vm.bellChimeEnabled = false
+
+        XCTAssertEqual(vm.ongDiaAltarStyle, .none)
+        XCTAssertEqual(vm.waterFountainStyle, .none)
+        XCTAssertFalse(vm.hasClockedInTechnician)
+
+        vm.clockIn(techId: "t1", now: Date(timeIntervalSince1970: 1_000))
+        XCTAssertTrue(vm.hasClockedInTechnician)
+    }
 }

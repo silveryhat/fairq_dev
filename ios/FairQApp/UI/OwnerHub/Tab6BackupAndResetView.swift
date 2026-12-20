@@ -224,24 +224,6 @@ public struct Tab6BackupAndResetView: View {
                             .foregroundColor(FairQTheme.espressoSecondary)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text(
-                            localization.string(
-                                for: "settings.backup.reset_salon_label",
-                                params: ["name": viewModel.liveQueue.salonName]
-                            )
-                        )
-                        .font(.subheadline.bold())
-                        .foregroundColor(FairQTheme.espresso)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(FairQTheme.ivoryBackground)
-                        .cornerRadius(9)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
-                        )
-
                         Button(role: .destructive) {
                             activeSectionId = "backup.reset"
                             statusBanner = nil

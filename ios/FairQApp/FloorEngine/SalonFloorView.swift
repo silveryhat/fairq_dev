@@ -53,6 +53,7 @@ public struct SalonFloorView: View {
     public let renderMode: FloorRenderMode
     public let isObscured: Bool
     public let isInteractionEnabled: Bool
+    public let isShopClosed: Bool
     public let seasonalTheme: SeasonalFloorTheme
     public let floorTileStyle: FloorTileStyle
     public let wallSlatStyle: WallSlatStyle
@@ -121,11 +122,12 @@ public struct SalonFloorView: View {
         renderMode: FloorRenderMode = .live,
         isObscured: Bool = false,
         isInteractionEnabled: Bool = true,
+        isShopClosed: Bool = false,
         seasonalTheme: SeasonalFloorTheme = .none,
         floorTileStyle: FloorTileStyle = .oakPlank,
         wallSlatStyle: WallSlatStyle = .warmOak,
-        ongDiaAltarStyle: OngDiaAltarStyle = .honeyOak,
-        waterFountainStyle: WaterFountainStyle = .zenBamboo,
+        ongDiaAltarStyle: OngDiaAltarStyle = .none,
+        waterFountainStyle: WaterFountainStyle = .none,
         uniformMode: UniformMode = .presetColors,
         uniformColorHex: String = "#6F998E",
         salonName: String = "",
@@ -141,6 +143,7 @@ public struct SalonFloorView: View {
         self.renderMode = renderMode
         self.isObscured = isObscured
         self.isInteractionEnabled = isInteractionEnabled
+        self.isShopClosed = isShopClosed
         self.seasonalTheme = seasonalTheme
         self.floorTileStyle = floorTileStyle
         self.wallSlatStyle = wallSlatStyle
@@ -176,10 +179,10 @@ public struct SalonFloorView: View {
 
             TimelineView(.periodic(from: .now, by: isLiveAnimationActive ? (1.0 / Self.maxLiveFPS) : 3600)) { timeline in
                 Canvas { context, size in
-                    // Warm spa ivory canvas background (#FAF3E8)
+                    // Canvas background matching active theme surface
                     context.fill(
                         Path(CGRect(origin: .zero, size: size)),
-                        with: .color(Color(red: 250 / 255, green: 243 / 255, blue: 232 / 255))
+                        with: .color(FairQTheme.ivoryBackground)
                     )
 
                     let elapsed: Double
@@ -187,29 +190,44 @@ public struct SalonFloorView: View {
                         let now = timeline.date.timeIntervalSinceReferenceDate
                         clockBox.lastElapsed = now
                         elapsed = now
-                        aquarium.step(at: elapsed)
+                        aquarium.step(at: elapsed, isResting: isShopClosed)
                     } else {
+                        if isShopClosed {
+                            aquarium.ensureRestingAtPlantBasesIfUnstarted()
+                        }
                         // Static mode (0 fps): freeze all characters & fish in their exact current positions
                         elapsed = clockBox.lastElapsed
                     }
 
-                    context.translateBy(x: effectiveOffset.x, y: effectiveOffset.y)
-                    context.scaleBy(x: effectiveScale, y: effectiveScale)
+                    context.drawLayer { sceneContext in
+                        sceneContext.translateBy(x: effectiveOffset.x, y: effectiveOffset.y)
+                        sceneContext.scaleBy(x: effectiveScale, y: effectiveScale)
 
-                    // 1. Isometric Room Architecture (Floor Tiles, 3D Slab Rim, Back Walls & Wall Fixtures)
-                    drawIsometricRoomArchitecture(context: &context, layout: layout)
+                        // 1. Isometric Room Architecture (Floor Tiles, 3D Slab Rim, Back Walls & Wall Fixtures)
+                        drawIsometricRoomArchitecture(context: &sceneContext, layout: layout)
 
-                    // 2. Floor-level Circular Waiting Rug (cleanly framed inside the floor perimeter around the Reception Desk)
-                    drawFurniture(&context, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.42)
+                        // 2. Floor-level Circular Waiting Rug (cleanly framed inside the floor perimeter around the Reception Desk)
+                        drawFurniture(&sceneContext, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.42)
 
-                    // 3. Depth-sorted (Painter's Algorithm) Floor Entities
-                    drawDepthSortedFloorEntities(context: &context, layout: layout, elapsed: elapsed)
+                        // 3. Depth-sorted (Painter's Algorithm) Floor Entities
+                        drawDepthSortedFloorEntities(context: &sceneContext, layout: layout, elapsed: elapsed)
 
-                    // 4. Gentle downward-angled sunlight rays streaming from the left-wall sunlit windows
-                    drawWindowSunlightRays(context: &context, layout: layout)
+                        // 4. Gentle downward-angled sunlight rays streaming from the left-wall sunlit windows
+                        if !isShopClosed {
+                            drawWindowSunlightRays(context: &sceneContext, layout: layout)
+                        }
 
-                    // 5. Seasonal floor & window accents for Fall, Halloween & Winter
-                    drawSeasonalThemeAccents(context: &context, layout: layout)
+                        // 5. Seasonal floor & window accents for Fall, Halloween & Winter
+                        drawSeasonalThemeAccents(context: &sceneContext, layout: layout)
+                    }
+
+                    if isShopClosed {
+                        // Dim the entire salon floor gently as if the shop is closed
+                        context.fill(
+                            Path(CGRect(origin: .zero, size: size)),
+                            with: .color(Color(red: 20 / 255, green: 24 / 255, blue: 36 / 255).opacity(0.28))
+                        )
+                    }
                 }
             }
             .overlay {
@@ -286,16 +304,18 @@ public struct SalonFloorView: View {
         )
         let elapsed = isLiveAnimationActive ? Date().timeIntervalSinceReferenceDate : clockBox.lastElapsed
 
-        // 0. Hit-test Wall Sconce Lights (tap to toggle light beam on/off)
-        for sconce in wallSconceSpecs(layout: layout) {
-            let sconceHitRect = CGRect(x: sconce.anchor.x - 36, y: sconce.anchor.y - 54, width: 72, height: 84)
-            if sconceHitRect.contains(worldPt) {
-                if turnedOffSconceIds.contains(sconce.id) {
-                    turnedOffSconceIds.remove(sconce.id)
-                } else {
-                    turnedOffSconceIds.insert(sconce.id)
+        // 0. Hit-test Wall Sconce Lights (tap to toggle light beam on/off when shop is open)
+        if !isShopClosed {
+            for sconce in wallSconceSpecs(layout: layout) {
+                let sconceHitRect = CGRect(x: sconce.anchor.x - 36, y: sconce.anchor.y - 54, width: 72, height: 84)
+                if sconceHitRect.contains(worldPt) {
+                    if turnedOffSconceIds.contains(sconce.id) {
+                        turnedOffSconceIds.remove(sconce.id)
+                    } else {
+                        turnedOffSconceIds.insert(sconce.id)
+                    }
+                    return
                 }
-                return
             }
         }
 
@@ -465,30 +485,32 @@ public struct SalonFloorView: View {
             }
 
             // Warm golden sunlit floor patches cast onto the floor from the two left-wall windows
-            let warmSun = Color(red: 1.0, green: 0.92, blue: 0.64)
-            for winTy in [h * 0.42, h * 0.14] {
-                let nearNE = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy - 0.48)
-                let nearSW = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy + 0.48)
-                let farSW = SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy + 0.76)
-                let farNE = SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy - 0.20)
-                var patch = Path()
-                patch.move(to: nearNE)
-                patch.addLine(to: farNE)
-                patch.addLine(to: farSW)
-                patch.addLine(to: nearSW)
-                patch.closeSubpath()
-                floorLayer.fill(
-                    patch,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            warmSun.opacity(0.42),
-                            warmSun.opacity(0.22),
-                            warmSun.opacity(0.0)
-                        ]),
-                        startPoint: SalonFloorLayout.isoToScreen(tx: 0.05, ty: winTy),
-                        endPoint: SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy + 0.28)
+            if !isShopClosed {
+                let warmSun = Color(red: 1.0, green: 0.92, blue: 0.64)
+                for winTy in [h * 0.42, h * 0.14] {
+                    let nearNE = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy - 0.48)
+                    let nearSW = SalonFloorLayout.isoToScreen(tx: 0.04, ty: winTy + 0.48)
+                    let farSW = SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy + 0.76)
+                    let farNE = SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy - 0.20)
+                    var patch = Path()
+                    patch.move(to: nearNE)
+                    patch.addLine(to: farNE)
+                    patch.addLine(to: farSW)
+                    patch.addLine(to: nearSW)
+                    patch.closeSubpath()
+                    floorLayer.fill(
+                        patch,
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                warmSun.opacity(0.42),
+                                warmSun.opacity(0.22),
+                                warmSun.opacity(0.0)
+                            ]),
+                            startPoint: SalonFloorLayout.isoToScreen(tx: 0.05, ty: winTy),
+                            endPoint: SalonFloorLayout.isoToScreen(tx: 4.10, ty: winTy + 0.28)
+                        )
                     )
-                )
+                }
             }
         }
 
@@ -621,14 +643,14 @@ public struct SalonFloorView: View {
 
         // Left Back Wall fixtures (tx = 0; sconces mounted high above plants with toggleable downward wall-wash glow)
         if let s1 = sconcesById["left_0"] {
-            if !turnedOffSconceIds.contains(s1.id) {
+            if !isShopClosed && !turnedOffSconceIds.contains(s1.id) {
                 drawWallLampGlow(context: &context, at: s1.anchor, angle: s1.angle)
             }
             drawFurniture(&context, id: sconceId, angle: s1.angle, at: s1.anchor)
         }
         drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 62))
         if let s2 = sconcesById["left_1"] {
-            if !turnedOffSconceIds.contains(s2.id) {
+            if !isShopClosed && !turnedOffSconceIds.contains(s2.id) {
                 drawWallLampGlow(context: &context, at: s2.anchor, angle: s2.angle)
             }
             drawFurniture(&context, id: sconceId, angle: s2.angle, at: s2.anchor)
@@ -640,7 +662,7 @@ public struct SalonFloorView: View {
         // Right Back Wall — 3 Sconces mounted high above Pedicure chairs on Wood Slats (ty = 0, SW angle)
         for idx in 0..<3 {
             if let rs = sconcesById["right_\(idx)"] {
-                if !turnedOffSconceIds.contains(rs.id) {
+                if !isShopClosed && !turnedOffSconceIds.contains(rs.id) {
                     drawWallLampGlow(context: &context, at: rs.anchor, angle: rs.angle)
                 }
                 drawFurniture(&context, id: sconceId, angle: rs.angle, at: rs.anchor)

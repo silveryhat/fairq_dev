@@ -162,4 +162,21 @@ final class FloorEngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(sim.fishes.count, AquariumSimulation.maxFishCount)
         XCTAssertTrue(sim.fishes.allSatisfy { $0.scale <= AquariumSimulation.maxScale + 0.001 })
     }
+
+    func testAquariumRestingModeSettlesFishesAtPlantBases() {
+        let sim = AquariumSimulation()
+        let plantUs = [0.24, 0.54, 0.76]
+
+        // Step in resting mode long enough for all fish to glide to plant bases and stop
+        for _ in 0..<180 {
+            sim.step(dt: 0.1, isResting: true)
+        }
+
+        for fish in sim.fishes {
+            XCTAssertEqual(fish.speed, 0, accuracy: 0.001)
+            XCTAssertGreaterThanOrEqual(fish.y, 0.76)
+            let nearestPlantDist = plantUs.map { abs(fish.x - $0) }.min() ?? 1.0
+            XCTAssertLessThanOrEqual(nearestPlantDist, 0.12)
+        }
+    }
 }

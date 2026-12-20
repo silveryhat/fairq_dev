@@ -149,6 +149,60 @@ public struct LiveDisplayThemeColors: Codable, Equatable, Sendable {
                 lateAmberBg: "#F4E2BE",
                 lateAmberText: "#755218"
             )
+        case .midnightChampagne:
+            return LiveDisplayThemeColors(
+                ivoryBackground: "#141316",
+                cardSurface: "#1E1C21",
+                busyCardSurface: "#27242A",
+                onBreakCardSurface: "#1A181D",
+                chromeSurface: "#242128",
+                accent: "#9E7B3B",
+                espresso: "#F3EFE8",
+                espressoSecondary: "#B3ABA0",
+                borderWarm: "#332E36",
+                upNextBg: "#3B301B",
+                upNextText: "#F2CE82",
+                statIdleBg: "#1E332B",
+                statIdleText: "#8AD1B7",
+                lateAmberBg: "#3A2D16",
+                lateAmberText: "#ECC476"
+            )
+        case .noirRose:
+            return LiveDisplayThemeColors(
+                ivoryBackground: "#161315",
+                cardSurface: "#211C1F",
+                busyCardSurface: "#2B2428",
+                onBreakCardSurface: "#1B1719",
+                chromeSurface: "#272125",
+                accent: "#9E5262",
+                espresso: "#F6EFF1",
+                espressoSecondary: "#B8A5AA",
+                borderWarm: "#372D32",
+                upNextBg: "#3A2E1E",
+                upNextText: "#F0CB8A",
+                statIdleBg: "#1E322C",
+                statIdleText: "#8CCDB7",
+                lateAmberBg: "#382B18",
+                lateAmberText: "#E8BE78"
+            )
+        case .midnightSapphire:
+            return LiveDisplayThemeColors(
+                ivoryBackground: "#11151F",
+                cardSurface: "#1A202E",
+                busyCardSurface: "#22293A",
+                onBreakCardSurface: "#151A26",
+                chromeSurface: "#202738",
+                accent: "#47689E",
+                espresso: "#EEF2F8",
+                espressoSecondary: "#9CA8BC",
+                borderWarm: "#2D364A",
+                upNextBg: "#362F1E",
+                upNextText: "#EED08E",
+                statIdleBg: "#1B3130",
+                statIdleText: "#86CFC4",
+                lateAmberBg: "#362B19",
+                lateAmberText: "#E8C27A"
+            )
         }
     }
 }

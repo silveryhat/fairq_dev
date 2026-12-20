@@ -439,6 +439,7 @@ public struct LiveQueueScreen: View {
             activeTechnicianCount: viewModel.activeTechnicianCount,
             renderMode: viewModel.renderMode,
             isObscured: viewModel.isFloorObscured,
+            isShopClosed: !viewModel.hasClockedInTechnician,
             seasonalTheme: viewModel.seasonalTheme,
             floorTileStyle: viewModel.floorTileStyle,
             wallSlatStyle: viewModel.wallSlatStyle,

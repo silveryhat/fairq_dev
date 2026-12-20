@@ -47,126 +47,129 @@ public struct OwnerHubView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            // Persistent Header across all Salon Settings tabs
-            HStack {
-                Text(localization.string(for: "hub.title"))
-                    .font(.headline)
-                    .foregroundColor(FairQTheme.espresso)
-                Spacer()
-                Button {
-                    onReturnToQueue()
-                } label: {
-                    Text(localization.string(for: "common.done"))
-                        .font(.subheadline.bold())
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(FairQTheme.sageTeal)
-                        .cornerRadius(9)
-                        .frame(minWidth: 44, minHeight: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(FairQTheme.cardSurface)
-
-            // Tab Strip (Default: Salon; Dashboard merged into History)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    tabButton(.salonInfo, title: localization.string(for: "hub.tab.salon"))
-                    tabButton(.technicians, title: localization.string(for: "hub.tab.technicians"))
-                    tabButton(.services, title: localization.string(for: "hub.tab.services"))
-                    tabButton(.history, title: localization.string(for: "hub.tab.history"))
-                    tabButton(.liveDisplay, title: localization.string(for: "hub.tab.live_display"))
-                    tabButton(.membership, title: localization.string(for: "hub.tab.membership"))
-                    tabButton(.backupAndReset, title: localization.string(for: "hub.tab.backup"))
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                // Persistent Header across all Salon Settings tabs
+                HStack {
+                    Text(localization.string(for: "hub.title"))
+                        .font(.headline)
+                        .foregroundColor(FairQTheme.espresso)
+                    Spacer()
+                    Button {
+                        onReturnToQueue()
+                    } label: {
+                        Text(localization.string(for: "common.done"))
+                            .font(.subheadline.bold())
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(FairQTheme.sageTeal)
+                            .cornerRadius(9)
+                            .frame(minWidth: 44, minHeight: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-            }
-            .background(FairQTheme.ivoryBackground)
+                .padding(.vertical, 10)
+                .background(FairQTheme.cardSurface)
 
-            Divider().background(FairQTheme.borderWarm)
-
-            // Active Tab Content
-            Group {
-                switch viewModel.selectedTab {
-                case .salonInfo: salonInfoTab
-                case .technicians: techniciansTab
-                case .services: servicesTab
-                case .history: historyTab
-                case .liveDisplay:
-                    if let manager = liveDisplayManager {
-                        LiveDisplaySettingsTabView(manager: manager) {
-                            viewModel.selectedTab = .membership
-                        }
-                    } else {
-                        LiveDisplaySettingsTabView(
-                            manager: LiveDisplayManager(
-                                liveQueue: viewModel.liveQueue,
-                                ownerHub: viewModel,
-                                localization: localization,
-                                enableSystemSideEffects: false
-                            )
-                        ) {
-                            viewModel.selectedTab = .membership
-                        }
+                // Tab Strip (Default: Salon; Dashboard merged into History)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        tabButton(.salonInfo, title: localization.string(for: "hub.tab.salon"))
+                        tabButton(.technicians, title: localization.string(for: "hub.tab.technicians"))
+                        tabButton(.services, title: localization.string(for: "hub.tab.services"))
+                        tabButton(.history, title: localization.string(for: "hub.tab.history"))
+                        tabButton(.liveDisplay, title: localization.string(for: "hub.tab.live_display"))
+                        tabButton(.membership, title: localization.string(for: "hub.tab.membership"))
+                        tabButton(.backupAndReset, title: localization.string(for: "hub.tab.backup"))
                     }
-                case .membership: membershipTab
-                case .backupAndReset:
-                    Tab6BackupAndResetView(
-                        viewModel: viewModel,
-                        onExportBackup: { password in
-                            do {
-                                let url = try viewModel.exportEncryptedBackup(
-                                    password: password,
-                                    language: localization.language
-                                )
-                                backupErrorMessage = nil
-                                shareFileItem = OwnerHubShareFile(url: url)
-                            } catch {
-                                backupErrorMessage = "Could not export backup. Please check your backup password."
-                            }
-                        },
-                        onRestoreBackup: { url, password in
-                            backupErrorMessage = nil
-                            _ = try await viewModel.restoreEncryptedBackup(from: url, password: password)
-                        },
-                        onFactoryResetCompleted: onFactoryResetCompleted
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if let backupErrorMessage, viewModel.selectedTab == .backupAndReset {
-                Text(backupErrorMessage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.red)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-            }
+                    .padding(.vertical, 8)
+                }
+                .background(FairQTheme.ivoryBackground)
 
-            // Free-tier online-only Banner Ad Slot (collapses with zero gap when paid/offline/sensitive screen or modal open)
-            BannerAdSlotView(
-                provider: viewModel.adProvider,
-                adUnitID: "fairq-owner-hub-banner",
-                isAllowed: AdVisibilityPolicy.shouldShowBannerAd(
-                    currentTier: viewModel.entitlementState.currentTier,
-                    screen: .authenticatedOwnerHub,
-                    isOnline: isOnline,
-                    isSensitiveModalOrSheetOpen: shareFileItem != nil
-                        || showOfferCodeSheet
-                        || editingTech != nil
-                        || editingService != nil
-                        || viewModel.selectedTab == .membership
-                        || viewModel.selectedTab == .backupAndReset
+                Divider().background(FairQTheme.borderWarm)
+
+                // Active Tab Content
+                Group {
+                    switch viewModel.selectedTab {
+                    case .salonInfo: salonInfoTab
+                    case .technicians: techniciansTab(containerSize: geo.size)
+                    case .services: servicesTab
+                    case .history: historyTab
+                    case .liveDisplay:
+                        if let manager = liveDisplayManager {
+                            LiveDisplaySettingsTabView(manager: manager) {
+                                viewModel.selectedTab = .membership
+                            }
+                        } else {
+                            LiveDisplaySettingsTabView(
+                                manager: LiveDisplayManager(
+                                    liveQueue: viewModel.liveQueue,
+                                    ownerHub: viewModel,
+                                    localization: localization,
+                                    enableSystemSideEffects: false
+                                )
+                            ) {
+                                viewModel.selectedTab = .membership
+                            }
+                        }
+                    case .membership: membershipTab
+                    case .backupAndReset:
+                        Tab6BackupAndResetView(
+                            viewModel: viewModel,
+                            onExportBackup: { password in
+                                do {
+                                    let url = try viewModel.exportEncryptedBackup(
+                                        password: password,
+                                        language: localization.language
+                                    )
+                                    backupErrorMessage = nil
+                                    shareFileItem = OwnerHubShareFile(url: url)
+                                } catch {
+                                    backupErrorMessage = "Could not export backup. Please check your backup password."
+                                }
+                            },
+                            onRestoreBackup: { url, password in
+                                backupErrorMessage = nil
+                                _ = try await viewModel.restoreEncryptedBackup(from: url, password: password)
+                            },
+                            onFactoryResetCompleted: onFactoryResetCompleted
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let backupErrorMessage, viewModel.selectedTab == .backupAndReset {
+                    Text(backupErrorMessage)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                }
+
+                // Free-tier online-only Banner Ad Slot (collapses with zero gap when paid/offline/sensitive screen or modal open)
+                BannerAdSlotView(
+                    provider: viewModel.adProvider,
+                    adUnitID: "fairq-owner-hub-banner",
+                    isAllowed: AdVisibilityPolicy.shouldShowBannerAd(
+                        currentTier: viewModel.entitlementState.currentTier,
+                        screen: .authenticatedOwnerHub,
+                        isOnline: isOnline,
+                        isSensitiveModalOrSheetOpen: shareFileItem != nil
+                            || showOfferCodeSheet
+                            || editingTech != nil
+                            || editingService != nil
+                            || viewModel.selectedTab == .membership
+                            || viewModel.selectedTab == .backupAndReset
+                    )
                 )
-            )
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .background(FairQTheme.ivoryBackground.ignoresSafeArea())
         }
-        .background(FairQTheme.ivoryBackground.ignoresSafeArea())
         .sheet(item: $shareFileItem) { item in
             ActivityShareSheet(items: [item.url])
         }
@@ -731,7 +734,10 @@ public struct OwnerHubView: View {
 
     // MARK: - Technicians Tab
 
-    private var techniciansTab: some View {
+    private func techniciansTab(containerSize: CGSize) -> some View {
+        let isTabletLandscape = horizontalSizeClass == .regular && containerSize.width > containerSize.height
+        let availableRowWidth = max(320, containerSize.width - 32 - 36 - 20)
+        let avatarColumnWidth = availableRowWidth * 0.35
         let techs = viewModel.liveQueue.shiftState.technicians.values
             .filter { $0.activeStatus != .deleted }
             .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
@@ -768,6 +774,7 @@ public struct OwnerHubView: View {
                 )
                 .font(.system(.title3, design: .monospaced).bold())
                 .foregroundColor(FairQTheme.espresso)
+                .multilineTextAlignment(.center)
                 .keyboardType(.numberPad)
                 .autocorrectionDisabled(true)
                 .padding(.horizontal, 12)
@@ -842,9 +849,11 @@ public struct OwnerHubView: View {
         }
 
         let rightAvatarCarousel = VStack(alignment: .center, spacing: 12) {
-            HStack {
+            HStack(spacing: 6) {
                 fieldTitle(localization.string(for: "settings.tech.field.avatar"))
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
                 Text(
                     localization.string(
                         for: "settings.tech.avatar.counter",
@@ -853,6 +862,8 @@ public struct OwnerHubView: View {
                 )
                 .font(.caption.weight(.semibold))
                 .foregroundColor(FairQTheme.espressoSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
 
             // Close-up portrait preview
@@ -874,7 +885,7 @@ public struct OwnerHubView: View {
             .frame(maxWidth: .infinity, minHeight: 190, maxHeight: 220)
 
             // Navigation bar under the avatar preview
-            HStack(spacing: 12) {
+            HStack(spacing: 4) {
                 Button {
                     activeSectionId = "tech.add"
                     guard !genderPresets.isEmpty else { return }
@@ -884,16 +895,16 @@ public struct OwnerHubView: View {
                     Image(systemName: "chevron.left")
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
-                        .frame(width: 40, height: 38)
+                        .frame(width: 36, height: 36)
                         .background(FairQTheme.sageTeal)
                         .cornerRadius(9)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
-                HStack(spacing: 7) {
+                HStack(spacing: 2) {
                     ForEach(Array(genderPresets.enumerated()), id: \.element.id) { idx, preset in
                         let isSelected = (idx == currentAvatarIndex)
                         Button {
@@ -902,15 +913,15 @@ public struct OwnerHubView: View {
                         } label: {
                             Circle()
                                 .fill(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm)
-                                .frame(width: isSelected ? 10 : 8, height: isSelected ? 10 : 8)
-                                .padding(4)
+                                .frame(width: isSelected ? 9 : 7, height: isSelected ? 9 : 7)
+                                .padding(3)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
                 Button {
                     activeSectionId = "tech.add"
@@ -921,14 +932,14 @@ public struct OwnerHubView: View {
                     Image(systemName: "chevron.right")
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
-                        .frame(width: 40, height: 38)
+                        .frame(width: 36, height: 36)
                         .background(FairQTheme.sageTeal)
                         .cornerRadius(9)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.vertical, 6)
             .background(FairQTheme.ivoryBackground)
             .cornerRadius(12)
@@ -957,8 +968,13 @@ public struct OwnerHubView: View {
                             HStack(alignment: .top, spacing: 20) {
                                 leftInputs
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                rightAvatarCarousel
-                                    .frame(maxWidth: .infinity, alignment: .top)
+                                if isTabletLandscape {
+                                    rightAvatarCarousel
+                                        .frame(width: avatarColumnWidth, alignment: .top)
+                                } else {
+                                    rightAvatarCarousel
+                                        .frame(maxWidth: .infinity, alignment: .top)
+                                }
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 16) {
@@ -1110,14 +1126,14 @@ public struct OwnerHubView: View {
                                             .stroke(FairQTheme.borderWarm, lineWidth: 1)
                                     )
                             }
-                            Slider(value: $newServicePriceDollars, in: 1...500, step: 1) {
+                            Slider(value: $newServicePriceDollars, in: 1...250, step: 1) {
                                 Text(localization.string(for: "settings.services.field.price"))
                             } minimumValueLabel: {
                                 Text("$1")
                                     .font(.caption2.monospacedDigit())
                                     .foregroundColor(FairQTheme.espressoSecondary)
                             } maximumValueLabel: {
-                                Text("$500")
+                                Text("$250")
                                     .font(.caption2.monospacedDigit())
                                     .foregroundColor(FairQTheme.espressoSecondary)
                             }
@@ -1170,16 +1186,19 @@ public struct OwnerHubView: View {
                     }
                 }
 
+                let sortedServices = viewModel.liveQueue.catalogServices.sorted {
+                    $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                }
                 SalonSettingsSectionCard(
                     id: "services.catalog",
                     title: localization.string(
                         for: "settings.services.section.catalog",
-                        params: ["count": "\(viewModel.liveQueue.catalogServices.count)"]
+                        params: ["count": "\(sortedServices.count)"]
                     ),
                     activeSection: $activeSectionId
                 ) {
                     VStack(spacing: 0) {
-                        ForEach(Array(viewModel.liveQueue.catalogServices.enumerated()), id: \.element.id) { idx, svc in
+                        ForEach(Array(sortedServices.enumerated()), id: \.element.id) { idx, svc in
                             HStack(spacing: 12) {
                                 StationIconPhotoView(
                                     stationType: svc.stationType,
@@ -1237,7 +1256,7 @@ public struct OwnerHubView: View {
                             }
                             .padding(.vertical, 8)
 
-                            if idx < viewModel.liveQueue.catalogServices.count - 1 {
+                            if idx < sortedServices.count - 1 {
                                 Divider()
                             }
                         }
@@ -1420,6 +1439,16 @@ public struct OwnerHubView: View {
                             localization.string(for: "settings.membership.active_cap"),
                             "\(viewModel.liveQueue.activeTechnicianCount) / \(viewModel.entitlementState.effectiveTechnicianCap)"
                         )
+                        Divider()
+                        HStack {
+                            Text(localization.string(for: "settings.membership.floor_streaming"))
+                                .foregroundColor(FairQTheme.espresso)
+                            Spacer()
+                            let supportsStreaming = viewModel.entitlementState.currentTier.supportsLiveDisplay
+                            Image(systemName: supportsStreaming ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                .font(.subheadline.bold())
+                                .foregroundColor(supportsStreaming ? .green : .red)
+                        }
                         if let pending = viewModel.entitlementState.pendingDowngradeTier {
                             Text("Pending Downgrade to \(pending.rawValue.capitalized) at next safe window.")
                                 .font(.caption.weight(.semibold))
@@ -1976,7 +2005,7 @@ private struct EditServiceSheet: View {
         self.furnitureStore = furnitureStore
         self.onSave = onSave
         _name = State(initialValue: service.name)
-        let clampedDollars = min(500.0, max(1.0, (Double(service.priceCents) / 100.0).rounded()))
+        let clampedDollars = min(250.0, max(1.0, (Double(service.priceCents) / 100.0).rounded()))
         _priceDollars = State(initialValue: clampedDollars)
         _stationType = State(initialValue: service.stationType)
         _categoryName = State(initialValue: service.categoryName)
@@ -2048,14 +2077,14 @@ private struct EditServiceSheet: View {
                                                 .stroke(FairQTheme.borderWarm, lineWidth: 1)
                                         )
                                 }
-                                Slider(value: $priceDollars, in: 1...500, step: 1) {
+                                Slider(value: $priceDollars, in: 1...250, step: 1) {
                                     Text(localization.string(for: "settings.services.field.price"))
                                 } minimumValueLabel: {
                                     Text("$1")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundColor(FairQTheme.espressoSecondary)
                                 } maximumValueLabel: {
-                                    Text("$500")
+                                    Text("$250")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundColor(FairQTheme.espressoSecondary)
                                 }
