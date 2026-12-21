@@ -48,6 +48,10 @@ public enum WaterFountainStyle: String, Codable, CaseIterable, Sendable {
     case zenBamboo = "zen_bamboo"
     case lotusCeramic = "lotus_ceramic"
     case terracottaUrn = "terracotta_urn"
+    case japaneseZen = "japanese_zen"
+    case karesansuiWaterfall = "karesansui_waterfall"
+    case chineseBamboo = "chinese_bamboo"
+    case spinningBall = "spinning_ball"
 
     public var spriteId: String? {
         switch self {
@@ -55,6 +59,10 @@ public enum WaterFountainStyle: String, Codable, CaseIterable, Sendable {
         case .zenBamboo: return "fountain_zen_bamboo"
         case .lotusCeramic: return "fountain_lotus_ceramic"
         case .terracottaUrn: return "fountain_terracotta_urn"
+        case .japaneseZen: return "fountain_japanese_zen"
+        case .karesansuiWaterfall: return "fountain_karesansui_waterfall"
+        case .chineseBamboo: return "fountain_chinese_bamboo"
+        case .spinningBall: return "fountain_spinning_ball"
         }
     }
 }
@@ -254,7 +262,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
         // 5. Three Corner Potted Plants at 1.5x lush spa scale
         let cornerPlants: [FloorDecorPlacement] = [
             FloorDecorPlacement(
-                id: "plant_potted_monstera",
+                id: "plant_potted_broadleaf",
                 angle: .se,
                 anchorPos: isoToScreen(tx: 0.78, ty: 0.78),
                 scale: 1.5
@@ -266,7 +274,7 @@ public struct SalonFloorLayout: Equatable, Sendable {
                 scale: 1.5
             ),
             FloorDecorPlacement(
-                id: "plant_potted_broadleaf",
+                id: "plant_potted_monstera",
                 angle: .se,
                 anchorPos: isoToScreen(tx: woodSlatEndTx + 0.55, ty: 0.88),
                 scale: 1.5

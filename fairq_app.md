@@ -257,7 +257,7 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
 - Exit Gate: `LiveDisplayTests` verify token validation, viewer cap replacement/eviction, path-traversal rejection, `405`/`403` HTTP enforcement, privacy filtering & Daily Lock redaction, and `isIdleTimerDisabled` / tier-downgrade lifecycle.
 
 ### Milestone T12 — Real Banner Ads Integration (Google AdMob + Non-Personalized Sponsors)
-- Current State: `SponsorsAdCardView` (`Core/Monetization/BannerAdProvider.swift`) renders a clean `"Sponsors"` card holder at the top of each tab in Salon Settings & Technician Portal and above the bottom tip bar in Full mode (`LiveQueueScreen`), collapsing automatically on paid plans (`Standard`/`Pro`) or offline. `OwnerHubViewModel` and `TechnicianPortalViewModel` currently default to `NoOpBannerAdProvider`.
+- Current State: `SponsorsAdCardView` (`Core/Monetization/BannerAdProvider.swift`) renders a clean non-sticky `"Sponsors"` card holder at the top of each scrollable tab in Salon Settings & Technician Portal and compact above the bottom tip bar on tablet `LiveQueueScreen` only (omitted on small screens), collapsing automatically on paid plans (`Standard`/`Pro`) or offline. `OwnerHubViewModel` and `TechnicianPortalViewModel` currently default to `NoOpBannerAdProvider`.
 - 5-Step Integration Instructions (When Ready to Enable Live Ads):
   1. **Create Google AdMob Account & Ad Units:** Register FairQ in AdMob and create Banner Ad Units for `fairq-owner-hub-banner`, `fairq-tech-portal-banner`, and `fairq-full-mode-banner`.
   2. **Add Google Mobile Ads SDK (`ios/project.yml`):** Add Swift Package dependency `https://github.com/googleads/swift-package-manager-google-mobile-ads` and link `GoogleMobileAds` to the `FairQApp` target.

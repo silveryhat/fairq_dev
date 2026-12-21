@@ -283,7 +283,11 @@ public struct DemoSettingsModalView: View {
                                     (.none, localization.string(for: "floor.fountain.none")),
                                     (.zenBamboo, localization.string(for: "floor.fountain.zen_bamboo")),
                                     (.lotusCeramic, localization.string(for: "floor.fountain.lotus_ceramic")),
-                                    (.terracottaUrn, localization.string(for: "floor.fountain.terracotta_urn"))
+                                    (.terracottaUrn, localization.string(for: "floor.fountain.terracotta_urn")),
+                                    (.japaneseZen, localization.string(for: "floor.fountain.japanese_zen")),
+                                    (.karesansuiWaterfall, localization.string(for: "floor.fountain.karesansui_waterfall")),
+                                    (.chineseBamboo, localization.string(for: "floor.fountain.chinese_bamboo")),
+                                    (.spinningBall, localization.string(for: "floor.fountain.spinning_ball"))
                                 ],
                                 onSelect: { activeSectionId = "demo.floor" }
                             )

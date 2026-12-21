@@ -629,7 +629,11 @@ public struct OwnerHubView: View {
                     (.none, localization.string(for: "floor.fountain.none")),
                     (.zenBamboo, localization.string(for: "floor.fountain.zen_bamboo")),
                     (.lotusCeramic, localization.string(for: "floor.fountain.lotus_ceramic")),
-                    (.terracottaUrn, localization.string(for: "floor.fountain.terracotta_urn"))
+                    (.terracottaUrn, localization.string(for: "floor.fountain.terracotta_urn")),
+                    (.japaneseZen, localization.string(for: "floor.fountain.japanese_zen")),
+                    (.karesansuiWaterfall, localization.string(for: "floor.fountain.karesansui_waterfall")),
+                    (.chineseBamboo, localization.string(for: "floor.fountain.chinese_bamboo")),
+                    (.spinningBall, localization.string(for: "floor.fountain.spinning_ball"))
                 ],
                 onSelect: { activeSectionId = "salon.design" }
             )
@@ -704,7 +708,7 @@ public struct OwnerHubView: View {
                 renderMode: .staticMode,
                 isObscured: false,
                 isInteractionEnabled: false,
-                cameraFraming: horizontalSizeClass == .regular ? .fitFullRoom : .alignRightWall,
+                cameraFraming: .fitFullRoom,
                 seasonalTheme: viewModel.liveQueue.seasonalTheme,
                 floorTileStyle: viewModel.liveQueue.floorTileStyle,
                 wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
@@ -1153,17 +1157,18 @@ public struct OwnerHubView: View {
                                         activeSectionId = "tech.list"
                                         techPendingDelete = tech
                                     } label: {
-                                        Text(localization.string(for: "settings.tech.action.delete"))
-                                            .font(.caption.weight(.semibold))
+                                        Text("X")
+                                            .font(.caption.weight(.bold))
                                             .foregroundColor(.red)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
                                             .background(Color.red.opacity(0.08))
                                             .cornerRadius(7)
-                                            .frame(minWidth: 44, minHeight: 38)
+                                            .frame(minWidth: 38, minHeight: 38)
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel(localization.string(for: "settings.tech.action.delete"))
                                 }
                                 .padding(.vertical, 8)
 
@@ -1475,6 +1480,27 @@ public struct OwnerHubView: View {
                             if !viewModel.omitDollarValuesInPDF {
                                 Divider()
                                 LabeledContentRow(localization.string(for: "settings.history.shift_revenue"), String(format: "$%.2f", Double(summary.totalRevenueCents) / 100.0))
+                            }
+                            if isLive {
+                                let clockedInTechs = viewModel.liveQueue.shiftState.technicians.values
+                                    .filter { $0.activeStatus == .active && $0.isClockedIn }
+                                    .sorted {
+                                        if $0.turnPointsTenths != $1.turnPointsTenths {
+                                            return $0.turnPointsTenths > $1.turnPointsTenths
+                                        }
+                                        return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+                                    }
+                                if !clockedInTechs.isEmpty {
+                                    Divider()
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        ForEach(clockedInTechs) { tech in
+                                            LabeledContentRow(
+                                                tech.displayName,
+                                                "\(QueueMath.formatTenths(tech.turnPointsTenths)) pts"
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Divider()
                             Toggle(

@@ -1778,6 +1778,48 @@ public struct SalonFloorView: View {
             drawRipples(center: pt(0, -24), minRx: 18, maxRx: 42, count: 3, phaseOffset: 0.1)
             drawSplashDroplets(center: pt(-15, -27), radius: 6, phaseOffset: 0.2)
             drawSplashDroplets(center: pt(15, -27), radius: 6, phaseOffset: 0.65)
+
+        case .japaneseZen:
+            // Shishi-odoshi upper trickle + main bamboo spout pouring into mossy granite basin
+            drawFlowStream(from: pt(26, -92), to: pt(17, -76), width: 1.4, phaseOffset: 0.2)
+            let splashPt = pt(-20, -24)
+            drawFlowStream(from: pt(-10, -58), to: splashPt, width: 2.3, phaseOffset: 0.0)
+            drawRipples(center: splashPt, minRx: 7, maxRx: 25, count: 3, phaseOffset: 0.0)
+            drawSplashDroplets(center: splashPt, radius: 8, phaseOffset: 0.1)
+
+        case .karesansuiWaterfall:
+            // Three-tier slate waterfall cascading into hammered-stone & cedar basin
+            drawFlowStream(from: pt(12, -72), to: pt(5, -54), width: 2.0, phaseOffset: 0.0)
+            drawFlowStream(from: pt(1, -48), to: pt(-7, -34), width: 2.2, phaseOffset: 0.25)
+            let splashPt = pt(-18, -15)
+            drawFlowStream(from: pt(-9, -30), to: splashPt, width: 2.4, phaseOffset: 0.5)
+            drawRipples(center: splashPt, minRx: 7, maxRx: 24, count: 3, phaseOffset: 0.15)
+            drawSplashDroplets(center: splashPt, radius: 8, phaseOffset: 0.3)
+
+        case .chineseBamboo:
+            // Tiered green bamboo spouts turning waterwheel into celadon basin
+            drawFlowStream(from: pt(6, -86), to: pt(-3, -68), width: 1.8, phaseOffset: 0.0)
+            drawFlowStream(from: pt(20, -72), to: pt(12, -56), width: 1.6, phaseOffset: 0.3)
+            let wheelSplash = pt(-22, -24)
+            drawFlowStream(from: pt(-10, -56), to: wheelSplash, width: 2.1, phaseOffset: 0.45)
+            drawFlowStream(from: pt(6, -42), to: pt(3, -22), width: 1.6, phaseOffset: 0.65)
+            drawRipples(center: wheelSplash, minRx: 6, maxRx: 22, count: 3, phaseOffset: 0.0)
+            drawSplashDroplets(center: wheelSplash, radius: 8, phaseOffset: 0.2)
+
+        case .spinningBall:
+            // Glistening highlight on rotating jade sphere + overflowing pedestal streams
+            let topPt = pt(0, -84)
+            let pulse = 0.5 + 0.5 * sin(elapsed * 3.8)
+            let sr = (2.4 + 0.9 * CGFloat(pulse)) * s
+            context.fill(
+                Path(ellipseIn: CGRect(x: topPt.x - sr, y: topPt.y - sr * 0.7, width: sr * 2, height: sr * 1.4)),
+                with: .color(aquaBright.opacity(0.60 * pulse))
+            )
+            drawFlowStream(from: pt(-14, -64), to: pt(-18, -24), width: 2.0, phaseOffset: 0.0)
+            drawFlowStream(from: pt(14, -64), to: pt(18, -24), width: 2.0, phaseOffset: 0.45)
+            drawRipples(center: pt(0, -22), minRx: 18, maxRx: 40, count: 3, phaseOffset: 0.1)
+            drawSplashDroplets(center: pt(-18, -24), radius: 6, phaseOffset: 0.15)
+            drawSplashDroplets(center: pt(18, -24), radius: 6, phaseOffset: 0.6)
         }
     }
 
@@ -2041,11 +2083,12 @@ public struct SalonFloorView: View {
                     let dx = states[j].pos.x - states[i].pos.x
                     let dy = states[j].pos.y - states[i].pos.y
                     if hypot(dx, dy) <= techGreetRadius {
+                        clockBox.greetingCooldownByKey[pairKey] = elapsed + 22.0
+                        guard Int.random(in: 0..<10) == 0 else { continue }
                         let facingI = isometricFacing(dx: dx, dy: dy)
                         let facingJ = isometricFacing(dx: -dx, dy: -dy)
                         clockBox.activeAmbientByTechId[idI] = ActiveAmbientInteraction(endElapsed: elapsed + 1.85, facing: facingI, anim: "wave")
                         clockBox.activeAmbientByTechId[idJ] = ActiveAmbientInteraction(endElapsed: elapsed + 1.85, facing: facingJ, anim: "wave")
-                        clockBox.greetingCooldownByKey[pairKey] = elapsed + 22.0
                         states[i] = (pos: states[i].pos, facing: facingI, anim: "wave")
                         states[j] = (pos: states[j].pos, facing: facingJ, anim: "wave")
                         break
@@ -2068,9 +2111,10 @@ public struct SalonFloorView: View {
                         let dx = chairPos.x - states[i].pos.x
                         let dy = chairPos.y - states[i].pos.y
                         if hypot(dx, dy) <= clientGreetRadius {
+                            clockBox.greetingCooldownByKey[key] = elapsed + 25.0
+                            guard Int.random(in: 0..<10) == 0 else { continue }
                             let facing = isometricFacing(dx: dx, dy: dy)
                             clockBox.activeAmbientByTechId[techId] = ActiveAmbientInteraction(endElapsed: elapsed + 1.75, facing: facing, anim: "wave")
-                            clockBox.greetingCooldownByKey[key] = elapsed + 25.0
                             states[i] = (pos: states[i].pos, facing: facing, anim: "wave")
                             break
                         }
@@ -2090,9 +2134,10 @@ public struct SalonFloorView: View {
                 let dx = aquariumTarget.x - states[i].pos.x
                 let dy = aquariumTarget.y - states[i].pos.y
                 if hypot(dx, dy) <= aquariumRadius {
+                    clockBox.greetingCooldownByKey[key] = elapsed + 32.0
+                    guard Int.random(in: 0..<10) == 0 else { continue }
                     let facing = isometricFacing(dx: dx, dy: dy)
                     clockBox.activeAmbientByTechId[techId] = ActiveAmbientInteraction(endElapsed: elapsed + 1.95, facing: facing, anim: "air_kiss")
-                    clockBox.greetingCooldownByKey[key] = elapsed + 32.0
                     clockBox.floatingProps.append(
                         FloatingReactionProp(id: UUID(), kind: .heart, origin: states[i].pos, startElapsed: elapsed, duration: 1.9)
                     )

@@ -214,6 +214,72 @@
         }
       }
     },
+    "fountain_chinese_bamboo": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_chinese_bamboo/fountain_chinese_bamboo_ang_090_SW.png",
+          "w": 128,
+          "h": 142,
+          "pivot_px": {
+            "x": 64,
+            "y": 114
+          }
+        }
+      }
+    },
+    "fountain_japanese_zen": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_japanese_zen/fountain_japanese_zen_ang_090_SW.png",
+          "w": 132,
+          "h": 140,
+          "pivot_px": {
+            "x": 66,
+            "y": 112
+          }
+        }
+      }
+    },
+    "fountain_karesansui_waterfall": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_karesansui_waterfall/fountain_karesansui_waterfall_ang_090_SW.png",
+          "w": 132,
+          "h": 124,
+          "pivot_px": {
+            "x": 66,
+            "y": 99
+          }
+        }
+      }
+    },
     "fountain_lotus_ceramic": {
       "category": "waiting_area",
       "layer_role": "static_furniture",
@@ -232,6 +298,28 @@
           "pivot_px": {
             "x": 62,
             "y": 122
+          }
+        }
+      }
+    },
+    "fountain_spinning_ball": {
+      "category": "waiting_area",
+      "layer_role": "static_furniture",
+      "footprint_tiles": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "canonical_angles": [
+        "SW"
+      ],
+      "angles": {
+        "SW": {
+          "file": "furniture/fountain_spinning_ball/fountain_spinning_ball_ang_090_SW.png",
+          "w": 128,
+          "h": 127,
+          "pivot_px": {
+            "x": 64,
+            "y": 102
           }
         }
       }
