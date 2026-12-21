@@ -4,8 +4,8 @@ trigger: always_on
 
 # Nail Salon FairQ — Asset Pipeline & iOS Implementation Handoff Note
 
-> **Last Updated:** 2026-12-21 08:54 EST
-> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch at `3e6ede0`, CI running on `3e6ede0`; local doc sync edits in `shared/nail_salon_fairq_spec.txt`, `fairq_app.md`, & `.agents/rules/handover.md` pending next batch commit; untracked `2026_12_20_20_40_IMG_8210.PNG`, `2026_12_20_20_45_IMG_8209.PNG` kept out of git)
+> **Last Updated:** 2026-12-21 15:52 EST
+> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch at `4e62540`, CI running on `4e62540`; local doc sync edits in `shared/nail_salon_fairq_spec.txt`, `fairq_app.md`, & `.agents/rules/handover.md` pending next batch commit; untracked `2026_12_20_20_40_IMG_8210.PNG`, `2026_12_20_20_45_IMG_8209.PNG` kept out of git)
 > **Project Root:** Mirrored `fairq_dev` folder inside Google Drive (local OS path varies between Work PC and Home PC — always run commands from the `fairq_dev` root)
 > **Source-of-Truth Docs (Synced):** `fairq_app.md`, `shared/nail_salon_fairq_spec.txt`, `shared/concept_salon.png`, `DESIGN.md`
 > **Workspace Rules:** `.agents/rules/handover.md`, `.agents/rules/git_workflow.md` (always confirm before `git commit` / `git push`; never stage local `IMG_*` QA captures), `.agents/rules/code_quality.md` (`always_on`: no premature abstraction, strict separation of concerns, explicit types & validation, clean error handling, scope discipline)
@@ -31,7 +31,7 @@ trigger: always_on
 ## 2. Current Progress Snapshot
 
 ### Completed & Validated Assets (`python build_assets.py --target validate` exits `0`)
-- **[DONE]** Concept Art, Furniture (`41/35`, incl. 3 SW Ông Địa altars), Koi (`3/3`), Neutral Clients (`4/4`), Technicians (`12/12`, `262` sprite sheets + 2D busts), iOS App Icon (`1024×1024`), Localization (`en.json`/`vi.json` **`396/396` keys matched**), Bundled Font (`shared/Fonts/NotoSans-Regular.ttf`).
+- **[DONE]** Concept Art, Furniture (`45/35`, incl. 3 SW Ông Địa altars & 7 SW water fountains), Koi (`3/3`), Neutral Clients (`4/4`), Technicians (`12/12`, `262` sprite sheets + 2D busts), iOS App Icon (`1024×1024`), Localization (`en.json`/`vi.json` **`400/400` keys matched**), Bundled Font (`shared/Fonts/NotoSans-Regular.ttf`).
 - **Walk Sprite Shoe Fix (`7ab4a3d`):** 32 `walk_*@2x.png` sheets at `400×528` (`FRAME_H_WALK = 528`, pivot `(200, 434)`).
 - **Clean Chair Outlines (`7ab4a3d`):** `pedicure_chair_basin` & `waiting_massage_chair` use original Blender renders (`2.25px @3x` `#4A3528`) — **no manual thick outline post-processing**.
 
@@ -39,11 +39,11 @@ trigger: always_on
 - **[DONE] Core Milestones T0–T11 + HIG Audit:** Persistence, Crypto/Auth, Queue/LateRule/MidnightReset, StoreKit2/Entitlements, 2.5D Floor Engine, Live Queue & Modals, Onboarding/Sandbox, Salon Settings & PDF Export, Backup/Restore/Factory Reset, Tech Portal, Local Wi-Fi Live Queue Display.
 - **[DONE & PUSHED `7ab4a3d` -> `2b612a3`]:** Floor/wall styles, `SalonDatabaseStore.swift` (`v2`), `SalonSettingsSectionCard`, `UniformTintProcessor.swift` (`33%–95%`), reception desk salon name (`~23.85°`), Create My Salon (`92%×92%` / `75%×85%`), Demo/empty-roster guards, `1.5×`/`1.1×` tab pills, same-session Factory Reset → Restore SQLite fix, unified `FairQModalScaffold`, PIN gates, 3 dark themes, Closed-Shop Floor Mode, hidden-by-default altar/fountain, global `.fairQAutoDismissKeyboard()`, delete confirmation alerts, `FairQDoneToastOverlay` (`"Done!"`), 95%×95% keypad glow, modal bottom-right shadows, Salon Live Stream restructure, and America/Canada timezones.
 - **[DONE & PUSHED `0e92956` -> `a64bee1`]:** `SponsorsAdCardView`, updated plan caps/pricing (Free `5`, Standard `$8/mo` `15`, Pro `$15/mo` `25`), interactive `±25%` Membership column sizing, landscape tablet sticky Services 2-column + underlined tap-to-edit names, `1.0s` `"Done!"` toast, theme-reactive `DefaultSalonLogoView`, `OwnerHubAndPDFTests` Free cap `5`, and Milestone T12 AdMob guide.
-- **[DONE & PUSHED `3e6ede0`] Device QA Polish & Small-Screen Ergonomics:**
-  - **Tab-Scoped Errors (`OwnerHubViewModel.swift`, `OwnerHubView.swift`):** Added `lastErrorTab` and auto-clear on tab switch so Technician quota/validation errors no longer appear in the Services tab.
-  - **Floor Preview Framing (`SalonFloorLayout.swift`, `SalonFloorView.swift`, `OwnerHubView.swift`):** Added `FloorCameraFraming` (`.fitFullRoom` on tablet to zoom out down to `0.10` and show the full room incl. water fountain; `.alignRightWall` on small screens to pan to the right wall edge).
-  - **Non-Sticky Ad Cards & Tablet-Only Queue Banner (`LiveQueueScreen.swift`, `OwnerHubView.swift`, `LiveDisplaySettingsTabView.swift`, `Tab6BackupAndResetView.swift`, `TechnicianPortalView.swift`):** Removed the queue screen ad banner above the bottom tip bar on small screens (`!isTablet`) and moved all `SponsorsAdCardView` cards inside each tab's `ScrollView`.
-  - **Compact Tab Pills & Catalog `"X"` Delete (`OwnerHubView.swift`):** Reduced Salon Settings tab button height by 15% on compact screens (`52pt` -> `44pt`) and changed the Services Catalog delete button text to `"X"` (keeping `"Delete"` accessibility label).
+- **[DONE & PUSHED `3e6ede0` -> `4e62540`] Device QA Polish, Small-Screen Ergonomics & 4 New Water Fountains:**
+  - **Tab-Scoped Errors & Compact Controls (`OwnerHubViewModel.swift`, `OwnerHubView.swift`):** Auto-clear `lastErrorTab` on tab switch; non-sticky `SponsorsAdCardView` inside `ScrollView`s; no small-screen queue ad banner; 15%-shorter compact tab pills (`44pt`); `"X"` Delete buttons in both Technicians & Services Catalog cards.
+  - **Full-Room Floor Preview & Plant Swap (`SalonFloorLayout.swift`, `OwnerHubView.swift`):** `OwnerHubView` Salon Floor Preview uses `.fitFullRoom` on all screen sizes so both west Ông Địa altar and east water fountain fit in small-screen portrait; swapped `plant_potted_monstera` (now between pedicure & waiting chairs) with `plant_potted_broadleaf` (now north corner).
+  - **History Clocked-In Tech Points & 1/10th Idle Reactions (`OwnerHubView.swift`, `SalonFloorView.swift`):** Live shift History card lists each clocked-in active tech's `pts` under Shift Revenue; idle tech ambient waves & aquarium air kisses trigger at `1/10` chance per encounter with cooldowns.
+  - **4 New Water Fountains (`WaterFountainStyle`, `SalonFloorView.swift`, `furniture_manifest.json`, `en.json`/`vi.json`):** Added `.japaneseZen` (`fountain_japanese_zen`), `.karesansuiWaterfall` (`fountain_karesansui_waterfall`), `.chineseBamboo` (`fountain_chinese_bamboo`), and `.spinningBall` (`fountain_spinning_ball`) with animated water streams/ripples/splashes.
 
 ### Standalone HTML5 Landing Page (`web/` — Built, Browser-Verified & Pushed `1cc5595`)
 - **[DONE]** Static, zero-build-step site (`web/index.html`, `web/styles.css`, `web/demo.js`, `web/flip3d.js`; `24.30 MB`) with EN/VI switcher, 5s carousel, dark espresso 2.5D demo, Three.js 3D flip card, 10-question FAQ, and Privacy modal.
@@ -77,7 +77,7 @@ trigger: always_on
 ---
 
 ## 5. Exact Next Steps to Resume in a New Chat
-1. **Verify CI & Sideload Fresh `.ipa` (`3e6ede0`):** Confirm **iOS Build & XCTest** + **Build Unsigned .ipa** pass on `3e6ede0` and QA: tab-scoped quota error notices, Floor Preview framing (water fountain visible on both phone right-wall pan & tablet full-room zoom), non-sticky **Sponsors** ad cards across all Salon Settings & Technician Portal tabs, no small-screen queue ad banner, 15%-shorter small-screen Salon Settings tab pills, and `"X"` Catalog Delete button.
+1. **Verify CI & Sideload Fresh `.ipa` (`4e62540`):** Confirm **iOS Build & XCTest** + **Build Unsigned .ipa** pass on `4e62540` and QA: `.fitFullRoom` Salon Floor Preview (both altar & fountain visible in small-screen portrait), `"X"` Technicians Delete button, History clocked-in tech `pts` under Shift Revenue, `1/10` idle tech reactions, swapped north/mid-wall potted plants, and the 4 new water fountain styles (`Japanese Shishi-Odoshi`, `Japanese Slate & Bonsai`, `Chinese Bamboo Wheel`, `Jade Spinning Ball`).
 2. **Milestone T12 — Real Banner Ads Integration (Google AdMob):** Follow the 5-step guide in `fairq_app.md` Milestone T12 (AdMob account & units -> `google-mobile-ads` SPM in `ios/project.yml` -> `GADApplicationIdentifier` & `SKAdNetworkItems` in `Info.plist` -> `AdMobBannerAdProvider` -> non-personalized `npa = "1"` ads + App Privacy disclosures).
 3. **Batch-Commit Local Doc Sync:** Upon user confirmation, commit `shared/nail_salon_fairq_spec.txt`, `fairq_app.md`, and `.agents/rules/handover.md` (keeping `IMG_*` untracked).
 4. **Header Logo Redesign (Deferred):** When ready, revisit replacing `DefaultSalonLogoView` in `FairQTheme.swift` using the minimalist fine-line Nano Banana 3 prompt/concepts.

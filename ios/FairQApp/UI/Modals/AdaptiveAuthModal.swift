@@ -1,3 +1,4 @@
+import AudioToolbox
 import SwiftUI
 import UIKit
 
@@ -290,7 +291,7 @@ public struct AdaptiveAuthModalView: View {
     }
 
     private func handleKeyTap(_ key: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        FairQKeypadFeedback.keyTap(key: key)
         timerController.recordActivity()
         errorMessage = nil
         switch key {
@@ -327,19 +328,24 @@ public struct AdaptiveAuthModalView: View {
 
             switch result {
             case .authenticated, .recoveryVerifiedRequiresNewCredential, .recoveryVerifiedRestoreOverwriteBypass:
+                FairQKeypadFeedback.success()
                 timerController.cancel()
                 onDismiss()
                 request.onAuthorized()
             case .invalidCredential(let remaining):
+                FairQKeypadFeedback.error()
                 inputText = ""
                 errorMessage = "Incorrect credential (\(remaining) attempts left)"
             case .lockedOut(let seconds):
+                FairQKeypadFeedback.error()
                 inputText = ""
                 errorMessage = localization.string(for: "auth.lockout.message", params: ["seconds": "\(Int(ceil(seconds)))"])
             default:
+                FairQKeypadFeedback.error()
                 errorMessage = "Authentication failed"
             }
         } catch {
+            FairQKeypadFeedback.error()
             errorMessage = "Authentication error"
         }
     }
@@ -351,6 +357,7 @@ public struct AdaptiveAuthModalView: View {
             await MainActor.run {
                 timerController.resumeAfterBiometricSheet()
                 if res == .authenticated {
+                    FairQKeypadFeedback.success()
                     timerController.cancel()
                     onDismiss()
                     request.onAuthorized()
@@ -418,6 +425,48 @@ public struct FairQNumericKeypad: View {
                 }
             }
         }
+        .onAppear {
+            FairQKeypadFeedback.prepare()
+        }
+    }
+}
+
+/// Shared tactile + audio feedback for the numeric keypad:
+/// - Pre-warms `UIImpactFeedbackGenerator` & `UINotificationFeedbackGenerator` for zero-lag iPhone haptics.
+/// - Plays standard iOS keyboard click (`1104`) on devices without a Taptic Engine (e.g., iPad).
+@MainActor
+public enum FairQKeypadFeedback {
+    private static let digitImpact = UIImpactFeedbackGenerator(style: .medium)
+    private static let actionImpact = UIImpactFeedbackGenerator(style: .light)
+    private static let notification = UINotificationFeedbackGenerator()
+
+    public static func prepare() {
+        digitImpact.prepare()
+        actionImpact.prepare()
+        notification.prepare()
+    }
+
+    public static func keyTap(key: String) {
+        if key == "C" || key == "⌫" {
+            actionImpact.impactOccurred()
+            actionImpact.prepare()
+        } else {
+            digitImpact.impactOccurred()
+            digitImpact.prepare()
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            AudioServicesPlaySystemSound(1104)
+        }
+    }
+
+    public static func success() {
+        notification.notificationOccurred(.success)
+        notification.prepare()
+    }
+
+    public static func error() {
+        notification.notificationOccurred(.error)
+        notification.prepare()
     }
 }
 

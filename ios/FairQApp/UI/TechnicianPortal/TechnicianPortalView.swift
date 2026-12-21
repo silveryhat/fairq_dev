@@ -654,7 +654,7 @@ private struct ChangeMyPinModalView: View {
     }
 
     private func handleKeyTap(_ key: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        FairQKeypadFeedback.keyTap(key: key)
         errorMessage = nil
         switch key {
         case "C":
@@ -685,8 +685,10 @@ private struct ChangeMyPinModalView: View {
                 confirmPin.append(key)
                 if confirmPin.count == 4 {
                     if confirmPin == firstPin, onSubmit(firstPin, confirmPin) {
+                        FairQKeypadFeedback.success()
                         onDismiss()
                     } else {
+                        FairQKeypadFeedback.error()
                         errorMessage = localization.string(for: "portal.profile.pin_mismatch")
                         firstPin = ""
                         confirmPin = ""
