@@ -20,7 +20,13 @@ public enum UniformMode: String, CaseIterable, Codable, Sendable {
 
 @MainActor
 public final class OwnerHubViewModel: ObservableObject {
-    @Published public var selectedTab: OwnerHubTab = .salonInfo
+    @Published public var selectedTab: OwnerHubTab = .salonInfo {
+        didSet {
+            if oldValue != selectedTab {
+                clearError()
+            }
+        }
+    }
     @Published public var salonAddress: String = "" {
         didSet { if !isHydrating { persistSalonConfig() } }
     }
@@ -51,6 +57,7 @@ public final class OwnerHubViewModel: ObservableObject {
     @Published public var isProcessingPurchase: Bool = false
     @Published public var membershipStatusMessage: String?
     @Published public var lastErrorMessage: String?
+    @Published public var lastErrorTab: OwnerHubTab?
     @Published public var nextTechCreationSeq: Int = 0
 
     public var liveQueue: LiveQueueViewModel
@@ -129,6 +136,7 @@ public final class OwnerHubViewModel: ObservableObject {
         isProcessingPurchase = false
         membershipStatusMessage = nil
         lastErrorMessage = nil
+        lastErrorTab = nil
         nextTechCreationSeq = 0
     }
 
@@ -276,6 +284,16 @@ public final class OwnerHubViewModel: ObservableObject {
         persistSalonConfig()
     }
 
+    private func setError(_ message: String, for tab: OwnerHubTab) {
+        lastErrorMessage = message
+        lastErrorTab = tab
+    }
+
+    public func clearError() {
+        lastErrorMessage = nil
+        lastErrorTab = nil
+    }
+
     // MARK: - Tab 2: My Technicians (Deterministic Starter Preset, Soft-Delete, Compaction & Reactivation)
 
     @discardableResult
@@ -286,29 +304,29 @@ public final class OwnerHubViewModel: ObservableObject {
         presetId explicitPresetId: String? = nil
     ) -> QueuedTechnician? {
         guard let normalized = TextNormalizer.normalizeSingleLine(displayName) else {
-            lastErrorMessage = "Technician name cannot be blank."
+            setError("Technician name cannot be blank.", for: .technicians)
             return nil
         }
         guard AuthService.validateTechPin(pin4) else {
-            lastErrorMessage = "Technician PIN must be 4 digits."
+            setError("Technician PIN must be 4 digits.", for: .technicians)
             return nil
         }
         let activeCount = liveQueue.shiftState.technicians.values.filter { $0.activeStatus == .active }.count
         guard activeCount < entitlementState.effectiveTechnicianCap else {
-            lastErrorMessage = "Technician quota reached (\(entitlementState.effectiveTechnicianCap)). Upgrade in Membership."
+            setError("Technician quota reached (\(entitlementState.effectiveTechnicianCap)). Upgrade in Membership.", for: .technicians)
             return nil
         }
 
         let presetId: String
         if let explicitPresetId {
             guard SalonConstants.starterPresetIds.contains(explicitPresetId) else {
-                lastErrorMessage = "Invalid avatar preset."
+                setError("Invalid avatar preset.", for: .technicians)
                 return nil
             }
             if let gender {
                 let expectedPrefix = (gender == .male ? "tech_m_" : "tech_f_")
                 guard explicitPresetId.hasPrefix(expectedPrefix) else {
-                    lastErrorMessage = "Selected avatar does not match the chosen gender."
+                    setError("Selected avatar does not match the chosen gender.", for: .technicians)
                     return nil
                 }
             }
@@ -347,7 +365,7 @@ public final class OwnerHubViewModel: ObservableObject {
         }
         syncEntitlementTechnicians()
         persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
-        lastErrorMessage = nil
+        clearError()
         return tech
     }
 
@@ -359,20 +377,20 @@ public final class OwnerHubViewModel: ObservableObject {
         newPin4: String? = nil
     ) -> Bool {
         guard var tech = liveQueue.shiftState.technicians[techId], tech.activeStatus != .deleted else {
-            lastErrorMessage = "Technician not found."
+            setError("Technician not found.", for: .technicians)
             return false
         }
         guard let normalized = TextNormalizer.normalizeSingleLine(displayName) else {
-            lastErrorMessage = "Technician name cannot be blank."
+            setError("Technician name cannot be blank.", for: .technicians)
             return false
         }
         guard SalonConstants.starterPresetIds.contains(presetId) else {
-            lastErrorMessage = "Invalid avatar preset."
+            setError("Invalid avatar preset.", for: .technicians)
             return false
         }
         if let pin4 = newPin4, !pin4.isEmpty {
             guard AuthService.validateTechPin(pin4) else {
-                lastErrorMessage = "Technician PIN must be 4 digits."
+                setError("Technician PIN must be 4 digits.", for: .technicians)
                 return false
             }
             if let pinHash = try? CryptoEngine.hashCredential(pin4) {
@@ -398,7 +416,7 @@ public final class OwnerHubViewModel: ObservableObject {
         }
 
         persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
-        lastErrorMessage = nil
+        clearError()
         return true
     }
 
@@ -425,10 +443,10 @@ public final class OwnerHubViewModel: ObservableObject {
             }
             persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
             persistSalonConfig()
-            lastErrorMessage = nil
+            clearError()
             return true
         } catch {
-            lastErrorMessage = "Finish, Modify, or Transfer active/queued services before deleting this technician."
+            setError("Finish, Modify, or Transfer active/queued services before deleting this technician.", for: .technicians)
             return false
         }
     }
@@ -439,14 +457,14 @@ public final class OwnerHubViewModel: ObservableObject {
         }
         let activeCount = liveQueue.shiftState.technicians.values.filter { $0.activeStatus == .active }.count
         guard activeCount < entitlementState.effectiveTechnicianCap else {
-            lastErrorMessage = "Quota reached (\(entitlementState.effectiveTechnicianCap))."
+            setError("Quota reached (\(entitlementState.effectiveTechnicianCap)).", for: .technicians)
             return false
         }
         tech.activeStatus = .active
         liveQueue.shiftState.technicians[techId] = tech
         syncEntitlementTechnicians()
         persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
-        lastErrorMessage = nil
+        clearError()
         return true
     }
 
@@ -464,7 +482,7 @@ public final class OwnerHubViewModel: ObservableObject {
 
     public func addService(name: String, priceCents: Int, stationType: StationType, categoryName: String) -> Bool {
         guard let normalized = TextNormalizer.normalizeSingleLine(name), priceCents >= 0 else {
-            lastErrorMessage = "Invalid service name or price."
+            setError("Invalid service name or price.", for: .services)
             return false
         }
         let duplicate = liveQueue.catalogServices.contains {
@@ -472,7 +490,7 @@ public final class OwnerHubViewModel: ObservableObject {
                 .caseInsensitiveCompare(normalized) == .orderedSame
         }
         guard !duplicate else {
-            lastErrorMessage = "A service with that name already exists."
+            setError("A service with that name already exists.", for: .services)
             return false
         }
         let newOption = CatalogServiceOption(
@@ -485,7 +503,7 @@ public final class OwnerHubViewModel: ObservableObject {
         )
         liveQueue.catalogServices.append(newOption)
         persistenceStore?.saveCatalogService(newOption)
-        lastErrorMessage = nil
+        clearError()
         return true
     }
 
@@ -498,11 +516,11 @@ public final class OwnerHubViewModel: ObservableObject {
         categoryName: String
     ) -> Bool {
         guard let idx = liveQueue.catalogServices.firstIndex(where: { $0.id == id }) else {
-            lastErrorMessage = "Service not found."
+            setError("Service not found.", for: .services)
             return false
         }
         guard let normalized = TextNormalizer.normalizeSingleLine(name), priceCents >= 0 else {
-            lastErrorMessage = "Invalid service name or price."
+            setError("Invalid service name or price.", for: .services)
             return false
         }
         let duplicate = liveQueue.catalogServices.contains {
@@ -511,12 +529,12 @@ public final class OwnerHubViewModel: ObservableObject {
                 .caseInsensitiveCompare(normalized) == .orderedSame
         }
         guard !duplicate else {
-            lastErrorMessage = "A service with that name already exists."
+            setError("A service with that name already exists.", for: .services)
             return false
         }
         let resolvedCategory = TextNormalizer.normalizeSingleLine(categoryName)
         guard let resolvedCategory else {
-            lastErrorMessage = "Category cannot be blank."
+            setError("Category cannot be blank.", for: .services)
             return false
         }
         let updated = CatalogServiceOption(
@@ -529,14 +547,14 @@ public final class OwnerHubViewModel: ObservableObject {
         )
         liveQueue.catalogServices[idx] = updated
         persistenceStore?.saveCatalogService(updated)
-        lastErrorMessage = nil
+        clearError()
         return true
     }
 
     public func deleteService(id: String) {
         liveQueue.catalogServices.removeAll { $0.id == id }
         persistenceStore?.deleteCatalogService(id: id)
-        lastErrorMessage = nil
+        clearError()
     }
 
     // MARK: - Tab 4: Bundled-Font PDF Export

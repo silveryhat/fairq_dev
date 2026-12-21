@@ -16,6 +16,7 @@ public struct Tab6BackupAndResetView: View {
     @EnvironmentObject private var localization: LocalizationManager
 
     public let factoryResetManager: FactoryResetManager
+    public let sponsorsBanner: AnyView?
     public let onExportBackup: (String) -> Void
     public let onRestoreBackup: (URL, String) async throws -> Void
     public let onFactoryResetCompleted: () -> Void
@@ -36,12 +37,14 @@ public struct Tab6BackupAndResetView: View {
     public init(
         viewModel: OwnerHubViewModel,
         factoryResetManager: FactoryResetManager = FactoryResetManager(),
+        sponsorsBanner: AnyView? = nil,
         onExportBackup: @escaping (String) -> Void = { _ in },
         onRestoreBackup: @escaping (URL, String) async throws -> Void = { _, _ in },
         onFactoryResetCompleted: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.factoryResetManager = factoryResetManager
+        self.sponsorsBanner = sponsorsBanner
         self.onExportBackup = onExportBackup
         self.onRestoreBackup = onRestoreBackup
         self.onFactoryResetCompleted = onFactoryResetCompleted
@@ -52,6 +55,10 @@ public struct Tab6BackupAndResetView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if let sponsorsBanner {
+                    sponsorsBanner
+                }
+
                 SalonSettingsSectionCard(
                     id: "backup.offline",
                     title: localization.string(for: "settings.backup.section.offline"),

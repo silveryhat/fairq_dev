@@ -102,6 +102,15 @@ public struct FloorCameraFit: Equatable, Sendable {
     public let offset: CGPoint
 }
 
+public enum FloorCameraFraming: Equatable, Sendable {
+    /// Default live floor camera (clamps minimum scale to 0.25 for readability).
+    case standard
+    /// Zooms out as needed (down to 0.10) so the entire salon room fits inside the viewport.
+    case fitFullRoom
+    /// Keeps standard readable scale, panned to the East (right) wall edge when wider than the viewport.
+    case alignRightWall
+}
+
 /// Procedural 2.5D dimetric (`2:1`) salon floor layout matching `shared/concept_salon.png`:
 /// - Airy 330pt walls (windows fit comfortably inside; sconces mounted high above chairs/plants)
 /// - Spacious Left Work Area: Pedicure chairs spaced 2.30 tiles (zero wooden slab overlap) +
@@ -364,18 +373,32 @@ public struct SalonFloorLayout: Equatable, Sendable {
 
     /// Computes Smart Default Camera scale & offset to auto-fit the entire room inside `viewportSize`.
     public func smartDefaultCamera(for viewportSize: CGSize, padding: CGFloat = 24) -> FloorCameraFit {
+        cameraFit(for: viewportSize, framing: .standard, padding: padding)
+    }
+
+    public func cameraFit(
+        for viewportSize: CGSize,
+        framing: FloorCameraFraming = .standard,
+        padding: CGFloat = 24
+    ) -> FloorCameraFit {
         guard viewportSize.width > 0, viewportSize.height > 0, roomBounds.width > 0, roomBounds.height > 0 else {
             return FloorCameraFit(scale: 1.0, offset: .zero)
         }
-        let availW = max(1, viewportSize.width - padding * 2)
-        let availH = max(1, viewportSize.height - padding * 2)
-        let scale = min(availW / roomBounds.width, availH / roomBounds.height)
-        let clampedScale = min(max(scale, 0.25), 2.5)
-        let offset = CGPoint(
-            x: viewportSize.width / 2.0 - roomBounds.midX * clampedScale,
-            y: viewportSize.height / 2.0 - roomBounds.midY * clampedScale
-        )
-        return FloorCameraFit(scale: clampedScale, offset: offset)
+        let effectivePadding: CGFloat = (framing == .standard) ? padding : min(padding, 12)
+        let availW = max(1, viewportSize.width - effectivePadding * 2)
+        let availH = max(1, viewportSize.height - effectivePadding * 2)
+        let rawScale = min(availW / roomBounds.width, availH / roomBounds.height)
+        let minScale: CGFloat = (framing == .fitFullRoom) ? 0.10 : 0.25
+        let clampedScale = min(max(rawScale, minScale), 2.5)
+
+        let offsetX: CGFloat
+        if framing == .alignRightWall, roomBounds.width * clampedScale > availW {
+            offsetX = (viewportSize.width - effectivePadding) - roomBounds.maxX * clampedScale
+        } else {
+            offsetX = viewportSize.width / 2.0 - roomBounds.midX * clampedScale
+        }
+        let offsetY = viewportSize.height / 2.0 - roomBounds.midY * clampedScale
+        return FloorCameraFit(scale: clampedScale, offset: CGPoint(x: offsetX, y: offsetY))
     }
 }
 

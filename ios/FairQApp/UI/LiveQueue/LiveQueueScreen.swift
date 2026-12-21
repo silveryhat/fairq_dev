@@ -95,7 +95,7 @@ public struct LiveQueueScreen: View {
                     smartphoneLandscapeWorkspace(size: geo.size)
                 }
 
-                if showSponsorsBanner && onDemoCTA == nil, let adProvider {
+                if isTablet && showSponsorsBanner && onDemoCTA == nil, let adProvider {
                     SponsorsAdCardView(
                         title: localization.string(for: "ads.sponsors.title"),
                         placeholderText: localization.string(for: "ads.sponsors.placeholder"),

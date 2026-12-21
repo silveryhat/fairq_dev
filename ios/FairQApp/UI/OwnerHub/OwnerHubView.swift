@@ -91,31 +91,11 @@ public struct OwnerHubView: View {
                         tabButton(.backupAndReset, title: localization.string(for: "hub.tab.backup"))
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, horizontalSizeClass == .regular ? 8 : 6)
                 }
                 .background(FairQTheme.ivoryBackground)
 
                 Divider().background(FairQTheme.borderWarm)
-
-                let showSponsors = viewModel.entitlementState.currentTier == .free
-                    && isOnline
-                    && shareFileItem == nil
-                    && !showOfferCodeSheet
-                    && editingTech == nil
-                    && editingService == nil
-                if showSponsors {
-                    SponsorsAdCardView(
-                        title: localization.string(for: "ads.sponsors.title"),
-                        placeholderText: localization.string(for: "ads.sponsors.placeholder"),
-                        provider: viewModel.adProvider,
-                        adUnitID: "fairq-owner-hub-banner",
-                        isAllowed: true
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 4)
-                    .background(FairQTheme.ivoryBackground)
-                }
 
                 // Active Tab Content
                 Group {
@@ -125,8 +105,9 @@ public struct OwnerHubView: View {
                     case .services: servicesTab(containerSize: geo.size)
                     case .history: historyTab
                     case .liveDisplay:
+                        let liveSponsors: AnyView? = shouldShowSponsors ? AnyView(sponsorsAdCard) : nil
                         if let manager = liveDisplayManager {
-                            LiveDisplaySettingsTabView(manager: manager) {
+                            LiveDisplaySettingsTabView(manager: manager, sponsorsBanner: liveSponsors) {
                                 viewModel.selectedTab = .membership
                             }
                         } else {
@@ -136,7 +117,8 @@ public struct OwnerHubView: View {
                                     ownerHub: viewModel,
                                     localization: localization,
                                     enableSystemSideEffects: false
-                                )
+                                ),
+                                sponsorsBanner: liveSponsors
                             ) {
                                 viewModel.selectedTab = .membership
                             }
@@ -145,6 +127,7 @@ public struct OwnerHubView: View {
                     case .backupAndReset:
                         Tab6BackupAndResetView(
                             viewModel: viewModel,
+                            sponsorsBanner: shouldShowSponsors ? AnyView(sponsorsAdCard) : nil,
                             onExportBackup: { password in
                                 do {
                                     let url = try viewModel.exportEncryptedBackup(
@@ -284,8 +267,31 @@ public struct OwnerHubView: View {
         }
     }
 
+    private var shouldShowSponsors: Bool {
+        viewModel.entitlementState.currentTier == .free
+            && isOnline
+            && shareFileItem == nil
+            && !showOfferCodeSheet
+            && editingTech == nil
+            && editingService == nil
+    }
+
+    @ViewBuilder
+    private var sponsorsAdCard: some View {
+        if shouldShowSponsors {
+            SponsorsAdCardView(
+                title: localization.string(for: "ads.sponsors.title"),
+                placeholderText: localization.string(for: "ads.sponsors.placeholder"),
+                provider: viewModel.adProvider,
+                adUnitID: "fairq-owner-hub-banner",
+                isAllowed: true
+            )
+        }
+    }
+
     private func tabButton(_ tab: OwnerHubTab, title: String) -> some View {
         let selected = (viewModel.selectedTab == tab)
+        let isCompactScreen = (horizontalSizeClass != .regular)
         return Button {
             viewModel.selectedTab = tab
             activeSectionId = nil
@@ -295,8 +301,8 @@ public struct OwnerHubView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(selected ? .white : FairQTheme.espresso)
                 .padding(.horizontal, 17)
-                .padding(.vertical, 16)
-                .frame(minWidth: 48, minHeight: 52)
+                .padding(.vertical, isCompactScreen ? 12 : 16)
+                .frame(minWidth: 48, minHeight: isCompactScreen ? 44 : 52)
                 .background(selected ? FairQTheme.sageTeal : FairQTheme.cardSurface)
                 .cornerRadius(10)
                 .contentShape(Rectangle())
@@ -319,6 +325,8 @@ public struct OwnerHubView: View {
     private var salonInfoTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                sponsorsAdCard
+
                 SalonSettingsSectionCard(
                     id: "salon.identity",
                     title: localization.string(for: "settings.salon.section.identity"),
@@ -696,6 +704,7 @@ public struct OwnerHubView: View {
                 renderMode: .staticMode,
                 isObscured: false,
                 isInteractionEnabled: false,
+                cameraFraming: horizontalSizeClass == .regular ? .fitFullRoom : .alignRightWall,
                 seasonalTheme: viewModel.liveQueue.seasonalTheme,
                 floorTileStyle: viewModel.liveQueue.floorTileStyle,
                 wallSlatStyle: viewModel.liveQueue.wallSlatStyle,
@@ -1031,6 +1040,8 @@ public struct OwnerHubView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                sponsorsAdCard
+
                 if techs.isEmpty {
                     TechniciansEmptyRosterNoticeView(
                         text: localization.string(for: "settings.tech.empty_notice"),
@@ -1064,7 +1075,7 @@ public struct OwnerHubView: View {
                         }
                     }
 
-                    if let err = viewModel.lastErrorMessage {
+                    if viewModel.lastErrorTab == .technicians, let err = viewModel.lastErrorMessage {
                         Text(err)
                             .font(.caption.weight(.semibold))
                             .foregroundColor(.red)
@@ -1231,7 +1242,7 @@ public struct OwnerHubView: View {
                     )
                 }
 
-                if let err = viewModel.lastErrorMessage {
+                if viewModel.lastErrorTab == .services, let err = viewModel.lastErrorMessage {
                     Text(err)
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.red)
@@ -1315,17 +1326,18 @@ public struct OwnerHubView: View {
                             activeSectionId = "services.catalog"
                             servicePendingDelete = svc
                         } label: {
-                            Text(localization.string(for: "settings.tech.action.delete"))
-                                .font(.caption.weight(.semibold))
+                            Text("X")
+                                .font(.caption.weight(.bold))
                                 .foregroundColor(.red)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(Color.red.opacity(0.08))
                                 .cornerRadius(7)
-                                .frame(minWidth: 44, minHeight: 38)
+                                .frame(minWidth: 38, minHeight: 38)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(localization.string(for: "settings.tech.action.delete"))
                     }
                     .padding(.vertical, 8)
 
@@ -1342,8 +1354,11 @@ public struct OwnerHubView: View {
                     addServiceCard
                         .frame(maxWidth: .infinity, alignment: .top)
                     ScrollView {
-                        catalogCard
-                            .padding(.bottom, 16)
+                        VStack(alignment: .leading, spacing: 18) {
+                            sponsorsAdCard
+                            catalogCard
+                        }
+                        .padding(.bottom, 16)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -1351,6 +1366,7 @@ public struct OwnerHubView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
+                        sponsorsAdCard
                         addServiceCard
                         catalogCard
                     }
@@ -1379,6 +1395,8 @@ public struct OwnerHubView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                sponsorsAdCard
+
                 if viewModel.liveQueue.shiftState.clockTamperingDetected {
                     Text("Device Date/Time Mismatch — Midnight Auto-Reset paused until clock is corrected.")
                         .foregroundColor(.red)
@@ -1517,6 +1535,8 @@ public struct OwnerHubView: View {
     private func membershipTab(containerSize: CGSize) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                sponsorsAdCard
+
                 SalonSettingsSectionCard(
                     id: "membership.current",
                     title: localization.string(for: "settings.membership.section.current"),

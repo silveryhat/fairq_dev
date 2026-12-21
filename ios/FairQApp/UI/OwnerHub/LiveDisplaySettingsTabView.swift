@@ -10,6 +10,7 @@ public struct LiveDisplaySettingsTabView: View {
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    public var sponsorsBanner: AnyView?
     public var onOpenMembership: () -> Void
 
     @State private var showRotateConfirmation: Bool = false
@@ -17,9 +18,11 @@ public struct LiveDisplaySettingsTabView: View {
 
     public init(
         manager: LiveDisplayManager,
+        sponsorsBanner: AnyView? = nil,
         onOpenMembership: @escaping () -> Void
     ) {
         self.manager = manager
+        self.sponsorsBanner = sponsorsBanner
         self.onOpenMembership = onOpenMembership
     }
 
@@ -36,6 +39,10 @@ public struct LiveDisplaySettingsTabView: View {
     private var freePreviewForm: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if let sponsorsBanner {
+                    sponsorsBanner
+                }
+
                 SalonSettingsSectionCard(
                     id: "live.free.overview",
                     title: localization.string(for: "live_display.title"),
@@ -211,6 +218,10 @@ public struct LiveDisplaySettingsTabView: View {
     private var paidSettingsForm: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if let sponsorsBanner {
+                    sponsorsBanner
+                }
+
                 // TODO(PRE-RELEASE REMOVE): Remove this QA testing banner along with `isQABypassActive`.
                 if manager.isQABypassActive {
                     HStack(alignment: .top, spacing: 8) {

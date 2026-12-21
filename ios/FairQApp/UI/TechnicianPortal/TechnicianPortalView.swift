@@ -242,21 +242,6 @@ private struct AuthenticatedTechnicianPortalView: View {
 
             Divider().background(FairQTheme.borderWarm)
 
-            // Free-tier online-only Sponsors Card at top of each tab (hidden when paid, offline, or PIN form open)
-            if viewModel.shouldShowBannerAd(isOnline: isOnline) {
-                SponsorsAdCardView(
-                    title: localization.string(for: "ads.sponsors.title"),
-                    placeholderText: localization.string(for: "ads.sponsors.placeholder"),
-                    provider: viewModel.adProvider,
-                    adUnitID: "fairq-tech-portal-banner",
-                    isAllowed: true
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
-                .background(FairQTheme.ivoryBackground)
-            }
-
             // Tab Content
             Group {
                 switch viewModel.selectedTab {
@@ -309,6 +294,19 @@ private struct AuthenticatedTechnicianPortalView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    @ViewBuilder
+    private var sponsorsAdCard: some View {
+        if viewModel.shouldShowBannerAd(isOnline: isOnline) {
+            SponsorsAdCardView(
+                title: localization.string(for: "ads.sponsors.title"),
+                placeholderText: localization.string(for: "ads.sponsors.placeholder"),
+                provider: viewModel.adProvider,
+                adUnitID: "fairq-tech-portal-banner",
+                isAllowed: true
+            )
+        }
+    }
+
     // MARK: - Tab 1: Profile Editor (Merged My Profile + 2.5D Character Preset Picker)
 
     private var profileEditorTab: some View {
@@ -319,6 +317,8 @@ private struct AuthenticatedTechnicianPortalView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                sponsorsAdCard
+
                 if let err = viewModel.errorMessage {
                     Text(err)
                         .font(.caption.bold())
@@ -514,6 +514,8 @@ private struct AuthenticatedTechnicianPortalView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                sponsorsAdCard
+
                 FairQSegmentedControl(
                     selection: $viewModel.recordsWindow,
                     options: TechnicianRecordsWindow.allCases.map { ($0, localization.string(for: $0.localizationKey)) }

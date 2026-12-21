@@ -54,6 +54,7 @@ public struct SalonFloorView: View {
     public let isObscured: Bool
     public let isInteractionEnabled: Bool
     public let isShopClosed: Bool
+    public let cameraFraming: FloorCameraFraming
     public let seasonalTheme: SeasonalFloorTheme
     public let floorTileStyle: FloorTileStyle
     public let wallSlatStyle: WallSlatStyle
@@ -123,6 +124,7 @@ public struct SalonFloorView: View {
         isObscured: Bool = false,
         isInteractionEnabled: Bool = true,
         isShopClosed: Bool = false,
+        cameraFraming: FloorCameraFraming = .standard,
         seasonalTheme: SeasonalFloorTheme = .none,
         floorTileStyle: FloorTileStyle = .oakPlank,
         wallSlatStyle: WallSlatStyle = .warmOak,
@@ -144,6 +146,7 @@ public struct SalonFloorView: View {
         self.isObscured = isObscured
         self.isInteractionEnabled = isInteractionEnabled
         self.isShopClosed = isShopClosed
+        self.cameraFraming = cameraFraming
         self.seasonalTheme = seasonalTheme
         self.floorTileStyle = floorTileStyle
         self.wallSlatStyle = wallSlatStyle
@@ -170,7 +173,7 @@ public struct SalonFloorView: View {
         let layout = SalonFloorLayout.build(activeTechnicianCount: activeTechnicianCount)
 
         GeometryReader { geo in
-            let smartFit = layout.smartDefaultCamera(for: geo.size)
+            let smartFit = layout.cameraFit(for: geo.size, framing: cameraFraming)
             let effectiveScale = smartFit.scale * userScale
             let effectiveOffset = CGPoint(
                 x: smartFit.offset.x + userOffset.width,
