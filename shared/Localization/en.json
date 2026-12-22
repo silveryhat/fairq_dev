@@ -337,7 +337,7 @@
   "settings.services.field.station": "Station Location",
   "settings.services.station.nail_desk": "Nail Desk",
   "settings.services.station.pedicure": "Pedicure Chair",
-  "settings.services.action.save": "Save Service",
+  "settings.services.action.save": "Add Service",
   "settings.services.delete_confirm_title": "Delete Service?",
   "settings.services.delete_confirm_message": "Remove \"{name}\" from your service catalog?",
   "ads.sponsors.title": "Sponsors",

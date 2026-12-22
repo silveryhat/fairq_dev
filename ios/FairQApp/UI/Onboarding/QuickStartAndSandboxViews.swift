@@ -170,7 +170,7 @@ public struct InteractiveSandboxView: View {
     public var body: some View {
         LiveQueueScreen(
             viewModel: coordinator.sandboxViewModel,
-            customHeaderTitle: "Lotus Nail & Spa (Demo)",
+            customHeaderTitle: "Lotus Nail & Spa",
             onOpenOwnerHub: { coordinator.showCreateSalonGateAlert = true },
             onOpenTechPortal: { coordinator.showCreateSalonGateAlert = true },
             onOpenDemoSettings: { coordinator.showDemoSettingsSheet = true },

@@ -9,11 +9,17 @@ public struct LiveQueueScreen: View {
     @ObservedObject private var themeManager = FairQThemeManager.shared
     @EnvironmentObject private var localization: LocalizationManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private enum TabletWidthBucket: Equatable {
+        case compactTablet
+        case largeTablet
+    }
+
     @State private var isFloorExpandedInPortrait: Bool = true
     @State private var demoShimmerPhase: CGFloat = -1.2
     @State private var demoSparklePulse: Bool = false
     @State private var expandedBusyTechId: String?
     @State private var expandDismissTask: Task<Void, Never>?
+    @State private var lastTabletWidthBucket: TabletWidthBucket?
     public var customHeaderTitle: String?
     public var liveDisplayManager: LiveDisplayManager?
     public var adProvider: (any BannerAdProvider)?
@@ -132,6 +138,15 @@ public struct LiveQueueScreen: View {
                     .allowsHitTesting(false)
                 }
             }
+            .onAppear {
+                applyDefaultRosterDensityIfNeeded(width: geo.size.width, isTablet: isTablet)
+            }
+            .onChange(of: geo.size.width) { newWidth in
+                applyDefaultRosterDensityIfNeeded(width: newWidth, isTablet: min(newWidth, geo.size.height) >= 768)
+            }
+            .onChange(of: geo.size.height) { newHeight in
+                applyDefaultRosterDensityIfNeeded(width: geo.size.width, isTablet: min(geo.size.width, newHeight) >= 768)
+            }
         }
         .sheet(item: $viewModel.activeModal) { modal in
             modalContent(for: modal)
@@ -174,13 +189,31 @@ public struct LiveQueueScreen: View {
 
     private var rosterDensityTogglePill: some View {
         HStack(spacing: 2) {
-            pillToggle(localization.string(for: "queue.density.full"), isSelected: viewModel.rosterDensity == .full, cornerRadius: 6) {
+            pillToggle(
+                localization.string(for: "queue.density.full"),
+                isSelected: viewModel.rosterDensity == .full,
+                cornerRadius: 6,
+                verticalPadding: 7,
+                minHeight: 32
+            ) {
                 viewModel.rosterDensity = .full
             }
-            pillToggle(localization.string(for: "queue.density.normal"), isSelected: viewModel.rosterDensity == .normal, cornerRadius: 6) {
+            pillToggle(
+                localization.string(for: "queue.density.normal"),
+                isSelected: viewModel.rosterDensity == .normal,
+                cornerRadius: 6,
+                verticalPadding: 7,
+                minHeight: 32
+            ) {
                 viewModel.rosterDensity = .normal
             }
-            pillToggle(localization.string(for: "queue.density.compact"), isSelected: viewModel.rosterDensity == .compact, cornerRadius: 6) {
+            pillToggle(
+                localization.string(for: "queue.density.compact"),
+                isSelected: viewModel.rosterDensity == .compact,
+                cornerRadius: 6,
+                verticalPadding: 7,
+                minHeight: 32
+            ) {
                 viewModel.rosterDensity = .compact
             }
         }
@@ -193,6 +226,8 @@ public struct LiveQueueScreen: View {
         _ title: String,
         isSelected: Bool,
         cornerRadius: CGFloat? = nil,
+        verticalPadding: CGFloat = 6,
+        minHeight: CGFloat? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -200,7 +235,8 @@ public struct LiveQueueScreen: View {
                 .font(.caption.weight(.semibold))
                 .foregroundColor(isSelected ? .white : FairQTheme.espresso)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.vertical, verticalPadding)
+                .frame(minHeight: minHeight)
                 .background(
                     Group {
                         if let cornerRadius {
@@ -323,15 +359,34 @@ public struct LiveQueueScreen: View {
 
     // MARK: - Responsive Workspaces
 
+    private func applyDefaultRosterDensityIfNeeded(width: CGFloat, isTablet: Bool) {
+        guard isTablet else { return }
+        let bucket: TabletWidthBucket
+        if width > 600 && width < 900 {
+            bucket = .compactTablet
+        } else if width >= 900 {
+            bucket = .largeTablet
+        } else {
+            return
+        }
+        guard lastTabletWidthBucket != bucket else { return }
+        lastTabletWidthBucket = bucket
+        let target: RosterDensity = (bucket == .compactTablet) ? .compact : .normal
+        if viewModel.rosterDensity != target {
+            viewModel.rosterDensity = target
+        }
+    }
+
     private func tabletWorkspace(size: CGSize) -> some View {
         let isFullMode = viewModel.rosterDensity == .full
+        let fullModeColumns = size.width < 900 ? 2 : 3
         return HStack(spacing: 0) {
             if !isFullMode {
                 floorCanvas
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider().background(FairQTheme.borderWarm)
             }
-            rosterPanel(isCompactAvatar: viewModel.rosterDensity == .compact, columns: isFullMode ? 3 : 1)
+            rosterPanel(isCompactAvatar: viewModel.rosterDensity == .compact, columns: isFullMode ? fullModeColumns : 1)
                 .frame(width: isFullMode ? size.width : (viewModel.rosterDensity == .compact ? 270 : 360))
         }
     }
@@ -404,6 +459,7 @@ public struct LiveQueueScreen: View {
             HStack(spacing: hasAssignableTechs ? spacing : 0) {
                 if hasAssignableTechs {
                     Button {
+                        FairQKeypadFeedback.buttonTap()
                         viewModel.activeModal = .assign
                     } label: {
                         Label(localization.string(for: "queue.action.assign"), systemImage: "person.2.fill")
@@ -420,6 +476,7 @@ public struct LiveQueueScreen: View {
                 }
 
                 Button {
+                    FairQKeypadFeedback.buttonTap()
                     viewModel.activeModal = .clockIn
                 } label: {
                     Label(localization.string(for: "queue.action.clock_in"), systemImage: "plus")
@@ -994,10 +1051,10 @@ public struct LiveQueueScreen: View {
             }
             .foregroundColor(FairQTheme.espresso)
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
             .background(FairQTheme.chromeSurface)
             .cornerRadius(8)
-            .frame(minWidth: 38, minHeight: 34)
+            .frame(minWidth: 38, minHeight: 38)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1068,10 +1125,10 @@ private struct LiveDisplayTipBarButton: View {
                 }
                 .foregroundColor(FairQTheme.espresso)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, 7)
                 .background(FairQTheme.chromeSurface)
                 .cornerRadius(8)
-                .frame(minWidth: 38, minHeight: 34)
+                .frame(minWidth: 38, minHeight: 38)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -228,7 +228,8 @@ struct FairQApp: App {
 }
 
 /// Hosts Salon Settings and Technician Portal overlays with responsive sizing:
-/// 92% × 92% on small/compact screens (iPhone) and 75% × 85% on regular tablets (iPad).
+/// 92% × 92% on small/compact screens (< 600pt) and small tablets (< 900pt width),
+/// and 75% × 85% on larger tablets (>= 900pt width).
 private struct PortalOverlayContainer<Content: View>: View {
     let containerSize: CGSize
     @ViewBuilder let content: () -> Content

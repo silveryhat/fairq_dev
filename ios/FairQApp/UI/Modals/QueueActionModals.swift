@@ -43,6 +43,7 @@ public struct ClockInModalView: View {
                             VStack(spacing: 0) {
                                 ForEach(Array(unclocked.enumerated()), id: \.element.id) { idx, tech in
                                     Button {
+                                        FairQKeypadFeedback.buttonTap()
                                         activeSectionId = "modal.clock_in"
                                         handleClockInTap(tech)
                                     } label: {
@@ -145,6 +146,7 @@ public struct AssignServiceModalView: View {
             },
             headerTrailing: {
                 FairQHeaderPillButton(localization.string(for: "common.confirm"), style: .primary, isEnabled: canSubmit) {
+                    FairQKeypadFeedback.buttonTap()
                     submit()
                 }
             }

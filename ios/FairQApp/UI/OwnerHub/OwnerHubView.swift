@@ -902,6 +902,7 @@ public struct OwnerHubView: View {
             }
 
             Button {
+                FairQKeypadFeedback.buttonTap()
                 activeSectionId = "tech.add"
                 if viewModel.addTechnician(
                     displayName: newTechName,
@@ -1254,6 +1255,7 @@ public struct OwnerHubView: View {
                 }
 
                 Button {
+                    FairQKeypadFeedback.buttonTap()
                     activeSectionId = "services.add"
                     let cents = Int(newServicePriceDollars.rounded()) * 100
                     if viewModel.addService(

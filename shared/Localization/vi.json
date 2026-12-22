@@ -337,7 +337,7 @@
   "settings.services.field.station": "Vị trí làm việc",
   "settings.services.station.nail_desk": "Bàn làm móng",
   "settings.services.station.pedicure": "Ghế làm chân",
-  "settings.services.action.save": "Lưu dịch vụ",
+  "settings.services.action.save": "Thêm dịch vụ",
   "settings.services.delete_confirm_title": "Xóa dịch vụ?",
   "settings.services.delete_confirm_message": "Xóa \"{name}\" khỏi danh mục dịch vụ?",
   "ads.sponsors.title": "Nhà tài trợ",

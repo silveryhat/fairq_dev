@@ -459,6 +459,14 @@ public enum FairQKeypadFeedback {
         }
     }
 
+    public static func buttonTap() {
+        digitImpact.impactOccurred()
+        digitImpact.prepare()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            AudioServicesPlaySystemSound(1104)
+        }
+    }
+
     public static func success() {
         notification.notificationOccurred(.success)
         notification.prepare()

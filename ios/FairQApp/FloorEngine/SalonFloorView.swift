@@ -108,9 +108,15 @@ public struct SalonFloorView: View {
         var activeAmbientByTechId: [String: ActiveAmbientInteraction] = [:]
         var greetingCooldownByKey: [String: Double] = [:]
         var floatingProps: [FloatingReactionProp] = []
+        var wasShopClosed: Bool = false
+        var lightFlickerStartElapsed: Double?
     }
 
+    private static let lightFlickerDuration: Double = 1.65
+    private static let lightFlickerLeadIn: Double = 0.18
+
     @EnvironmentObject private var localization: LocalizationManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var userScale: CGFloat = 1.0
     @State private var userOffset: CGSize = .zero
     @State private var lastInteractionDate: Date = Date()
@@ -194,6 +200,10 @@ public struct SalonFloorView: View {
                         clockBox.lastElapsed = now
                         elapsed = now
                         aquarium.step(at: elapsed, isResting: isShopClosed)
+                        if let start = clockBox.lightFlickerStartElapsed,
+                           elapsed - start >= Self.lightFlickerDuration {
+                            clockBox.lightFlickerStartElapsed = nil
+                        }
                     } else {
                         if isShopClosed {
                             aquarium.ensureRestingAtPlantBasesIfUnstarted()
@@ -207,7 +217,7 @@ public struct SalonFloorView: View {
                         sceneContext.scaleBy(x: effectiveScale, y: effectiveScale)
 
                         // 1. Isometric Room Architecture (Floor Tiles, 3D Slab Rim, Back Walls & Wall Fixtures)
-                        drawIsometricRoomArchitecture(context: &sceneContext, layout: layout)
+                        drawIsometricRoomArchitecture(context: &sceneContext, layout: layout, elapsed: elapsed)
 
                         // 2. Floor-level Circular Waiting Rug (cleanly framed inside the floor perimeter around the Reception Desk)
                         drawFurniture(&sceneContext, id: "waiting_rug_circular", angle: .se, at: layout.waitingRugAnchor, scale: 1.42)
@@ -224,14 +234,29 @@ public struct SalonFloorView: View {
                         drawSeasonalThemeAccents(context: &sceneContext, layout: layout)
                     }
 
-                    if isShopClosed {
-                        // Dim the entire salon floor gently as if the shop is closed
-                        context.fill(
-                            Path(CGRect(origin: .zero, size: size)),
-                            with: .color(Color(red: 20 / 255, green: 24 / 255, blue: 36 / 255).opacity(0.28))
-                        )
+                    let closedOverlayFactor = closedShopOverlayFactor(elapsed: elapsed, layout: layout)
+                    if closedOverlayFactor > 0.005 {
+                        drawClosedShopOverlay(context: &context, size: size, factor: closedOverlayFactor)
                     }
                 }
+            }
+            .onAppear {
+                clockBox.wasShopClosed = isShopClosed
+            }
+            .onChange(of: isShopClosed) { newClosed in
+                if clockBox.wasShopClosed && !newClosed {
+                    turnedOffSconceIds.removeAll()
+                    if !reduceMotion && renderMode == .live {
+                        let now = Date().timeIntervalSinceReferenceDate
+                        clockBox.lightFlickerStartElapsed = now
+                        lastInteractionDate = Date()
+                    } else {
+                        clockBox.lightFlickerStartElapsed = nil
+                    }
+                } else if newClosed {
+                    clockBox.lightFlickerStartElapsed = nil
+                }
+                clockBox.wasShopClosed = newClosed
             }
             .overlay {
                 if isInteractionEnabled {
@@ -378,7 +403,7 @@ public struct SalonFloorView: View {
 
     // MARK: - Isometric Room Architecture (Floor Tiles, 3D Slab Edge, Left & Right Back Walls)
 
-    private func drawIsometricRoomArchitecture(context: inout GraphicsContext, layout: SalonFloorLayout) {
+    private func drawIsometricRoomArchitecture(context: inout GraphicsContext, layout: SalonFloorLayout, elapsed: Double) {
         let outlineColor = Color(red: 74 / 255, green: 53 / 255, blue: 40 / 255) // #4A3528
         let wallCream = Color(red: 249 / 255, green: 242 / 255, blue: 229 / 255)
         let wallCapCream = Color(red: 240 / 255, green: 230 / 255, blue: 214 / 255)
@@ -646,15 +671,17 @@ public struct SalonFloorView: View {
 
         // Left Back Wall fixtures (tx = 0; sconces mounted high above plants with toggleable downward wall-wash glow)
         if let s1 = sconcesById["left_0"] {
-            if !isShopClosed && !turnedOffSconceIds.contains(s1.id) {
-                drawWallLampGlow(context: &context, at: s1.anchor, angle: s1.angle)
+            let intensity = wallLightIntensity(for: s1.id, elapsed: elapsed)
+            if intensity > 0.01 {
+                drawWallLampGlow(context: &context, at: s1.anchor, angle: s1.angle, intensity: intensity)
             }
             drawFurniture(&context, id: sconceId, angle: s1.angle, at: s1.anchor)
         }
         drawFurniture(&context, id: "wall_mirror_oval", angle: .se, at: wallPoint(tx: 0, ty: h * 0.68, liftY: 62))
         if let s2 = sconcesById["left_1"] {
-            if !isShopClosed && !turnedOffSconceIds.contains(s2.id) {
-                drawWallLampGlow(context: &context, at: s2.anchor, angle: s2.angle)
+            let intensity = wallLightIntensity(for: s2.id, elapsed: elapsed)
+            if intensity > 0.01 {
+                drawWallLampGlow(context: &context, at: s2.anchor, angle: s2.angle, intensity: intensity)
             }
             drawFurniture(&context, id: sconceId, angle: s2.angle, at: s2.anchor)
         }
@@ -665,21 +692,31 @@ public struct SalonFloorView: View {
         // Right Back Wall — 3 Sconces mounted high above Pedicure chairs on Wood Slats (ty = 0, SW angle)
         for idx in 0..<3 {
             if let rs = sconcesById["right_\(idx)"] {
-                if !isShopClosed && !turnedOffSconceIds.contains(rs.id) {
-                    drawWallLampGlow(context: &context, at: rs.anchor, angle: rs.angle)
+                let intensity = wallLightIntensity(for: rs.id, elapsed: elapsed)
+                if intensity > 0.01 {
+                    drawWallLampGlow(context: &context, at: rs.anchor, angle: rs.angle, intensity: intensity)
                 }
                 drawFurniture(&context, id: sconceId, angle: rs.angle, at: rs.anchor)
             }
         }
 
-        // Right Back Wall — Zen/Seasonal Art (1.3x) + 20-Color Polish Rack (1.2x)
+        // Right Back Wall — Zen/Seasonal Art (1.3x), Sconce centered between Art & Polish Rack, and 20-Color Polish Rack (1.2x)
         let creamSpan = max(2.0, w - layout.woodSlatEndTx)
         drawFurniture(&context, id: wallArtId, angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.34, ty: 0, liftY: 66), scale: 1.3)
+        if let midSconce = sconcesById["right_art_polish"] {
+            let intensity = wallLightIntensity(for: midSconce.id, elapsed: elapsed)
+            if intensity > 0.01 {
+                drawWallLampGlow(context: &context, at: midSconce.anchor, angle: midSconce.angle, intensity: intensity)
+            }
+            drawFurniture(&context, id: sconceId, angle: midSconce.angle, at: midSconce.anchor)
+        }
         drawFurniture(&context, id: "wall_polish_rack", angle: .sw, at: wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.74, ty: 0, liftY: 62), scale: 1.2)
     }
 
     private func wallSconceSpecs(layout: SalonFloorLayout) -> [(id: String, anchor: CGPoint, angle: IsometricAngle)] {
         let h = CGFloat(layout.roomTilesH)
+        let w = CGFloat(layout.roomTilesW)
+        let creamSpan = max(2.0, w - layout.woodSlatEndTx)
         var specs: [(id: String, anchor: CGPoint, angle: IsometricAngle)] = [
             ("left_0", wallPoint(tx: 0, ty: h * 0.80, liftY: 165), .se),
             ("left_1", wallPoint(tx: 0, ty: h * 0.56, liftY: 165), .se)
@@ -687,7 +724,84 @@ public struct SalonFloorView: View {
         for (idx, frac) in [CGFloat(0.20), CGFloat(0.50), CGFloat(0.80)].enumerated() {
             specs.append(("right_\(idx)", wallPoint(tx: layout.woodSlatEndTx * frac, ty: 0, liftY: 190), .sw))
         }
+        specs.append(("right_art_polish", wallPoint(tx: layout.woodSlatEndTx + creamSpan * 0.54, ty: 0, liftY: 190), .sw))
         return specs
+    }
+
+    private func wallLightStagger(for sconceId: String) -> Double {
+        switch sconceId {
+        case "left_0": return 0.00
+        case "right_0": return 0.03
+        case "right_2": return 0.05
+        case "left_1": return 0.06
+        case "right_1": return 0.10
+        case "right_art_polish": return 0.13
+        default: return 0.0
+        }
+    }
+
+    /// Returns 0.0 (off) to 1.0 (full glow) for each wall sconce, including the warm-up flicker when the shop opens.
+    private func wallLightIntensity(for sconceId: String, elapsed: Double) -> Double {
+        if isShopClosed || turnedOffSconceIds.contains(sconceId) {
+            return 0.0
+        }
+        guard let start = clockBox.lightFlickerStartElapsed else {
+            return 1.0
+        }
+        let t = (elapsed - start) - Self.lightFlickerLeadIn - wallLightStagger(for: sconceId)
+        if t < 0 { return 0.0 }
+        if t < 0.14 { return 0.92 }
+        if t < 0.28 { return 0.06 }
+        if t < 0.42 { return 0.85 }
+        if t < 0.56 { return 0.08 }
+        if t < 0.72 { return 1.00 }
+        if t < 0.84 { return 0.22 }
+        if t < 1.12 {
+            let p = (t - 0.84) / (1.12 - 0.84)
+            return 0.22 + 0.78 * p
+        }
+        return 1.0
+    }
+
+    private func closedShopOverlayFactor(elapsed: Double, layout: SalonFloorLayout) -> Double {
+        if isShopClosed {
+            return 1.0
+        }
+        guard let start = clockBox.lightFlickerStartElapsed else {
+            return 0.0
+        }
+        let dt = elapsed - start
+        if dt >= Self.lightFlickerDuration {
+            return 0.0
+        }
+        let specs = wallSconceSpecs(layout: layout)
+        let avgIntensity: Double = specs.isEmpty
+            ? 1.0
+            : specs.reduce(0.0) { $0 + wallLightIntensity(for: $1.id, elapsed: elapsed) } / Double(specs.count)
+        let fadeProgress = min(1.0, max(0.0, (dt - Self.lightFlickerLeadIn) / 1.10))
+        return max(0.0, (1.0 - fadeProgress) * (1.0 - avgIntensity * 0.55))
+    }
+
+    private func drawClosedShopOverlay(context: inout GraphicsContext, size: CGSize, factor: Double) {
+        let clamped = min(1.0, max(0.0, factor))
+        let darkTone = Color(red: 10 / 255, green: 12 / 255, blue: 20 / 255)
+        let rect = CGRect(origin: .zero, size: size)
+        let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        let outerRadius = hypot(size.width, size.height) * 0.58
+
+        context.fill(
+            Path(rect),
+            with: .radialGradient(
+                Gradient(colors: [
+                    darkTone.opacity(0.50 * clamped),
+                    darkTone.opacity(0.58 * clamped),
+                    darkTone.opacity(0.70 * clamped)
+                ]),
+                center: center,
+                startRadius: min(size.width, size.height) * 0.12,
+                endRadius: max(1, outerRadius)
+            )
+        )
     }
 
     private func wallPoint(tx: CGFloat, ty: CGFloat, liftY: CGFloat) -> CGPoint {
@@ -696,7 +810,7 @@ public struct SalonFloorView: View {
     }
 
     /// Renders a gentle downward warm wall-wash glow beneath each wall sconce lamp.
-    private func drawWallLampGlow(context: inout GraphicsContext, at anchor: CGPoint, angle: IsometricAngle) {
+    private func drawWallLampGlow(context: inout GraphicsContext, at anchor: CGPoint, angle: IsometricAngle, intensity: Double = 1.0) {
         let warmGlow = Color(red: 1.0, green: 0.91, blue: 0.64)
         let shadeX = anchor.x + (angle == .sw ? -4.0 : 4.0)
         let shadeBottomY = anchor.y - 12.0
@@ -713,8 +827,8 @@ public struct SalonFloorView: View {
             cone,
             with: .linearGradient(
                 Gradient(colors: [
-                    warmGlow.opacity(0.32),
-                    warmGlow.opacity(0.13),
+                    warmGlow.opacity(0.32 * intensity),
+                    warmGlow.opacity(0.13 * intensity),
                     warmGlow.opacity(0.0)
                 ]),
                 startPoint: CGPoint(x: shadeX, y: shadeBottomY),
@@ -729,8 +843,8 @@ public struct SalonFloorView: View {
             Path(ellipseIn: haloRect),
             with: .radialGradient(
                 Gradient(colors: [
-                    warmGlow.opacity(0.30),
-                    warmGlow.opacity(0.10),
+                    warmGlow.opacity(0.30 * intensity),
+                    warmGlow.opacity(0.10 * intensity),
                     warmGlow.opacity(0.0)
                 ]),
                 center: haloCenter,

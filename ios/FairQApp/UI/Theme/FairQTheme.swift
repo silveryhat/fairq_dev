@@ -572,19 +572,20 @@ public struct SalonSettingsSectionCard<Content: View>: View {
 
 /// Responsive sizing helper for blurred-overlay modals (Create My Salon, Restore Salon,
 /// Salon Settings, Technician Portal).
-/// - Small / compact screens (iPhone portrait & landscape, narrow split-view): 92% × 92%
-/// - Regular tablet screens (iPad): 75% × 85%
+/// - Small / compact screens (< 600pt shortest side) and small tablets (< 900pt width): 92% × 92%
+/// - Larger tablet screens (>= 900pt width): 75% × 85%
 public enum FairQModalLayout {
     public static func overlaySize(
         for containerSize: CGSize,
         horizontalSizeClass: UserInterfaceSizeClass?,
         verticalSizeClass: UserInterfaceSizeClass?
     ) -> CGSize {
-        let isSmallScreen = horizontalSizeClass == .compact
+        let isSmallScreenOrSmallTablet = horizontalSizeClass == .compact
             || verticalSizeClass == .compact
             || min(containerSize.width, containerSize.height) < 600
-        let widthFactor: CGFloat = isSmallScreen ? 0.92 : 0.75
-        let heightFactor: CGFloat = isSmallScreen ? 0.92 : 0.85
+            || containerSize.width < 900
+        let widthFactor: CGFloat = isSmallScreenOrSmallTablet ? 0.92 : 0.75
+        let heightFactor: CGFloat = isSmallScreenOrSmallTablet ? 0.92 : 0.85
         return CGSize(
             width: containerSize.width * widthFactor,
             height: containerSize.height * heightFactor

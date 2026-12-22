@@ -51,7 +51,6 @@ public struct BannerAdSlotView: View {
 /// Dedicated "Sponsors" card wrapper for banner ad units (and future AdMob integration holder).
 /// Collapses to zero height when `isAllowed` is false (e.g. paid tiers or offline).
 public struct SponsorsAdCardView: View {
-    private let title: String
     private let placeholderText: String
     private let provider: any BannerAdProvider
     private let adUnitID: String
@@ -59,14 +58,14 @@ public struct SponsorsAdCardView: View {
     private let compact: Bool
 
     public init(
-        title: String,
+        title: String = "",
         placeholderText: String,
         provider: any BannerAdProvider,
         adUnitID: String,
         isAllowed: Bool,
         compact: Bool = false
     ) {
-        self.title = title
+        _ = title
         self.placeholderText = placeholderText
         self.provider = provider
         self.adUnitID = adUnitID
@@ -76,21 +75,7 @@ public struct SponsorsAdCardView: View {
 
     public var body: some View {
         if isAllowed {
-            VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .font(compact ? .caption.bold() : .subheadline.bold())
-                        .foregroundColor(FairQTheme.espresso)
-                    Text("AD")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(FairQTheme.espressoSecondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(FairQTheme.chromeSurface)
-                        .cornerRadius(4)
-                    Spacer()
-                }
-
+            Group {
                 if let adView = provider.makeBannerView(adUnitID: adUnitID) {
                     adView
                         .frame(maxWidth: .infinity)
