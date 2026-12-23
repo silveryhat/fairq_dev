@@ -28,7 +28,7 @@ on:
 jobs:
   test:
     name: XcodeGen & XCTest (iOS Simulator)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -66,7 +66,7 @@ jobs:
     name: Build Unsigned .ipa (Sideloadly)
     needs: test
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
