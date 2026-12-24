@@ -6,8 +6,18 @@ on:
       build_unsigned_ipa:
         description: "Also build an unsigned .ipa artifact for Sideloadly (iPad/iPhone)"
         required: false
-        default: false
+        default: true
         type: boolean
+      runner:
+        description: "GitHub-hosted macOS runner pool"
+        required: false
+        default: "macos-26"
+        type: choice
+        options:
+          - macos-26
+          - macos-26-intel
+          - macos-15
+          - macos-15-intel
   push:
     branches: [ main ]
     paths:
@@ -26,9 +36,9 @@ on:
       - ".github/workflows/ios-ci.yml"
 
 jobs:
-  test:
-    name: XcodeGen & XCTest (iOS Simulator)
-    runs-on: macos-15
+  build-and-test:
+    name: XcodeGen, XCTest & Unsigned .ipa
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,26 +72,8 @@ jobs:
             -scheme FairQApp \
             -destination "${{ steps.sim.outputs.destination }}"
 
-  build-unsigned-ipa:
-    name: Build Unsigned .ipa (Sideloadly)
-    needs: test
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
-    runs-on: macos-15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install XcodeGen (prebuilt)
-        run: |
-          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
-          unzip -qo /tmp/xcodegen.zip -d /tmp/xg
-          echo "/tmp/xg/xcodegen/bin" >> "$GITHUB_PATH"
-
-      - name: Generate Xcode project
-        working-directory: ios
-        run: xcodegen generate
-
       - name: Archive unsigned device build
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
         working-directory: ios
         run: |
           xcodebuild archive \
@@ -95,6 +87,7 @@ jobs:
             CODE_SIGN_IDENTITY=""
 
       - name: Package unsigned .ipa
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
         working-directory: ios
         run: |
           mkdir -p build/Payload
@@ -103,6 +96,7 @@ jobs:
           zip -r FairQApp-unsigned.ipa Payload
 
       - name: Upload unsigned .ipa artifact
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
         uses: actions/upload-artifact@v4
         with:
           name: FairQApp-unsigned-ipa
