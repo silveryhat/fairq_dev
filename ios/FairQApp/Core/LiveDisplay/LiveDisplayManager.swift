@@ -68,6 +68,10 @@ public final class LiveDisplayManager: ObservableObject {
     private let pathMonitorQueue = DispatchQueue(label: "com.fairq.livedisplay.pathmonitor")
     private var isAppForeground: Bool = true
     private var isServerListening: Bool = false
+    private var isServerStarting: Bool = false
+    private var cachedQRKey: String?
+    private var cachedQRImage: UIImage?
+    private static let qrCIContext = CIContext(options: nil)
 
     public init(
         liveQueue: LiveQueueViewModel,
@@ -116,6 +120,12 @@ public final class LiveDisplayManager: ObservableObject {
     deinit {
         pathMonitor?.cancel()
         snapshotDebounceTask?.cancel()
+        server.stop()
+        if enableSystemSideEffects {
+            DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = false
+            }
+        }
     }
 
     // MARK: - Computed Entitlement & Display Properties
@@ -201,12 +211,23 @@ public final class LiveDisplayManager: ObservableObject {
         pushSnapshotNow()
     }
 
-    /// Generates a crisp native QR code `UIImage` for the active `displayURL` using CoreImage (`CIQRCodeGenerator`).
+    /// Generates a crisp native QR code `UIImage` for the active `displayURL` using CoreImage (`CIQRCodeGenerator`),
+    /// cached by `(displayURL, dimension)` so SwiftUI body re-evaluations never recreate the QR bitmap.
     public func makeQRCodeImage(dimension: CGFloat = 240) -> UIImage? {
-        guard let urlString = displayURL, let data = urlString.data(using: .utf8) else {
+        guard let urlString = displayURL else {
             return nil
         }
-        return Self.generateQRCode(from: data, targetDimension: dimension)
+        let cacheKey = "\(urlString)|\(Int(dimension.rounded()))"
+        if cachedQRKey == cacheKey, let cachedQRImage {
+            return cachedQRImage
+        }
+        guard let data = urlString.data(using: .utf8),
+              let image = Self.generateQRCode(from: data, targetDimension: dimension) else {
+            return nil
+        }
+        cachedQRKey = cacheKey
+        cachedQRImage = image
+        return image
     }
 
     public static func generateQRCode(from data: Data, targetDimension: CGFloat = 240) -> UIImage? {
@@ -219,8 +240,7 @@ public final class LiveDisplayManager: ObservableObject {
         guard extent.width > 0, extent.height > 0 else { return nil }
         let scale = max(1, floor(targetDimension / max(extent.width, extent.height)))
         let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let context = CIContext(options: nil)
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        guard let cgImage = qrCIContext.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: cgImage)
     }
 
@@ -250,8 +270,9 @@ public final class LiveDisplayManager: ObservableObject {
             && isAppForeground
 
         guard shouldRun else {
-            if isServerListening {
+            if isServerListening || isServerStarting {
                 isServerListening = false
+                isServerStarting = false
                 server.stop()
             }
             connectedViewerCount = 0
@@ -263,8 +284,9 @@ public final class LiveDisplayManager: ObservableObject {
         let ip = ipAddressProvider()
         localIPAddress = ip
         guard let ip, !ip.isEmpty else {
-            if isServerListening {
+            if isServerListening || isServerStarting {
                 isServerListening = false
+                isServerStarting = false
                 server.stop()
             }
             connectedViewerCount = 0
@@ -273,15 +295,16 @@ public final class LiveDisplayManager: ObservableObject {
             return
         }
 
-        if !isServerListening {
-            isServerListening = true
+        if !isServerListening && !isServerStarting {
             pushSnapshotNow()
             if enableSystemSideEffects {
-                server.start(preferredPort: activePort)
+                isServerStarting = true
+                server.start(preferredPort: LiveDisplayHTTPServer.preferredPort)
             } else {
+                isServerListening = true
                 status = .running(url: makeURLString(ip: ip, port: activePort, token: sessionToken), port: activePort)
             }
-        } else {
+        } else if isServerListening {
             status = .running(url: makeURLString(ip: ip, port: activePort, token: sessionToken), port: activePort)
         }
         updateIdleTimerPolicy()
@@ -312,9 +335,15 @@ public final class LiveDisplayManager: ObservableObject {
     // MARK: - Snapshot Sync
 
     public func scheduleSnapshotPush() {
+        guard isServerListening || isServerStarting else { return }
         snapshotDebounceTask?.cancel()
         snapshotDebounceTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            } catch {
+                // Expected cancellation when superseded by a newer snapshot update.
+                return
+            }
             guard !Task.isCancelled else { return }
             self?.pushSnapshotNow()
         }
@@ -346,6 +375,8 @@ public final class LiveDisplayManager: ObservableObject {
     private func configureServerCallbacks() {
         server.onListenerReady = { [weak self] boundPort in
             guard let self else { return }
+            self.isServerStarting = false
+            self.isServerListening = true
             self.activePort = boundPort
             if let ip = self.ipAddressProvider(), !ip.isEmpty {
                 self.localIPAddress = ip
@@ -357,6 +388,7 @@ public final class LiveDisplayManager: ObservableObject {
         }
         server.onListenerFailed = { [weak self] message in
             guard let self else { return }
+            self.isServerStarting = false
             self.isServerListening = false
             self.status = .failed(message)
             self.updateIdleTimerPolicy()
@@ -399,7 +431,9 @@ public final class LiveDisplayManager: ObservableObject {
     }
 
     private func observeSystemLifecycle() {
-        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+        // Use didEnterBackground / willEnterForeground so Face ID prompts, StoreKit sheets,
+        // and system alerts do not disconnect active salon TVs and staff phones.
+        NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.isAppForeground = false
@@ -407,7 +441,7 @@ public final class LiveDisplayManager: ObservableObject {
             }
             .store(in: &cancellables)
 
-        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.isAppForeground = true

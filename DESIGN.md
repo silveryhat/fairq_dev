@@ -102,9 +102,14 @@ Warm, organic spa neutrals with one sage-teal interactive accent and two semanti
 - **Border Warm** (`#E4D6C3`): 1pt warm hairline dividers and card borders.
 
 ### Semantic Status
-- **UP NEXT Coral** (`#F7D6CC` fill / `#8A3324` text): Highlights the next technician in rotation.
+- **UP NEXT Coral** (`#F7D6CC` fill / `#8A3324` text): Highlights the next technician in rotation (Light themes; dark themes use Gold `#3B301B` / `#F2CE82`).
 - **Late Amber** (`#F5E5B8` fill / `#7A5810` text): `Late` badge, `Queue: N` badge, and `Paused` badge.
 - **Highlight Glow** (`#F4B97B`): 3-second post-action roster card ring and highlight.
+
+### Interface Themes (`FairQThemePalette`, 7 Built-In Palettes)
+All 7 themes expose the same semantic token slots and derive Live Queue Display web colors automatically via `Color.toHexString()` (sRGB-converted):
+- **Light Themes (4):** **Warm Spa** (`warm_spa`, default: `#FAF3E8` ivory / `#6F998E` sage-teal), **Rose Quartz** (`rose_quartz`: `#FBF6F4` / `#A8646E`), **Terracotta Olive** (`terracotta_olive`: `#F8F2EC` / `#B8654B`), **Lavender Cashmere** (`lavender_cashmere`: `#F6F4F7` / `#786284`).
+- **Dark Themes (3):** **Midnight Champagne** (`midnight_champagne`: `#141316` / `#9E7B3B`), **Noir Rose** (`noir_rose`: `#161315` / `#9E5262`), **Midnight Sapphire** (`midnight_sapphire`: `#11151F` / `#47689E`).
 
 ## Typography
 - **UI Chrome:** System San Francisco (`SF Pro`) with Dynamic Type semantic text styles (`headline`, `subheadline`, `body`, `caption`, `caption2`) so text scales cleanly with iOS Accessibility settings. Use `.monospacedDigit()` on turn points, timers, and stats counters so numbers never jitter.
@@ -112,7 +117,8 @@ Warm, organic spa neutrals with one sage-teal interactive accent and two semanti
 
 ## Layout
 - **iPad (`shortestSide >= 768pt`):** Left 2.5D Salon Floor + Right Roster (`Compact` 270pt, `Normal` 360pt, or `Full` 100% width with floor paused at `0 fps`).
-- **iPhone Portrait (`< 768pt`):** Top Roster + Bottom Salon Floor (`>= 240pt` height).
+  - **Tablet Width Buckets:** Width `< 900pt` defaults to `Compact` roster density, caps `Full` mode grid at **2 columns**, and sizes modals at `92% × 92%` (`FairQModalLayout`). Width `>= 900pt` defaults to `Normal` density, allows **3 columns** in `Full` mode, and sizes modals at `75% × 85%`. Crossing the `900pt` bucket updates the default density automatically.
+- **iPhone Portrait (`< 768pt`):** Top Roster + Bottom Salon Floor (`>= 240pt` height); modals sized `92% × 92%`.
 - **iPhone Landscape (`< 768pt`):** Left Roster (`>= 260pt` / ~42% width) + Right Salon Floor.
 - **Touch Targets:** Minimum `44x44 pt` hit area on every interactive button, toggle, and modal row (`contentShape(Rectangle())` / `.frame(minHeight: 44)`).
 

@@ -43,6 +43,7 @@ public final class FactoryResetManager: @unchecked Sendable {
         }
         try keychain.performFactoryResetKeychainWipe()
         OfflineBackupArchiveService.cleanupStagedBackupFiles(fileManager: fileManager)
+        BundledFontPDFExporter.cleanupTemporaryPDFs(fileManager: fileManager)
     }
 
     /// Executes immediate Factory Reset after Owner authentication has already been verified via `AdaptiveAuthModalView`.
@@ -67,5 +68,6 @@ public final class FactoryResetManager: @unchecked Sendable {
         }
         try keychain.performFactoryResetKeychainWipe()
         OfflineBackupArchiveService.cleanupStagedBackupFiles(fileManager: fileManager)
+        BundledFontPDFExporter.cleanupTemporaryPDFs(fileManager: fileManager)
     }
 }

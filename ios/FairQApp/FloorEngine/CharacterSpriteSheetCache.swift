@@ -44,6 +44,8 @@ public struct CharactersManifest: Codable, Equatable, Sendable {
 
 public struct LoadedSpriteSheet {
     public let image: CGImage
+    /// Pre-sliced individual animation frames preserving stable `CGImage` identity for Metal texture caching.
+    public let frames: [CGImage]
     public let frameW: Int
     public let frameH: Int
     public let frameCount: Int
@@ -54,6 +56,41 @@ public struct LoadedSpriteSheet {
     public let pivotPt: CGPoint
     public let flipX: Bool
 
+    public init(
+        image: CGImage,
+        frames: [CGImage]? = nil,
+        frameW: Int,
+        frameH: Int,
+        frameCount: Int,
+        fps: Int,
+        frameSizePt: CGSize,
+        pivotPt: CGPoint,
+        flipX: Bool
+    ) {
+        self.image = image
+        self.frameW = frameW
+        self.frameH = frameH
+        self.frameCount = frameCount
+        self.fps = fps
+        self.frameSizePt = frameSizePt
+        self.pivotPt = pivotPt
+        self.flipX = flipX
+        if let frames {
+            self.frames = frames
+        } else {
+            let count = max(1, frameCount)
+            var sliced: [CGImage] = []
+            sliced.reserveCapacity(count)
+            for idx in 0..<count {
+                let rect = CGRect(x: idx * frameW, y: 0, width: frameW, height: frameH)
+                if let frame = image.cropping(to: rect) {
+                    sliced.append(frame)
+                }
+            }
+            self.frames = sliced
+        }
+    }
+
     /// Returns the pixel source rect inside the horizontal sprite sheet for `frameIndex`.
     public func sourcePixelRect(for frameIndex: Int) -> CGRect {
         let clamped = abs(frameIndex) % max(1, frameCount)
@@ -61,38 +98,62 @@ public struct LoadedSpriteSheet {
     }
 
     public func croppedFrame(at frameIndex: Int) -> CGImage? {
-        image.cropping(to: sourcePixelRect(for: frameIndex))
+        if !frames.isEmpty {
+            let clamped = abs(frameIndex) % frames.count
+            return frames[clamped]
+        }
+        return image.cropping(to: sourcePixelRect(for: frameIndex))
     }
 }
 
-/// Memory-bounded `@2x` PNG sprite-sheet texture cache designed for Pro 25-tech safety:
+/// Memory-bounded `@2x` WebP/PNG sprite-sheet texture cache designed for Pro 25-tech safety on 3–4 GB iOS 15 devices:
 /// - Only canonical `SE` and `NW` sheets are loaded from disk; `SW` and `NE` use GPU horizontal mirror.
-/// - Core sheets (`idle`, `walk`, `seated_work`, `seated_happy`) are state-scoped per active tech.
-/// - Tap-reaction sheets (`wave`, `air_kiss`, `balloon`, `tickled`, `dodge`) are lazy-loaded with LRU eviction.
-/// - Neutral client presets (`client_f_01..02`, `client_m_01..02`) are pooled and shared across all clients.
-/// - Koi swim sheets and 2D bust portraits (`avatars_2d/`) are cached once on load.
+/// - Frames are pre-sliced once on sheet load for zero per-frame `CGImage.cropping(to:)` churn.
+/// - Core sheets (`idle`, `walk`, `seated_work`, `seated_happy`) and tap-reaction sheets use bounded LRU eviction.
+/// - Automatically purges cached sheets on `UIApplication.didReceiveMemoryWarningNotification`.
 public final class CharacterSpriteSheetCache: @unchecked Sendable {
     public static let tapReactionAnims: Set<String> = ["wave", "air_kiss", "balloon", "tickled", "dodge"]
     public static let neutralClientPresetIds: [String] = ["client_f_01", "client_f_02", "client_m_01", "client_m_02"]
 
     public let manifest: CharactersManifest
+    public let maxCoreTechEntries: Int
     public let maxTapReactionEntries: Int
 
     private let assetsRootURL: URL
     private let lock = NSLock()
     private var coreTechCache: [String: LoadedSpriteSheet] = [:]
+    private var coreTechLRUOrder: [String] = []
     private var tapReactionCache: [String: LoadedSpriteSheet] = [:]
     private var tapReactionLRUOrder: [String] = []
     private var clientPoolCache: [String: LoadedSpriteSheet] = [:]
     private var fishCache: [String: LoadedSpriteSheet] = [:]
     private var bustAvatarCache: [String: CGImage] = [:]
+    private var memoryWarningObserver: NSObjectProtocol?
 
-    public init(assetsRootURL: URL, maxTapReactionEntries: Int = 12) throws {
+    public init(
+        assetsRootURL: URL,
+        maxTapReactionEntries: Int = 12,
+        maxCoreTechEntries: Int = 36
+    ) throws {
         self.assetsRootURL = assetsRootURL
         self.maxTapReactionEntries = max(1, maxTapReactionEntries)
+        self.maxCoreTechEntries = max(4, maxCoreTechEntries)
         let manifestURL = assetsRootURL.appendingPathComponent("characters/characters_manifest.json")
         let data = try Data(contentsOf: manifestURL)
         self.manifest = try JSONDecoder().decode(CharactersManifest.self, from: data)
+        self.memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.handleMemoryWarning()
+        }
+    }
+
+    deinit {
+        if let observer = memoryWarningObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     public static func fromMainBundle(bundle: Bundle = .main) throws -> CharacterSpriteSheetCache {
@@ -121,10 +182,11 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
 
         lock.lock()
         if isTapReaction, let hit = tapReactionCache[cacheKey] {
-            touchLRU(cacheKey)
+            touchTapLRU(cacheKey)
             lock.unlock()
             return withMirror(hit, flipX: mapping.flipX)
         } else if !isTapReaction, let hit = coreTechCache[cacheKey] {
+            touchCoreLRU(cacheKey)
             lock.unlock()
             return withMirror(hit, flipX: mapping.flipX)
         }
@@ -132,19 +194,25 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
 
         guard let spec = manifest.techs[presetId]?[anim]?[mapping.canonical.rawValue],
               let sheet = loadSheet(spec: spec, pivotPx: manifest.pivotPx, flipX: false) else {
+            NSLog("[FairQ Floor] Missing tech sprite sheet: %@/%@/%@", presetId, anim, mapping.canonical.rawValue)
             return nil
         }
 
         lock.lock()
         if isTapReaction {
             tapReactionCache[cacheKey] = sheet
-            touchLRU(cacheKey)
+            touchTapLRU(cacheKey)
             while tapReactionLRUOrder.count > maxTapReactionEntries {
                 let oldest = tapReactionLRUOrder.removeFirst()
                 tapReactionCache.removeValue(forKey: oldest)
             }
         } else {
             coreTechCache[cacheKey] = sheet
+            touchCoreLRU(cacheKey)
+            while coreTechLRUOrder.count > maxCoreTechEntries {
+                let oldest = coreTechLRUOrder.removeFirst()
+                coreTechCache.removeValue(forKey: oldest)
+            }
         }
         lock.unlock()
 
@@ -164,6 +232,7 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
 
         guard let spec = manifest.clients[clientPresetId]?[anim]?[mapping.canonical.rawValue],
               let sheet = loadSheet(spec: spec, pivotPx: manifest.pivotPx, flipX: false) else {
+            NSLog("[FairQ Floor] Missing client sprite sheet: %@/%@/%@", clientPresetId, anim, mapping.canonical.rawValue)
             return nil
         }
 
@@ -186,6 +255,7 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
 
         guard let spec = manifest.fish[fishId]?[mapping.canonical.rawValue],
               let sheet = loadSheet(spec: spec, pivotPx: manifest.fishPivotPx, flipX: false) else {
+            NSLog("[FairQ Floor] Missing fish sprite sheet: %@/%@", fishId, mapping.canonical.rawValue)
             return nil
         }
 
@@ -206,6 +276,7 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
         guard let relPath = manifest.avatars2d[presetId] else { return nil }
         let url = assetsRootURL.appendingPathComponent(relPath)
         guard let uiImage = UIImage(contentsOfFile: url.path), let cg = uiImage.cgImage else {
+            NSLog("[FairQ Floor] Failed loading 2D bust avatar: %@", relPath)
             return nil
         }
 
@@ -215,23 +286,58 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
         return cg
     }
 
-    /// Evicts floor textures for a specific technician (called on Break / Done / soft-delete).
+    /// Evicts floor textures for a specific technician (called on Break / Done / soft-delete when no other active tech shares the preset).
     public func evictTech(presetId: String) {
         let prefix = "\(presetId)::"
         lock.lock()
         coreTechCache = coreTechCache.filter { !$0.key.hasPrefix(prefix) }
+        coreTechLRUOrder.removeAll { $0.hasPrefix(prefix) }
         tapReactionCache = tapReactionCache.filter { !$0.key.hasPrefix(prefix) }
         tapReactionLRUOrder.removeAll { $0.hasPrefix(prefix) }
         lock.unlock()
     }
 
-    /// Evicts all floor tech sheets (called on Midnight Auto-Reset or memory warning).
+    /// Evicts cached tech sheets whose preset is not currently active on the floor.
+    public func evictUnusedTechPresets(keeping activePresets: Set<String>) {
+        lock.lock()
+        coreTechCache = coreTechCache.filter { key, _ in
+            guard let preset = key.split(separator: ":").first else { return false }
+            return activePresets.contains(String(preset))
+        }
+        coreTechLRUOrder.removeAll { key in
+            guard let preset = key.split(separator: ":").first else { return true }
+            return !activePresets.contains(String(preset))
+        }
+        tapReactionCache = tapReactionCache.filter { key, _ in
+            guard let preset = key.split(separator: ":").first else { return false }
+            return activePresets.contains(String(preset))
+        }
+        tapReactionLRUOrder.removeAll { key in
+            guard let preset = key.split(separator: ":").first else { return true }
+            return !activePresets.contains(String(preset))
+        }
+        lock.unlock()
+    }
+
+    /// Evicts all floor tech sheets (called on Midnight Auto-Reset, Factory Reset, or memory warning).
     public func evictAllFloorTechSheets() {
         lock.lock()
         coreTechCache.removeAll()
+        coreTechLRUOrder.removeAll()
         tapReactionCache.removeAll()
         tapReactionLRUOrder.removeAll()
         lock.unlock()
+    }
+
+    private func handleMemoryWarning() {
+        lock.lock()
+        tapReactionCache.removeAll()
+        tapReactionLRUOrder.removeAll()
+        coreTechCache.removeAll()
+        coreTechLRUOrder.removeAll()
+        clientPoolCache.removeAll()
+        lock.unlock()
+        UniformTintProcessor.clearCache()
     }
 
     /// Deterministic neutral client preset selection keyed to `rootClientGroupId`.
@@ -243,7 +349,12 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
         return neutralClientPresetIds[Int(hash % UInt64(neutralClientPresetIds.count))]
     }
 
-    private func touchLRU(_ key: String) {
+    private func touchCoreLRU(_ key: String) {
+        coreTechLRUOrder.removeAll { $0 == key }
+        coreTechLRUOrder.append(key)
+    }
+
+    private func touchTapLRU(_ key: String) {
         tapReactionLRUOrder.removeAll { $0 == key }
         tapReactionLRUOrder.append(key)
     }
@@ -251,6 +362,7 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
     private func withMirror(_ sheet: LoadedSpriteSheet, flipX: Bool) -> LoadedSpriteSheet {
         LoadedSpriteSheet(
             image: sheet.image,
+            frames: sheet.frames,
             frameW: sheet.frameW,
             frameH: sheet.frameH,
             frameCount: sheet.frameCount,
@@ -264,6 +376,7 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
     private func loadSheet(spec: CharactersManifest.SheetSpec, pivotPx: ManifestPoint, flipX: Bool) -> LoadedSpriteSheet? {
         let url = assetsRootURL.appendingPathComponent(spec.file)
         guard let uiImage = UIImage(contentsOfFile: url.path), let cg = uiImage.cgImage else {
+            NSLog("[FairQ Floor] Failed decoding sprite sheet file: %@", spec.file)
             return nil
         }
         let scale = max(1.0, manifest.scale)

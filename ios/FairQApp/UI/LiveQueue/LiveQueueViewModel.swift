@@ -1,14 +1,15 @@
 import AudioToolbox
 import Foundation
+import Security
 import SwiftUI
 
-public enum RosterDensity: String, CaseIterable, Equatable, Sendable {
+public enum RosterDensity: String, CaseIterable, Codable, Equatable, Sendable {
     case compact
     case normal
     case full
 }
 
-public struct CatalogServiceOption: Identifiable, Equatable, Sendable {
+public struct CatalogServiceOption: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public let categoryName: String
     public let name: String
@@ -53,7 +54,6 @@ public enum QueueActiveModal: Identifiable, Equatable {
 
 public enum AdaptiveAuthMode: Equatable {
     case techPinOnly(techId: String, techName: String, storedHash: String)
-    case dualPin(techId: String, techName: String, storedHash: String, ownerMode: OwnerAuthMode, context: AuthPromptContext)
     case ownerOnly(ownerMode: OwnerAuthMode, context: AuthPromptContext)
 }
 
@@ -69,7 +69,9 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var salonName: String {
         didSet { if !isHydrating { onConfigChanged?() } }
     }
-    @Published public var shiftState: ShiftState
+    @Published public var shiftState: ShiftState {
+        didSet { cachedRosterSnapshot = nil }
+    }
     @Published public var stationMap: StationAssignmentMap
     @Published public var renderMode: FloorRenderMode = .live {
         didSet { if !isHydrating { onConfigChanged?() } }
@@ -82,49 +84,44 @@ public final class LiveQueueViewModel: ObservableObject {
     }
     @Published public var uniformMode: UniformMode = .presetColors
     @Published public var uniformColorHex: String = "#6F998E"
-    @Published public var floorTileStyle: FloorTileStyle = {
-        if let raw = UserDefaults.standard.string(forKey: "fairq.floor_tile_style"),
-           let saved = FloorTileStyle(rawValue: raw) {
-            return saved
-        }
-        return .oakPlank
-    }() {
+    @Published public var floorTileStyle: FloorTileStyle = .oakPlank {
         didSet {
-            UserDefaults.standard.set(floorTileStyle.rawValue, forKey: "fairq.floor_tile_style")
+            if !isEphemeral {
+                UserDefaults.standard.set(floorTileStyle.rawValue, forKey: "fairq.floor_tile_style")
+                if !isHydrating { onConfigChanged?() }
+            }
         }
     }
-    @Published public var wallSlatStyle: WallSlatStyle = {
-        if let raw = UserDefaults.standard.string(forKey: "fairq.wall_slat_style"),
-           let saved = WallSlatStyle(rawValue: raw) {
-            return saved
-        }
-        return .warmOak
-    }() {
+    @Published public var wallSlatStyle: WallSlatStyle = .warmOak {
         didSet {
-            UserDefaults.standard.set(wallSlatStyle.rawValue, forKey: "fairq.wall_slat_style")
+            if !isEphemeral {
+                UserDefaults.standard.set(wallSlatStyle.rawValue, forKey: "fairq.wall_slat_style")
+                if !isHydrating { onConfigChanged?() }
+            }
         }
     }
-    @Published public var ongDiaAltarStyle: OngDiaAltarStyle = {
-        if let raw = UserDefaults.standard.string(forKey: "fairq.ong_dia_altar_style"),
-           let saved = OngDiaAltarStyle(rawValue: raw) {
-            return saved
-        }
-        return .none
-    }() {
+    @Published public var ongDiaAltarStyle: OngDiaAltarStyle = .none {
         didSet {
-            UserDefaults.standard.set(ongDiaAltarStyle.rawValue, forKey: "fairq.ong_dia_altar_style")
+            if !isEphemeral {
+                UserDefaults.standard.set(ongDiaAltarStyle.rawValue, forKey: "fairq.ong_dia_altar_style")
+                if !isHydrating { onConfigChanged?() }
+            }
         }
     }
-    @Published public var waterFountainStyle: WaterFountainStyle = {
-        if let raw = UserDefaults.standard.string(forKey: "fairq.water_fountain_style"),
-           let saved = WaterFountainStyle(rawValue: raw) {
-            return saved
-        }
-        return .none
-    }() {
+    @Published public var waterFountainStyle: WaterFountainStyle = .none {
         didSet {
-            UserDefaults.standard.set(waterFountainStyle.rawValue, forKey: "fairq.water_fountain_style")
+            if !isEphemeral {
+                UserDefaults.standard.set(waterFountainStyle.rawValue, forKey: "fairq.water_fountain_style")
+                if !isHydrating { onConfigChanged?() }
+            }
         }
+    }
+    /// Open key-value bag for future feature settings (persisted in SQLite `extra_settings_json` and `.fairqbackup`).
+    @Published public var extraSettings: [String: String] = [:] {
+        didSet { if !isHydrating && !isEphemeral { onConfigChanged?() } }
+    }
+    @Published public var ownerAuthMode: OwnerAuthMode = .pin6 {
+        didSet { if !isHydrating && !isEphemeral { onConfigChanged?() } }
     }
     @Published public var bellChimeEnabled: Bool = true {
         didSet { if !isHydrating { onConfigChanged?() } }
@@ -135,26 +132,31 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var eventLog: [LiveQueueEventEntry] = []
     @Published public var highlightedTechIds: Set<String> = []
     @Published public var scrollToTechId: String?
+    @Published public var scrollToTechEventToken: UUID = UUID()
     @Published public var activeModal: QueueActiveModal?
     @Published public var activeAuthRequest: AdaptiveAuthRequest?
     @Published public var catalogServices: [CatalogServiceOption]
     @Published public var tapReactionByTechId: [String: String] = [:]
     @Published public var isExternallyObscured: Bool = false
     @Published public var lastErrorMessage: String?
+    /// Active salon timezone identifier used for clock-in late-rule evaluation.
+    public var timezoneIdentifier: String = TimeZone.current.identifier
     /// Category (A) PBKDF2-HMAC-SHA256 hashes keyed by `techId` (never stores plaintext PINs).
     @Published public var pinHashesByTechId: [String: String] = [:]
     /// Archived historical services across prior shift sessions (for Tab 4 & Technician Portal My Records).
     @Published public var historicalServices: [QueueServiceItem] = []
 
+    private var cachedRosterSnapshot: RosterSnapshot?
     private var tapReactionIndexByTechId: [String: Int] = [:]
     private var tapReactionTokenByTechId: [String: UUID] = [:]
+    private var highlightTokenByTechId: [String: UUID] = [:]
 
     public let furnitureStore: FurnitureSpriteStore?
     public let characterCache: CharacterSpriteSheetCache?
     public let aquarium: AquariumSimulation
     public let authService: AuthService
-    public let ownerAuthMode: OwnerAuthMode
     public let persistenceStore: SalonDatabaseStore?
+    public let isEphemeral: Bool
     public var onConfigChanged: (() -> Void)?
     private var isHydrating: Bool = false
 
@@ -168,7 +170,8 @@ public final class LiveQueueViewModel: ObservableObject {
         aquarium: AquariumSimulation = AquariumSimulation(),
         authService: AuthService = AuthService(),
         ownerAuthMode: OwnerAuthMode = .pin6,
-        persistenceStore: SalonDatabaseStore? = nil
+        persistenceStore: SalonDatabaseStore? = nil,
+        isEphemeral: Bool = false
     ) {
         self.salonName = salonName
         self.shiftState = shiftState
@@ -180,6 +183,29 @@ public final class LiveQueueViewModel: ObservableObject {
         self.authService = authService
         self.ownerAuthMode = ownerAuthMode
         self.persistenceStore = persistenceStore
+        self.isEphemeral = isEphemeral
+
+        if !isEphemeral {
+            self.isHydrating = true
+            if let raw = UserDefaults.standard.string(forKey: "fairq.floor_tile_style"),
+               let saved = FloorTileStyle(rawValue: raw) {
+                self.floorTileStyle = saved
+            }
+            if let raw = UserDefaults.standard.string(forKey: "fairq.wall_slat_style"),
+               let saved = WallSlatStyle(rawValue: raw) {
+                self.wallSlatStyle = saved
+            }
+            if let raw = UserDefaults.standard.string(forKey: "fairq.ong_dia_altar_style"),
+               let saved = OngDiaAltarStyle(rawValue: raw) {
+                self.ongDiaAltarStyle = saved
+            }
+            if let raw = UserDefaults.standard.string(forKey: "fairq.water_fountain_style"),
+               let saved = WaterFountainStyle(rawValue: raw) {
+                self.waterFountainStyle = saved
+            }
+            self.isHydrating = false
+        }
+
         self.persistenceStore?.onError = { [weak self] message in
             Task { @MainActor [weak self] in
                 self?.lastErrorMessage = message
@@ -193,6 +219,8 @@ public final class LiveQueueViewModel: ObservableObject {
 
         lastErrorMessage = nil
         salonName = snapshot.salonName
+        timezoneIdentifier = snapshot.timezoneIdentifier
+        ownerAuthMode = snapshot.ownerAuthMode
         shiftState = snapshot.shiftState
         stationMap = snapshot.stationMap
         renderMode = snapshot.renderMode
@@ -200,6 +228,11 @@ public final class LiveQueueViewModel: ObservableObject {
         seasonalTheme = snapshot.seasonalTheme
         uniformMode = snapshot.uniformMode
         uniformColorHex = snapshot.uniformColorHex
+        floorTileStyle = snapshot.floorTileStyle
+        wallSlatStyle = snapshot.wallSlatStyle
+        ongDiaAltarStyle = snapshot.ongDiaAltarStyle
+        waterFountainStyle = snapshot.waterFountainStyle
+        extraSettings = snapshot.extraSettings
         bellChimeEnabled = snapshot.bellChimeEnabled
         appointmentReductionPct = snapshot.appointmentReductionPct
         pinHashesByTechId = snapshot.pinHashesByTechId
@@ -245,6 +278,8 @@ public final class LiveQueueViewModel: ObservableObject {
             shiftState = workingState
             stationMap.seatsByTechId.removeAll()
             eventLog.removeAll()
+            characterCache?.evictAllFloorTechSheets()
+            UniformTintProcessor.clearCache()
 
             let resetEntry = appendEvent(
                 StructuredEventPayload(
@@ -267,11 +302,16 @@ public final class LiveQueueViewModel: ObservableObject {
     }
 
     public var rosterSnapshot: RosterSnapshot {
-        FairTurnQueueEngine.rosterSnapshot(from: shiftState)
+        if let cachedRosterSnapshot {
+            return cachedRosterSnapshot
+        }
+        let computed = FairTurnQueueEngine.rosterSnapshot(from: shiftState)
+        cachedRosterSnapshot = computed
+        return computed
     }
 
     public var activeTechnicianCount: Int {
-        max(1, shiftState.technicians.values.filter { $0.activeStatus == .active }.count)
+        shiftState.technicians.values.filter { $0.activeStatus == .active }.count
     }
 
     public var hasClockedInTechnician: Bool {
@@ -282,9 +322,23 @@ public final class LiveQueueViewModel: ObservableObject {
         isExternallyObscured || rosterDensity == .full
     }
 
+    /// Fails CLOSED on unexpected Keychain errors so Owner PIN gates are never silently skipped.
     public var hasOwnerCredentialConfigured: Bool {
-        let storedHash: String? = (try? KeychainStore().get(.ownerCredentialHash)) ?? nil
-        return !(storedHash?.isEmpty ?? true)
+        if isEphemeral { return false }
+        do {
+            let storedHash = try KeychainStore().get(.ownerCredentialHash)
+            return !(storedHash?.isEmpty ?? true)
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            return false
+        } catch {
+            NSLog("[FairQ Auth] Failing closed on Keychain ownerCredentialHash read: %@", error.localizedDescription)
+            return true
+        }
+    }
+
+    public var isDailyLocked: Bool {
+        guard !isEphemeral, hasOwnerCredentialConfigured else { return false }
+        return shiftState.lastUnlockedDate != shiftState.shiftDate
     }
 
     public func resetInMemoryForFactoryReset() {
@@ -294,16 +348,45 @@ public final class LiveQueueViewModel: ObservableObject {
         isExternallyObscured = false
         lastErrorMessage = nil
         salonName = "Royal Nail & Spa"
+        timezoneIdentifier = TimeZone.current.identifier
+        ownerAuthMode = .pin6
         shiftState = ShiftState()
         stationMap = StationAssignmentMap()
+        renderMode = .live
+        rosterDensity = .normal
+        seasonalTheme = .none
+        uniformMode = .presetColors
+        uniformColorHex = "#6F998E"
+        floorTileStyle = .oakPlank
+        wallSlatStyle = .warmOak
+        ongDiaAltarStyle = .none
+        waterFountainStyle = .none
+        extraSettings = [:]
+        bellChimeEnabled = true
+        appointmentReductionPct = 0
         catalogServices = Self.defaultStarterCatalog()
         eventLog = []
         historicalServices = []
         pinHashesByTechId = [:]
         highlightedTechIds = []
+        highlightTokenByTechId = [:]
+        tapReactionByTechId = [:]
+        tapReactionIndexByTechId = [:]
+        tapReactionTokenByTechId = [:]
         scrollToTechId = nil
         activeModal = nil
         activeAuthRequest = nil
+        characterCache?.evictAllFloorTechSheets()
+        UniformTintProcessor.clearCache()
+
+        for key in [
+            "fairq.floor_tile_style",
+            "fairq.wall_slat_style",
+            "fairq.ong_dia_altar_style",
+            "fairq.water_fountain_style"
+        ] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     /// Exact Stats Bar UP NEXT / Empty-State message per Section 5B.
@@ -337,8 +420,7 @@ public final class LiveQueueViewModel: ObservableObject {
                 occupiedSeat: stationMap.seatsByTechId[tech.id],
                 activeClientPresetId: clientPreset,
                 isHappyMoment: false,
-                activeTapReactionAnim: tapReactionByTechId[tech.id],
-                clientBubbleText: nil
+                activeTapReactionAnim: tapReactionByTechId[tech.id]
             )
         }
     }
@@ -385,7 +467,8 @@ public final class LiveQueueViewModel: ObservableObject {
     // MARK: - Queue Actions
 
     public func clockIn(techId: String, now: Date = Date()) {
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timezoneIdentifier) ?? .current
         let weekday = calendar.component(.weekday, from: now)
         let dayOfWeek = weekday == 1 ? 7 : weekday - 1
         let mins = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
@@ -561,7 +644,12 @@ public final class LiveQueueViewModel: ObservableObject {
             stationMap.seatsByTechId.removeValue(forKey: techId)
             var entry: LiveQueueEventEntry?
             if let tech = shiftState.technicians[techId] {
-                characterCache?.evictTech(presetId: tech.presetId)
+                let presetStillVisibleOnFloor = shiftState.technicians.values.contains {
+                    $0.id != techId && $0.activeStatus == .active && $0.isClockedIn && $0.queueState != .onBreak && $0.presetId == tech.presetId
+                }
+                if !presetStillVisibleOnFloor {
+                    characterCache?.evictTech(presetId: tech.presetId)
+                }
                 entry = appendEvent(StructuredEventPayload(type: .techBreakStart, parameters: ["tech": tech.displayName]), at: now)
             }
             persistQueueState(appendedEvent: entry, nowMs: nowMs)
@@ -623,7 +711,19 @@ public final class LiveQueueViewModel: ObservableObject {
             stationMap.seatsByTechId.removeValue(forKey: techId)
             return
         }
-        if stationMap.seatsByTechId[techId] == nil {
+        let existingMatchesStation: Bool
+        if let existingSeat = stationMap.seatsByTechId[techId] {
+            switch (existingSeat, active.stationType) {
+            case (.nailDesk, .nailDesk), (.pedicureChair, .pedicure):
+                existingMatchesStation = true
+            default:
+                existingMatchesStation = false
+            }
+        } else {
+            existingMatchesStation = false
+        }
+        if !existingMatchesStation {
+            stationMap.seatsByTechId.removeValue(forKey: techId)
             let layout = SalonFloorLayout.build(activeTechnicianCount: activeTechnicianCount)
             stationMap.seat(
                 techId: techId,
@@ -635,7 +735,7 @@ public final class LiveQueueViewModel: ObservableObject {
     }
 
     @discardableResult
-    private func appendEvent(_ event: StructuredEventPayload, at date: Date) -> LiveQueueEventEntry {
+    internal func appendEvent(_ event: StructuredEventPayload, at date: Date) -> LiveQueueEventEntry {
         let entry = LiveQueueEventEntry(id: UUID().uuidString, event: event, timestamp: date)
         eventLog.insert(entry, at: 0)
         return entry
@@ -646,11 +746,26 @@ public final class LiveQueueViewModel: ObservableObject {
             AudioServicesPlaySystemSound(1057)
         }
         scrollToTechId = primaryId
-        highlightedTechIds = Set(affectedTechIds)
+        scrollToTechEventToken = UUID()
+        var tokensByTechId: [String: UUID] = [:]
+        for techId in affectedTechIds {
+            let token = UUID()
+            highlightTokenByTechId[techId] = token
+            tokensByTechId[techId] = token
+            highlightedTechIds.insert(techId)
+        }
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 3_000_000_000)
+            } catch {
+                // Expected cancellation if task is interrupted.
+                return
+            }
             guard let self else { return }
-            self.highlightedTechIds.subtract(affectedTechIds)
+            for (techId, token) in tokensByTechId where self.highlightTokenByTechId[techId] == token {
+                self.highlightTokenByTechId.removeValue(forKey: techId)
+                self.highlightedTechIds.remove(techId)
+            }
         }
     }
 

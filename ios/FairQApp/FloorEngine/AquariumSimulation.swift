@@ -90,22 +90,49 @@ public final class AquariumSimulation: @unchecked Sendable {
     private static let tankLen: Double = 3.6
     private static let tankDepth: Double = 1.05
 
-    public private(set) var fishes: [AquariumKoi] = []
-    public private(set) var pellets: [AquariumPellet] = []
-    public private(set) var bubbles: [AquariumBubble] = []
-    public private(set) var feedingTimestamps: [TimeInterval] = []
+    private let lock = NSLock()
+    private var _fishes: [AquariumKoi] = []
+    private var _pellets: [AquariumPellet] = []
+    private var _bubbles: [AquariumBubble] = []
+    private var _feedingTimestamps: [TimeInterval] = []
     private var nextFishSeq: Int = 1
     private var lastStepTimestamp: TimeInterval?
+
+    public var fishes: [AquariumKoi] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _fishes
+    }
+
+    public var pellets: [AquariumPellet] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _pellets
+    }
+
+    public var bubbles: [AquariumBubble] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _bubbles
+    }
+
+    public var feedingTimestamps: [TimeInterval] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _feedingTimestamps
+    }
 
     public init() {
         resetStarterTank()
     }
 
     public func resetStarterTank() {
-        fishes.removeAll()
-        pellets.removeAll()
-        bubbles.removeAll()
-        feedingTimestamps.removeAll()
+        lock.lock()
+        defer { lock.unlock() }
+        _fishes.removeAll()
+        _pellets.removeAll()
+        _bubbles.removeAll()
+        _feedingTimestamps.removeAll()
         nextFishSeq = 1
         lastStepTimestamp = nil
 
@@ -115,7 +142,7 @@ public final class AquariumSimulation: @unchecked Sendable {
             let depthV: Double = (i % 2 == 0) ? 0.30 : 0.70
             let y: Double = 0.32 + Double(i % 3) * 0.18
             let baseSpeed: Double = (0.28 + Double(i % 3) * 0.035) * Self.defaultPaceMultiplier
-            fishes.append(
+            _fishes.append(
                 AquariumKoi(
                     id: "koi-\(nextFishSeq)",
                     species: species,
@@ -142,7 +169,7 @@ public final class AquariumSimulation: @unchecked Sendable {
 
         for i in 0..<18 {
             let v = 0.16 + Double(i % 5) * 0.17
-            bubbles.append(
+            _bubbles.append(
                 AquariumBubble(
                     id: "bubble-\(i)",
                     x: 0.10 + Double(i) * 0.045,
@@ -158,25 +185,29 @@ public final class AquariumSimulation: @unchecked Sendable {
     }
 
     public func remainingFeedingsInCurrentHour(now: TimeInterval) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
         let cutoff = now - 3600
-        let activeCount = feedingTimestamps.filter { $0 > cutoff }.count
+        let activeCount = _feedingTimestamps.filter { $0 > cutoff && $0 <= now }.count
         return max(0, Self.maxFeedingsPerHour - activeCount)
     }
 
     /// Drops sinking food pellets if under the 7 feedings/hour rolling cap.
     @discardableResult
     public func feed(at now: TimeInterval, pelletCount: Int = 4) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         let cutoff = now - 3600
-        feedingTimestamps.removeAll { $0 <= cutoff }
-        guard feedingTimestamps.count < Self.maxFeedingsPerHour else {
+        _feedingTimestamps.removeAll { $0 <= cutoff || $0 > now }
+        guard _feedingTimestamps.count < Self.maxFeedingsPerHour else {
             return false
         }
-        feedingTimestamps.append(now)
+        _feedingTimestamps.append(now)
 
         for i in 0..<max(1, pelletCount) {
             let spread = 0.24 + Double(i) * (0.52 / Double(max(1, pelletCount)))
             let depthV = 0.32 + Double(i % 3) * 0.18
-            pellets.append(
+            _pellets.append(
                 AquariumPellet(
                     id: "pellet-\(now)-\(i)",
                     x: min(0.84, max(0.16, spread)),
@@ -193,38 +224,48 @@ public final class AquariumSimulation: @unchecked Sendable {
 
     /// Advances simulation using wall/timeline timestamp without mutating SwiftUI `@State`.
     public func step(at timestamp: TimeInterval, isResting: Bool = false) {
+        lock.lock()
+        defer { lock.unlock() }
         if let prev = lastStepTimestamp {
             let dt = min(0.1, max(0, timestamp - prev))
             lastStepTimestamp = timestamp
             if dt > 0 {
-                step(dt: dt, isResting: isResting)
+                stepLocked(dt: dt, isResting: isResting)
             }
         } else {
             lastStepTimestamp = timestamp
             if isResting {
-                placeFishesAtPlantBases()
+                placeFishesAtPlantBasesLocked()
             }
         }
     }
 
     public func ensureRestingAtPlantBasesIfUnstarted() {
+        lock.lock()
+        defer { lock.unlock() }
         guard lastStepTimestamp == nil else { return }
-        placeFishesAtPlantBases()
+        placeFishesAtPlantBasesLocked()
     }
 
     public func placeFishesAtPlantBases() {
-        for i in fishes.indices {
+        lock.lock()
+        defer { lock.unlock() }
+        placeFishesAtPlantBasesLocked()
+    }
+
+    private func placeFishesAtPlantBasesLocked() {
+        for i in _fishes.indices {
             let spot = Self.restingSpot(forFishIndex: i)
-            fishes[i].x = spot.u
-            fishes[i].depthV = spot.v
-            fishes[i].y = spot.y
-            fishes[i].targetY = spot.y
-            fishes[i].theta = spot.theta
-            fishes[i].wanderAngle = spot.theta
-            fishes[i].speed = 0
-            fishes[i].vx = 0
-            fishes[i].vy = 0
-            fishes[i].lane = spot.v < 0.50 ? .back : .front
+            _fishes[i].x = spot.u
+            _fishes[i].depthV = spot.v
+            _fishes[i].y = spot.y
+            _fishes[i].targetY = spot.y
+            _fishes[i].theta = spot.theta
+            _fishes[i].wanderAngle = spot.theta
+            _fishes[i].speed = 0
+            _fishes[i].vx = 0
+            _fishes[i].vy = 0
+            _fishes[i].lane = spot.v < 0.50 ? .back : .front
         }
     }
 
@@ -243,105 +284,115 @@ public final class AquariumSimulation: @unchecked Sendable {
     }
 
     public func step(dt: TimeInterval, isResting: Bool = false) {
+        lock.lock()
+        defer { lock.unlock() }
+        stepLocked(dt: dt, isResting: isResting)
+    }
+
+    private func stepLocked(dt: TimeInterval, isResting: Bool) {
         let clampedDt = min(max(dt, 0), 0.15)
         guard clampedDt > 0 else { return }
 
         // 1. Update rising micro-bubbles with gentle horizontal wobble
         let bubblePace = isResting ? 0.45 : 1.0
-        for i in bubbles.indices {
-            bubbles[i].wobblePhase += clampedDt * 2.2 * bubblePace
-            bubbles[i].y -= bubbles[i].speed * bubblePace * clampedDt
-            if bubbles[i].y < 0.05 {
-                bubbles[i].y = 0.95
+        for i in _bubbles.indices {
+            _bubbles[i].wobblePhase += clampedDt * 2.2 * bubblePace
+            _bubbles[i].y -= _bubbles[i].speed * bubblePace * clampedDt
+            if _bubbles[i].y < 0.05 {
+                _bubbles[i].y = 0.95
             }
         }
 
         // 2. Sink pellets
-        for i in pellets.indices {
-            pellets[i].y += pellets[i].vy * clampedDt
+        if !_pellets.isEmpty {
+            for i in _pellets.indices {
+                _pellets[i].y += _pellets[i].vy * clampedDt
+            }
+            _pellets.removeAll { $0.y >= 0.95 }
         }
-        pellets.removeAll { $0.y >= 0.95 }
 
         // 2b. Closed-shop resting behavior: fishes settle gracefully at the base of the plants
         if isResting {
-            for i in fishes.indices {
+            for i in _fishes.indices {
                 let spot = Self.restingSpot(forFishIndex: i)
-                let dx = (spot.u - fishes[i].x) * Self.tankLen
-                let dv = (spot.v - fishes[i].depthV) * Self.tankDepth
+                let dx = (spot.u - _fishes[i].x) * Self.tankLen
+                let dv = (spot.v - _fishes[i].depthV) * Self.tankDepth
                 let distUV = sqrt(dx * dx + dv * dv)
-                fishes[i].burstPhase += clampedDt * 0.85
+                _fishes[i].burstPhase += clampedDt * 0.85
 
                 if distUV > 0.045 {
                     let targetTheta = atan2(dv, dx)
-                    let diff = normalizeAngle(targetTheta - fishes[i].theta)
+                    let diff = normalizeAngle(targetTheta - _fishes[i].theta)
                     let maxTurn = 2.4 * clampedDt
-                    fishes[i].theta = normalizeAngle(fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
+                    _fishes[i].theta = normalizeAngle(_fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
 
-                    let desiredSpeed = fishes[i].baseSpeed * 0.85 * min(1.0, max(0.35, distUV / 0.25))
-                    fishes[i].speed += (desiredSpeed - fishes[i].speed) * min(1.0, clampedDt * 3.5)
+                    let desiredSpeed = _fishes[i].baseSpeed * 0.85 * min(1.0, max(0.35, distUV / 0.25))
+                    _fishes[i].speed += (desiredSpeed - _fishes[i].speed) * min(1.0, clampedDt * 3.5)
 
-                    let stepU = (cos(fishes[i].theta) * fishes[i].speed / Self.tankLen) * clampedDt
-                    let stepV = (sin(fishes[i].theta) * fishes[i].speed / Self.tankDepth) * clampedDt
-                    fishes[i].x = min(0.90, max(0.10, fishes[i].x + stepU))
-                    fishes[i].depthV = min(0.85, max(0.15, fishes[i].depthV + stepV))
-                    fishes[i].vx = stepU / clampedDt
-                    fishes[i].targetY = spot.y
+                    let stepU = (cos(_fishes[i].theta) * _fishes[i].speed / Self.tankLen) * clampedDt
+                    let stepV = (sin(_fishes[i].theta) * _fishes[i].speed / Self.tankDepth) * clampedDt
+                    _fishes[i].x = min(0.90, max(0.10, _fishes[i].x + stepU))
+                    _fishes[i].depthV = min(0.85, max(0.15, _fishes[i].depthV + stepV))
+                    _fishes[i].vx = stepU / clampedDt
+                    _fishes[i].targetY = spot.y
 
-                    let tailFps = 2.8 + (fishes[i].speed / max(0.01, fishes[i].baseSpeed)) * 2.0
-                    fishes[i].animTime += clampedDt * tailFps
+                    let tailFps = 2.8 + (_fishes[i].speed / max(0.01, _fishes[i].baseSpeed)) * 2.0
+                    _fishes[i].animTime += clampedDt * tailFps
                 } else {
-                    fishes[i].speed *= max(0.0, 1.0 - clampedDt * 5.0)
-                    if fishes[i].speed < 0.002 {
-                        fishes[i].speed = 0
+                    _fishes[i].speed *= max(0.0, 1.0 - clampedDt * 5.0)
+                    if _fishes[i].speed < 0.002 {
+                        _fishes[i].speed = 0
                     }
-                    let diff = normalizeAngle(spot.theta - fishes[i].theta)
+                    let diff = normalizeAngle(spot.theta - _fishes[i].theta)
                     let maxTurn = 1.4 * clampedDt
-                    fishes[i].theta = normalizeAngle(fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
-                    fishes[i].vx = 0
-                    fishes[i].targetY = spot.y + sin(fishes[i].burstPhase) * 0.010
-                    fishes[i].animTime += clampedDt * 1.6
+                    _fishes[i].theta = normalizeAngle(_fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
+                    _fishes[i].vx = 0
+                    _fishes[i].targetY = spot.y + sin(_fishes[i].burstPhase) * 0.010
+                    _fishes[i].animTime += clampedDt * 1.6
                 }
 
-                let yDiff = fishes[i].targetY - fishes[i].y
+                let yDiff = _fishes[i].targetY - _fishes[i].y
                 let targetVy = yDiff * 1.4
-                fishes[i].vy += (targetVy - fishes[i].vy) * min(1.0, clampedDt * 2.5)
-                fishes[i].y = min(0.84, max(0.28, fishes[i].y + fishes[i].vy * clampedDt))
-                fishes[i].lane = fishes[i].depthV < 0.50 ? .back : .front
+                _fishes[i].vy += (targetVy - _fishes[i].vy) * min(1.0, clampedDt * 2.5)
+                _fishes[i].y = min(0.84, max(0.28, _fishes[i].y + _fishes[i].vy * clampedDt))
+                _fishes[i].lane = _fishes[i].depthV < 0.50 ? .back : .front
             }
             return
         }
 
         // 3. Natural glide/burst swimming, curved boundary steering, separation & pellet seeking
-        let snapshot = fishes
+        let snapshot = _fishes
+        let hasPellets = !_pellets.isEmpty
         var spawnedBabies: [AquariumKoi] = []
         var eatenPelletIds: Set<String> = []
+        let sepRadiusSq = 0.42 * 0.42
 
-        for i in fishes.indices {
-            fishes[i].burstPhase += clampedDt * (1.2 + Double(i % 3) * 0.22)
-            fishes[i].wanderTimer -= clampedDt
+        for i in _fishes.indices {
+            _fishes[i].burstPhase += clampedDt * (1.2 + Double(i % 3) * 0.22)
+            _fishes[i].wanderTimer -= clampedDt
 
-            var desiredSpeed = fishes[i].baseSpeed * (0.78 + 0.34 * sin(fishes[i].burstPhase))
+            var desiredSpeed = _fishes[i].baseSpeed * (0.78 + 0.34 * sin(_fishes[i].burstPhase))
 
-            if let nearestIdx = nearestPelletIndex(to: fishes[i], excluding: eatenPelletIds) {
-                let target = pellets[nearestIdx]
-                let dx = (target.x - fishes[i].x) * Self.tankLen
-                let dv = (target.depthV - fishes[i].depthV) * Self.tankDepth
-                let dy = target.y - fishes[i].y
-                let dist = sqrt(dx * dx + dv * dv + dy * dy)
+            if hasPellets, let nearestIdx = nearestPelletIndexLocked(to: _fishes[i], excluding: eatenPelletIds) {
+                let target = _pellets[nearestIdx]
+                let dx = (target.x - _fishes[i].x) * Self.tankLen
+                let dv = (target.depthV - _fishes[i].depthV) * Self.tankDepth
+                let dy = target.y - _fishes[i].y
+                let distSq = dx * dx + dv * dv + dy * dy
 
-                if dist < 0.24 {
+                if distSq < 0.24 * 0.24 {
                     eatenPelletIds.insert(target.id)
-                    fishes[i].scale = min(Self.maxScale, fishes[i].scale + Self.growthPerPellet)
-                    if fishes[i].scale >= Self.maxScale - 0.0001 && !fishes[i].hasSpawnedAtMax {
-                        fishes[i].hasSpawnedAtMax = true
-                        if fishes.count + spawnedBabies.count < Self.maxFishCount {
-                            let babyTheta = normalizeAngle(fishes[i].theta + .pi * 0.65)
-                            let babyDepth = fishes[i].depthV < 0.5 ? 0.68 : 0.32
+                    _fishes[i].scale = min(Self.maxScale, _fishes[i].scale + Self.growthPerPellet)
+                    if _fishes[i].scale >= Self.maxScale - 0.0001 && !_fishes[i].hasSpawnedAtMax {
+                        _fishes[i].hasSpawnedAtMax = true
+                        if _fishes.count + spawnedBabies.count < Self.maxFishCount {
+                            let babyTheta = normalizeAngle(_fishes[i].theta + .pi * 0.65)
+                            let babyDepth = _fishes[i].depthV < 0.5 ? 0.68 : 0.32
                             let baby = AquariumKoi(
                                 id: "koi-\(nextFishSeq)",
-                                species: fishes[i].species,
-                                x: fishes[i].x,
-                                y: min(0.82, fishes[i].y + 0.05),
+                                species: _fishes[i].species,
+                                x: _fishes[i].x,
+                                y: min(0.82, _fishes[i].y + 0.05),
                                 depthV: babyDepth,
                                 theta: babyTheta,
                                 wanderAngle: babyTheta,
@@ -349,7 +400,7 @@ public final class AquariumSimulation: @unchecked Sendable {
                                 burstPhase: Double(nextFishSeq) * 0.8,
                                 baseSpeed: 0.26 * Self.defaultPaceMultiplier,
                                 speed: 0.26 * Self.defaultPaceMultiplier,
-                                targetY: min(0.75, fishes[i].y + 0.05),
+                                targetY: min(0.75, _fishes[i].y + 0.05),
                                 animTime: 0,
                                 vx: cos(babyTheta) * 0.26 * Self.defaultPaceMultiplier / Self.tankLen,
                                 vy: 0,
@@ -362,40 +413,45 @@ public final class AquariumSimulation: @unchecked Sendable {
                         }
                     }
                 } else {
-                    fishes[i].wanderAngle = atan2(dv, dx)
-                    fishes[i].targetY = target.y
-                    desiredSpeed = fishes[i].baseSpeed * 1.45
+                    _fishes[i].wanderAngle = atan2(dv, dx)
+                    _fishes[i].targetY = target.y
+                    desiredSpeed = _fishes[i].baseSpeed * 1.45
                 }
             } else {
-                if fishes[i].wanderTimer <= 0 {
-                    fishes[i].wanderTimer = 1.6 + Double((i * 7 + Int(fishes[i].burstPhase * 10)) % 22) * 0.12
-                    let turnSign = sin(fishes[i].burstPhase * 1.7 + Double(i) * 2.1)
-                    fishes[i].wanderAngle = normalizeAngle(fishes[i].wanderAngle + turnSign * 0.85)
-                    fishes[i].targetY = 0.26 + abs(cos(fishes[i].burstPhase * 0.9 + Double(i))) * 0.48
+                if _fishes[i].wanderTimer <= 0 {
+                    _fishes[i].wanderTimer = 1.6 + Double((i * 7 + Int(_fishes[i].burstPhase * 10)) % 22) * 0.12
+                    let turnSign = sin(_fishes[i].burstPhase * 1.7 + Double(i) * 2.1)
+                    _fishes[i].wanderAngle = normalizeAngle(_fishes[i].wanderAngle + turnSign * 0.85)
+                    _fishes[i].targetY = 0.26 + abs(cos(_fishes[i].burstPhase * 0.9 + Double(i))) * 0.48
                 }
-                fishes[i].wanderAngle = normalizeAngle(
-                    fishes[i].wanderAngle + sin(fishes[i].burstPhase * 0.45 + Double(i)) * 0.35 * clampedDt
+                _fishes[i].wanderAngle = normalizeAngle(
+                    _fishes[i].wanderAngle + sin(_fishes[i].burstPhase * 0.45 + Double(i)) * 0.35 * clampedDt
                 )
             }
 
             // Soft boundary steering (curves fish away gracefully before touching glass)
             let marginU = 0.14
             let marginV = 0.20
-            var steerX = cos(fishes[i].wanderAngle)
-            var steerV = sin(fishes[i].wanderAngle)
+            var steerX = cos(_fishes[i].wanderAngle)
+            var steerV = sin(_fishes[i].wanderAngle)
 
-            if fishes[i].x < marginU { steerX += (marginU - fishes[i].x) / marginU * 2.4 }
-            if fishes[i].x > 1.0 - marginU { steerX -= (fishes[i].x - (1.0 - marginU)) / marginU * 2.4 }
-            if fishes[i].depthV < marginV { steerV += (marginV - fishes[i].depthV) / marginV * 2.4 }
-            if fishes[i].depthV > 1.0 - marginV { steerV -= (fishes[i].depthV - (1.0 - marginV)) / marginV * 2.4 }
+            if _fishes[i].x < marginU { steerX += (marginU - _fishes[i].x) / marginU * 2.4 }
+            if _fishes[i].x > 1.0 - marginU { steerX -= (_fishes[i].x - (1.0 - marginU)) / marginU * 2.4 }
+            if _fishes[i].depthV < marginV { steerV += (marginV - _fishes[i].depthV) / marginV * 2.4 }
+            if _fishes[i].depthV > 1.0 - marginV { steerV -= (_fishes[i].depthV - (1.0 - marginV)) / marginV * 2.4 }
 
-            // Soft separation from other koi
-            for other in snapshot where other.id != fishes[i].id {
-                let dx = (fishes[i].x - other.x) * Self.tankLen
-                let dv = (fishes[i].depthV - other.depthV) * Self.tankDepth
-                let dy = (fishes[i].y - other.y) * 0.8
-                let d = sqrt(dx * dx + dv * dv + dy * dy)
-                if d > 0.001 && d < 0.42 {
+            // Soft separation from other koi (squared distance check avoids unnecessary sqrt calls)
+            let myId = _fishes[i].id
+            let myX = _fishes[i].x
+            let myV = _fishes[i].depthV
+            let myY = _fishes[i].y
+            for other in snapshot where other.id != myId {
+                let dx = (myX - other.x) * Self.tankLen
+                let dv = (myV - other.depthV) * Self.tankDepth
+                let dy = (myY - other.y) * 0.8
+                let distSq = dx * dx + dv * dv + dy * dy
+                if distSq > 0.000001 && distSq < sepRadiusSq {
+                    let d = sqrt(distSq)
                     let push = (0.42 - d) / 0.42 * 1.1
                     steerX += (dx / d) * push
                     steerV += (dv / d) * push
@@ -403,54 +459,54 @@ public final class AquariumSimulation: @unchecked Sendable {
             }
 
             let targetTheta = atan2(steerV, steerX)
-            let diff = normalizeAngle(targetTheta - fishes[i].theta)
+            let diff = normalizeAngle(targetTheta - _fishes[i].theta)
             let maxTurn = 1.95 * clampedDt
-            fishes[i].theta = normalizeAngle(fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
+            _fishes[i].theta = normalizeAngle(_fishes[i].theta + max(-maxTurn, min(maxTurn, diff)))
 
             let turnSlowdown = 1.0 - min(0.35, abs(diff) * 0.25)
-            fishes[i].speed += (desiredSpeed * turnSlowdown - fishes[i].speed) * min(1.0, clampedDt * 3.5)
+            _fishes[i].speed += (desiredSpeed * turnSlowdown - _fishes[i].speed) * min(1.0, clampedDt * 3.5)
 
-            let stepU = (cos(fishes[i].theta) * fishes[i].speed / Self.tankLen) * clampedDt
-            let stepV = (sin(fishes[i].theta) * fishes[i].speed / Self.tankDepth) * clampedDt
-            fishes[i].x = min(0.90, max(0.10, fishes[i].x + stepU))
-            fishes[i].depthV = min(0.85, max(0.15, fishes[i].depthV + stepV))
-            fishes[i].vx = stepU / clampedDt
+            let stepU = (cos(_fishes[i].theta) * _fishes[i].speed / Self.tankLen) * clampedDt
+            let stepV = (sin(_fishes[i].theta) * _fishes[i].speed / Self.tankDepth) * clampedDt
+            _fishes[i].x = min(0.90, max(0.10, _fishes[i].x + stepU))
+            _fishes[i].depthV = min(0.85, max(0.15, _fishes[i].depthV + stepV))
+            _fishes[i].vx = stepU / clampedDt
 
             // Smooth vertical spring glide + tail-swish cadence matching aquarium_preview.html
-            let yDiff = fishes[i].targetY - fishes[i].y
+            let yDiff = _fishes[i].targetY - _fishes[i].y
             let targetVy = yDiff * 1.4
-            fishes[i].vy += (targetVy - fishes[i].vy) * min(1.0, clampedDt * 2.5)
-            fishes[i].y = min(0.84, max(0.28, fishes[i].y + fishes[i].vy * clampedDt))
-            fishes[i].lane = fishes[i].depthV < 0.50 ? .back : .front
+            _fishes[i].vy += (targetVy - _fishes[i].vy) * min(1.0, clampedDt * 2.5)
+            _fishes[i].y = min(0.84, max(0.28, _fishes[i].y + _fishes[i].vy * clampedDt))
+            _fishes[i].lane = _fishes[i].depthV < 0.50 ? .back : .front
 
-            let tailFps = 4.5 + (fishes[i].speed / max(0.01, fishes[i].baseSpeed)) * 4.0
-            fishes[i].animTime += clampedDt * tailFps
+            let tailFps = 4.5 + (_fishes[i].speed / max(0.01, _fishes[i].baseSpeed)) * 4.0
+            _fishes[i].animTime += clampedDt * tailFps
         }
 
         if !eatenPelletIds.isEmpty {
-            pellets.removeAll { eatenPelletIds.contains($0.id) }
+            _pellets.removeAll { eatenPelletIds.contains($0.id) }
         }
-        fishes.append(contentsOf: spawnedBabies)
+        if !spawnedBabies.isEmpty {
+            _fishes.append(contentsOf: spawnedBabies)
+        }
     }
 
     private func normalizeAngle(_ a: Double) -> Double {
-        var angle = a
-        while angle > .pi { angle -= .pi * 2 }
-        while angle < -.pi { angle += .pi * 2 }
-        return angle
+        guard a.isFinite else { return 0 }
+        return atan2(sin(a), cos(a))
     }
 
-    private func nearestPelletIndex(to fish: AquariumKoi, excluding eatenIds: Set<String>) -> Int? {
-        guard !pellets.isEmpty else { return nil }
+    private func nearestPelletIndexLocked(to fish: AquariumKoi, excluding eatenIds: Set<String>) -> Int? {
+        guard !_pellets.isEmpty else { return nil }
         var bestIndex: Int?
-        var bestDist = Double.greatestFiniteMagnitude
-        for (idx, p) in pellets.enumerated() where !eatenIds.contains(p.id) {
+        var bestDistSq = Double.greatestFiniteMagnitude
+        for (idx, p) in _pellets.enumerated() where !eatenIds.contains(p.id) {
             let dx = (p.x - fish.x) * Self.tankLen
             let dv = (p.depthV - fish.depthV) * Self.tankDepth
             let dy = p.y - fish.y
-            let d = sqrt(dx * dx + dv * dv + dy * dy)
-            if d < bestDist {
-                bestDist = d
+            let dSq = dx * dx + dv * dv + dy * dy
+            if dSq < bestDistSq {
+                bestDistSq = dSq
                 bestIndex = idx
             }
         }

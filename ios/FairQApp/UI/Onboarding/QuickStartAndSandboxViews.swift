@@ -1,3 +1,4 @@
+import Security
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -130,13 +131,15 @@ public struct QuickStartOverlayContainer: View {
                 }
             }
         }
+        .onAppear {
+            coordinator.sandboxViewModel.isExternallyObscured = true
+        }
     }
 
     private var languageTogglePill: some View {
         HStack(spacing: 2) {
             ForEach(AppLanguage.allCases, id: \.self) { lang in
                 Button {
-                    coordinator.preSetupLanguage = lang
                     localization.setLanguage(lang)
                 } label: {
                     Text(lang.rawValue.uppercased())
@@ -188,6 +191,12 @@ public struct InteractiveSandboxView: View {
             DemoSettingsModalView(coordinator: coordinator)
                 .environmentObject(localization)
         }
+        .onAppear {
+            coordinator.sandboxViewModel.isExternallyObscured = coordinator.showDemoSettingsSheet
+        }
+        .onChange(of: coordinator.showDemoSettingsSheet) { isPresented in
+            coordinator.sandboxViewModel.isExternallyObscured = isPresented
+        }
     }
 }
 
@@ -218,7 +227,6 @@ public struct DemoSettingsModalView: View {
                             selection: Binding(
                                 get: { localization.language },
                                 set: { newLang in
-                                    coordinator.preSetupLanguage = newLang
                                     localization.setLanguage(newLang)
                                 }
                             ),
@@ -249,76 +257,14 @@ public struct DemoSettingsModalView: View {
                         title: localization.string(for: "settings.salon.section.design_and_preview"),
                         activeSection: $activeSectionId
                     ) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            FairQInlineMenuPickerRow(
-                                title: localization.string(for: "wall.slats.section"),
-                                selection: $coordinator.sandboxViewModel.wallSlatStyle,
-                                options: [
-                                    (.warmOak, localization.string(for: "wall.slats.warm_oak")),
-                                    (.spaceGray, localization.string(for: "wall.slats.space_gray")),
-                                    (.sageGreen, localization.string(for: "wall.slats.sage_green")),
-                                    (.warmBeige, localization.string(for: "wall.slats.warm_beige"))
-                                ],
-                                onSelect: { activeSectionId = "demo.floor" }
-                            )
-                            Divider()
-                            FairQInlineMenuPickerRow(
-                                title: localization.string(for: "floor.tile.section"),
-                                selection: $coordinator.sandboxViewModel.floorTileStyle,
-                                options: [
-                                    (.oakPlank, localization.string(for: "floor.tile.oak_plank")),
-                                    (.creamMarble, localization.string(for: "floor.tile.cream_marble")),
-                                    (.blushChecker, localization.string(for: "floor.tile.blush_checker")),
-                                    (.slatePorcelain, localization.string(for: "floor.tile.slate_porcelain")),
-                                    (.sageCeramic, localization.string(for: "floor.tile.sage_ceramic")),
-                                    (.travertineSand, localization.string(for: "floor.tile.travertine_sand"))
-                                ],
-                                onSelect: { activeSectionId = "demo.floor" }
-                            )
-                            Divider()
-                            FairQInlineMenuPickerRow(
-                                title: localization.string(for: "floor.fountain.label"),
-                                selection: $coordinator.sandboxViewModel.waterFountainStyle,
-                                options: [
-                                    (.none, localization.string(for: "floor.fountain.none")),
-                                    (.zenBamboo, localization.string(for: "floor.fountain.zen_bamboo")),
-                                    (.lotusCeramic, localization.string(for: "floor.fountain.lotus_ceramic")),
-                                    (.terracottaUrn, localization.string(for: "floor.fountain.terracotta_urn")),
-                                    (.japaneseZen, localization.string(for: "floor.fountain.japanese_zen")),
-                                    (.karesansuiWaterfall, localization.string(for: "floor.fountain.karesansui_waterfall")),
-                                    (.chineseBamboo, localization.string(for: "floor.fountain.chinese_bamboo")),
-                                    (.spinningBall, localization.string(for: "floor.fountain.spinning_ball"))
-                                ],
-                                onSelect: { activeSectionId = "demo.floor" }
-                            )
-                            Divider()
-                            FairQInlineMenuPickerRow(
-                                title: localization.string(for: "floor.altar.label"),
-                                selection: $coordinator.sandboxViewModel.ongDiaAltarStyle,
-                                options: [
-                                    (.none, localization.string(for: "floor.altar.none")),
-                                    (.rosewood, localization.string(for: "floor.altar.rosewood")),
-                                    (.honeyOak, localization.string(for: "floor.altar.honey_oak")),
-                                    (.creamWalnut, localization.string(for: "floor.altar.cream_walnut"))
-                                ],
-                                onSelect: { activeSectionId = "demo.floor" }
-                            )
-                            Divider()
-                            FairQInlineMenuPickerRow(
-                                title: localization.string(for: "settings.salon.seasonal.label"),
-                                selection: $coordinator.sandboxViewModel.seasonalTheme,
-                                options: [
-                                    (.none, localization.string(for: "settings.salon.seasonal.none")),
-                                    (.newYear, localization.string(for: "settings.salon.seasonal.new_year")),
-                                    (.lunarNewYear, localization.string(for: "settings.salon.seasonal.lunar_new_year")),
-                                    (.summer, localization.string(for: "settings.salon.seasonal.summer")),
-                                    (.fall, localization.string(for: "settings.salon.seasonal.fall")),
-                                    (.halloween, localization.string(for: "settings.salon.seasonal.halloween")),
-                                    (.winter, localization.string(for: "settings.salon.seasonal.winter"))
-                                ],
-                                onSelect: { activeSectionId = "demo.floor" }
-                            )
-                        }
+                        FairQFloorDesignPickersView(
+                            wallSlatStyle: $coordinator.sandboxViewModel.wallSlatStyle,
+                            floorTileStyle: $coordinator.sandboxViewModel.floorTileStyle,
+                            waterFountainStyle: $coordinator.sandboxViewModel.waterFountainStyle,
+                            ongDiaAltarStyle: $coordinator.sandboxViewModel.ongDiaAltarStyle,
+                            seasonalTheme: $coordinator.sandboxViewModel.seasonalTheme,
+                            onSelect: { activeSectionId = "demo.floor" }
+                        )
                     }
 
                     Button {
@@ -327,7 +273,7 @@ public struct DemoSettingsModalView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Label("Reset Demo Salon", systemImage: "arrow.clockwise")
+                            Label(localization.string(for: "demo.action.reset"), systemImage: "arrow.clockwise")
                                 .font(.subheadline.bold())
                             Spacer()
                         }
@@ -397,7 +343,7 @@ private struct QuickStartRestoreBackupSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     SalonSettingsSectionCard(
                         id: "restore.file",
-                        title: "Encrypted Backup File (.fairqbackup)",
+                        title: localization.string(for: "backup.restore.section_file"),
                         activeSection: $activeSectionId
                     ) {
                         Button {
@@ -405,10 +351,10 @@ private struct QuickStartRestoreBackupSheet: View {
                             showFileImporter = true
                         } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: "doc.badge.arrow.up")
+                                Image(systemName: "arrow.up.doc")
                                     .font(.title3.weight(.semibold))
                                     .foregroundColor(FairQTheme.sageTeal)
-                                Text(selectedFileURL?.lastPathComponent ?? "Choose .fairqbackup File")
+                                Text(selectedFileURL?.lastPathComponent ?? localization.string(for: "backup.restore.choose_file"))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundColor(selectedFileURL == nil ? FairQTheme.sageTeal : FairQTheme.espresso)
                                     .lineLimit(1)
@@ -432,38 +378,14 @@ private struct QuickStartRestoreBackupSheet: View {
 
                     SalonSettingsSectionCard(
                         id: "restore.password",
-                        title: "Backup Password",
+                        title: localization.string(for: "settings.backup.password_placeholder"),
                         activeSection: $activeSectionId
                     ) {
-                        HStack(spacing: 8) {
-                            Group {
-                                if revealPassword {
-                                    TextField("Enter Backup Password", text: $backupPassword)
-                                } else {
-                                    SecureField("Enter Backup Password", text: $backupPassword)
-                                }
-                            }
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled(true)
-
-                            Button {
-                                activeSectionId = "restore.password"
-                                revealPassword.toggle()
-                            } label: {
-                                Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                    .foregroundColor(FairQTheme.espressoSecondary)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(FairQTheme.ivoryBackground)
-                        .cornerRadius(10)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                        FairQPasswordField(
+                            placeholder: localization.string(for: "settings.backup.password_placeholder"),
+                            text: $backupPassword,
+                            reveal: $revealPassword,
+                            onToggleVisibility: { activeSectionId = "restore.password" }
                         )
                     }
 
@@ -483,7 +405,7 @@ private struct QuickStartRestoreBackupSheet: View {
                                 ProgressView()
                                     .progressViewStyle(CircularProgressViewStyle(tint: .white))
                             } else {
-                                Text("Restore Salon")
+                                Text(localization.string(for: "settings.backup.import_button"))
                                     .font(.headline.bold())
                                     .foregroundColor(.white)
                             }
@@ -539,7 +461,15 @@ private struct QuickStartRestoreBackupSheet: View {
                 storeAdapter: coordinator.storeAdapter,
                 clock: coordinator.clock
             )
-            var categoryCCache = CategoryCEntitlementCache()
+            var categoryCCache: CategoryCEntitlementCache
+            do {
+                categoryCCache = try coordinator.keychainStore.loadCategoryCEntitlementCache()
+            } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+                categoryCCache = CategoryCEntitlementCache()
+            } catch {
+                NSLog("[FairQ Restore] Failed loading Category C cache: %@", error.localizedDescription)
+                categoryCCache = CategoryCEntitlementCache()
+            }
             let todayLocal = coordinator.clock.todayLocalDateString(timeZone: .current)
             let outcome = try await restoreCoordinator.executeSafeRestore(
                 archiveData: archiveData,
@@ -550,7 +480,7 @@ private struct QuickStartRestoreBackupSheet: View {
             )
             onRestoreCompleted(outcome)
         } catch {
-            errorMessage = "Could not restore backup. Please verify the file and password."
+            errorMessage = localization.string(for: "backup.restore.error_failed")
         }
     }
 }

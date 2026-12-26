@@ -2,7 +2,7 @@
   "floor_tile_oak_plank": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/floor_tile_oak_plank_SE.png",
+        "file": "assets/sprites/furniture/floor_tile_oak_plank_SE.webp",
         "w": 256,
         "h": 146,
         "pivot_px": {
@@ -15,7 +15,7 @@
   "nail_desk_unit": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/nail_desk_unit_SW.png",
+        "file": "assets/sprites/furniture/nail_desk_unit_SW.webp",
         "w": 185,
         "h": 196,
         "pivot_px": {
@@ -28,7 +28,7 @@
   "nail_client_chair": {
     "angles": {
       "NE": {
-        "file": "assets/sprites/furniture/nail_client_chair_NE.png",
+        "file": "assets/sprites/furniture/nail_client_chair_NE.webp",
         "w": 88,
         "h": 120,
         "pivot_px": {
@@ -41,7 +41,7 @@
   "nail_tech_stool": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/nail_tech_stool_SW.png",
+        "file": "assets/sprites/furniture/nail_tech_stool_SW.webp",
         "w": 78,
         "h": 95,
         "pivot_px": {
@@ -54,7 +54,7 @@
   "pedicure_chair_basin": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/pedicure_chair_basin_SW.png",
+        "file": "assets/sprites/furniture/pedicure_chair_basin_SW.webp",
         "w": 194,
         "h": 234,
         "pivot_px": {
@@ -67,7 +67,7 @@
   "pedicure_tech_stool": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/pedicure_tech_stool_SW.png",
+        "file": "assets/sprites/furniture/pedicure_tech_stool_SW.webp",
         "w": 76,
         "h": 76,
         "pivot_px": {
@@ -80,7 +80,7 @@
   "pedicure_platform_module": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/pedicure_platform_module_SW.png",
+        "file": "assets/sprites/furniture/pedicure_platform_module_SW.webp",
         "w": 256,
         "h": 146,
         "pivot_px": {
@@ -93,7 +93,7 @@
   "pedicure_side_caddy": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/pedicure_side_caddy_SW.png",
+        "file": "assets/sprites/furniture/pedicure_side_caddy_SW.webp",
         "w": 66,
         "h": 88,
         "pivot_px": {
@@ -106,7 +106,7 @@
   "waiting_massage_chair": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/waiting_massage_chair_SW.png",
+        "file": "assets/sprites/furniture/waiting_massage_chair_SW.webp",
         "w": 197,
         "h": 212,
         "pivot_px": {
@@ -119,7 +119,7 @@
   "waiting_rug_circular": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/waiting_rug_circular_SE.png",
+        "file": "assets/sprites/furniture/waiting_rug_circular_SE.webp",
         "w": 360,
         "h": 222,
         "pivot_px": {
@@ -132,7 +132,7 @@
   "reception_desk": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/reception_desk_SW.png",
+        "file": "assets/sprites/furniture/reception_desk_SW.webp",
         "w": 225,
         "h": 201,
         "pivot_px": {
@@ -145,7 +145,7 @@
   "reception_flower_vase": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/reception_flower_vase_SE.png",
+        "file": "assets/sprites/furniture/reception_flower_vase_SE.webp",
         "w": 60,
         "h": 71,
         "pivot_px": {
@@ -158,7 +158,7 @@
   "reception_pos_tablet": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/reception_pos_tablet_SW.png",
+        "file": "assets/sprites/furniture/reception_pos_tablet_SW.webp",
         "w": 52,
         "h": 53,
         "pivot_px": {
@@ -171,7 +171,7 @@
   "fish_tank_cabinet_base": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/fish_tank_cabinet_base_SE.png",
+        "file": "assets/sprites/furniture/fish_tank_cabinet_base_SE.webp",
         "w": 265,
         "h": 328,
         "pivot_px": {
@@ -184,7 +184,7 @@
   "aquarium_plant_cluster": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/aquarium_plant_cluster_SE.png",
+        "file": "assets/sprites/furniture/aquarium_plant_cluster_SE.webp",
         "w": 58,
         "h": 64,
         "pivot_px": {
@@ -197,7 +197,7 @@
   "wall_window_sunlit": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/wall_window_sunlit_SE.png",
+        "file": "assets/sprites/furniture/wall_window_sunlit_SE.webp",
         "w": 136,
         "h": 277,
         "pivot_px": {
@@ -210,7 +210,7 @@
   "wall_mirror_oval": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/wall_mirror_oval_SE.png",
+        "file": "assets/sprites/furniture/wall_mirror_oval_SE.webp",
         "w": 86,
         "h": 171,
         "pivot_px": {
@@ -220,23 +220,10 @@
       }
     }
   },
-  "wall_frame_botanical_small": {
-    "angles": {
-      "SE": {
-        "file": "assets/sprites/furniture/wall_frame_botanical_small_SE.png",
-        "w": 60,
-        "h": 113,
-        "pivot_px": {
-          "x": 30,
-          "y": 112
-        }
-      }
-    }
-  },
   "wall_sconce_classic": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/wall_sconce_classic_SE.png",
+        "file": "assets/sprites/furniture/wall_sconce_classic_SE.webp",
         "w": 54,
         "h": 72,
         "pivot_px": {
@@ -245,7 +232,7 @@
         }
       },
       "SW": {
-        "file": "assets/sprites/furniture/wall_sconce_classic_SW.png",
+        "file": "assets/sprites/furniture/wall_sconce_classic_SW.webp",
         "w": 54,
         "h": 72,
         "pivot_px": {
@@ -258,7 +245,7 @@
   "wall_art_zen": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/wall_art_zen_SW.png",
+        "file": "assets/sprites/furniture/wall_art_zen_SW.webp",
         "w": 160,
         "h": 188,
         "pivot_px": {
@@ -271,7 +258,7 @@
   "wall_polish_rack": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/wall_polish_rack_SW.png",
+        "file": "assets/sprites/furniture/wall_polish_rack_SW.webp",
         "w": 150,
         "h": 201,
         "pivot_px": {
@@ -284,7 +271,7 @@
   "plant_potted_monstera": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/plant_potted_monstera_SE.png",
+        "file": "assets/sprites/furniture/plant_potted_monstera_SE.webp",
         "w": 100,
         "h": 147,
         "pivot_px": {
@@ -297,7 +284,7 @@
   "plant_potted_tall_leafy": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/plant_potted_tall_leafy_SE.png",
+        "file": "assets/sprites/furniture/plant_potted_tall_leafy_SE.webp",
         "w": 105,
         "h": 177,
         "pivot_px": {
@@ -310,7 +297,7 @@
   "plant_potted_broadleaf": {
     "angles": {
       "SE": {
-        "file": "assets/sprites/furniture/plant_potted_broadleaf_SE.png",
+        "file": "assets/sprites/furniture/plant_potted_broadleaf_SE.webp",
         "w": 100,
         "h": 168,
         "pivot_px": {
@@ -323,7 +310,7 @@
   "altar_ong_dia_honey_oak": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/altar_ong_dia_honey_oak_SW.png",
+        "file": "assets/sprites/furniture/altar_ong_dia_honey_oak_SW.webp",
         "w": 128,
         "h": 128,
         "pivot_px": {
@@ -336,7 +323,7 @@
   "altar_ong_dia_rosewood": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/altar_ong_dia_rosewood_SW.png",
+        "file": "assets/sprites/furniture/altar_ong_dia_rosewood_SW.webp",
         "w": 128,
         "h": 128,
         "pivot_px": {
@@ -349,7 +336,7 @@
   "altar_ong_dia_cream_walnut": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/altar_ong_dia_cream_walnut_SW.png",
+        "file": "assets/sprites/furniture/altar_ong_dia_cream_walnut_SW.webp",
         "w": 128,
         "h": 128,
         "pivot_px": {
@@ -362,7 +349,7 @@
   "fountain_zen_bamboo": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/fountain_zen_bamboo_SW.png",
+        "file": "assets/sprites/furniture/fountain_zen_bamboo_SW.webp",
         "w": 132,
         "h": 127,
         "pivot_px": {
@@ -375,7 +362,7 @@
   "fountain_lotus_ceramic": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/fountain_lotus_ceramic_SW.png",
+        "file": "assets/sprites/furniture/fountain_lotus_ceramic_SW.webp",
         "w": 124,
         "h": 152,
         "pivot_px": {
@@ -388,7 +375,7 @@
   "fountain_terracotta_urn": {
     "angles": {
       "SW": {
-        "file": "assets/sprites/furniture/fountain_terracotta_urn_SW.png",
+        "file": "assets/sprites/furniture/fountain_terracotta_urn_SW.webp",
         "w": 128,
         "h": 127,
         "pivot_px": {

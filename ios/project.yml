@@ -24,15 +24,16 @@ targets:
     platform: iOS
     sources:
       - path: FairQApp
+        excludes:
+          - "Resources/FairQ.storekit"
       - path: ../shared/Assets
         type: folder
         buildPhase: resources
       - path: ../shared/Fonts
         type: folder
         buildPhase: resources
-      - path: ../shared/Sounds
-        type: folder
-        buildPhase: resources
+        excludes:
+          - ".gitkeep"
       - path: ../shared/Localization
         type: folder
         buildPhase: resources
@@ -89,9 +90,13 @@ targets:
       - path: ../shared/test_vectors
         type: folder
         buildPhase: resources
+        excludes:
+          - "**/*.py"
       - path: ../shared/Fonts
         type: folder
         buildPhase: resources
+        excludes:
+          - ".gitkeep"
     dependencies:
       - target: FairQApp
     settings:
@@ -106,6 +111,8 @@ schemes:
       targets:
         FairQApp: all
         FairQTests: [test]
+    run:
+      storeKitConfiguration: FairQApp/Resources/FairQ.storekit
     test:
       targets:
         - FairQTests

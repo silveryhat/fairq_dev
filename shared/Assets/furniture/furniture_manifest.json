@@ -161,37 +161,6 @@
         }
       }
     },
-    "floor_slab_edge": {
-      "category": "architecture",
-      "layer_role": "floor_trim",
-      "footprint_tiles": {
-        "x": 1.0,
-        "y": 0.2
-      },
-      "canonical_angles": [
-        "SE"
-      ],
-      "angles": {
-        "SE": {
-          "file": "furniture/floor_slab_edge/floor_slab_edge_ang_000_SE.png",
-          "w": 150,
-          "h": 127,
-          "pivot_px": {
-            "x": 22,
-            "y": 111
-          }
-        },
-        "SW": {
-          "file": "furniture/floor_slab_edge/floor_slab_edge_ang_090_SW.png",
-          "w": 150,
-          "h": 127,
-          "pivot_px": {
-            "x": 127,
-            "y": 111
-          }
-        }
-      }
-    },
     "floor_tile_oak_plank": {
       "category": "architecture",
       "layer_role": "floor_tile",
@@ -985,50 +954,6 @@
           "pivot_px": {
             "x": 27,
             "y": 61
-          }
-        }
-      }
-    },
-    "wall_segment_cream": {
-      "category": "architecture",
-      "layer_role": "wall_tile",
-      "footprint_tiles": {
-        "x": 1.0,
-        "y": 0.2
-      },
-      "canonical_angles": [
-        "SE"
-      ],
-      "angles": {
-        "SE": {
-          "file": "furniture/wall_segment_cream/wall_segment_cream_ang_000_SE.png",
-          "w": 150,
-          "h": 188,
-          "pivot_px": {
-            "x": 75,
-            "y": 187
-          }
-        }
-      }
-    },
-    "wall_segment_wood_slat": {
-      "category": "architecture",
-      "layer_role": "wall_tile",
-      "footprint_tiles": {
-        "x": 1.0,
-        "y": 0.2
-      },
-      "canonical_angles": [
-        "SW"
-      ],
-      "angles": {
-        "SW": {
-          "file": "furniture/wall_segment_wood_slat/wall_segment_wood_slat_ang_090_SW.png",
-          "w": 150,
-          "h": 247,
-          "pivot_px": {
-            "x": 75,
-            "y": 245
           }
         }
       }

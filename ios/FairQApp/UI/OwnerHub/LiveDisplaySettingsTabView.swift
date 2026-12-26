@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Dedicated Salon Portal tab for Live Queue Display:
 /// - Free tier: visual explanation + plan comparison; toggling on directs straight to Membership tab.
-/// - Standard ($12, up to 2 devices) & Pro ($18, up to 5 devices): Salon Live Stream card
+/// - Standard ($8, up to 2 devices) & Pro ($15, up to 5 devices): Salon Live Stream card
 ///   with Enable Streaming Server switch above Streaming Status, Viewer(s), and (when switched on)
 ///   Viewer Screen Layout and Privacy & Security sections.
 public struct LiveDisplaySettingsTabView: View {
@@ -303,7 +303,8 @@ public struct LiveDisplaySettingsTabView: View {
                         if manager.isEnabled {
                             Divider()
 
-                            RemoteViewingAwakeNoticeView(
+                            FairQGlowingNoticeBanner(
+                                systemImage: "sun.max.fill",
                                 text: localization.string(for: "live_display.awake.notice"),
                                 reduceMotion: reduceMotion
                             )
@@ -466,49 +467,6 @@ public struct LiveDisplaySettingsTabView: View {
             .padding(.vertical, 4)
             .background(bg)
             .cornerRadius(999)
-    }
-}
-
-private struct RemoteViewingAwakeNoticeView: View {
-    let text: String
-    let reduceMotion: Bool
-    @State private var isGlowing: Bool = false
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "sun.max.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(FairQTheme.lateAmberText)
-            Text(text)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(FairQTheme.espresso)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FairQTheme.upNextGoldBg)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(
-                    FairQTheme.highlightGlow.opacity(isGlowing ? 0.95 : 0.45),
-                    lineWidth: isGlowing ? 1.8 : 1.1
-                )
-        )
-        .shadow(
-            color: FairQTheme.highlightGlow.opacity(isGlowing ? 0.52 : 0.14),
-            radius: isGlowing ? 10 : 3,
-            x: 0,
-            y: 0
-        )
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
-                isGlowing = true
-            }
-        }
     }
 }
 

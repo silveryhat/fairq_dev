@@ -6,10 +6,11 @@ import Foundation
 public enum LiveDisplayHTMLTemplate {
     public static func viewerHTML(token: String, initialSalonName: String, language: String) -> String {
         let safeTitle = htmlEscape(initialSalonName)
-        let safeToken = jsEscape(token)
+        let safeCssToken = urlQueryEscape(token)
+        let safeJsToken = jsEscape(token)
         let safeLang = htmlEscape(language)
 
-        return ###"""
+        let template = ###"""
 <!DOCTYPE html>
 <html lang="__LANG__">
 <head>
@@ -19,7 +20,7 @@ public enum LiveDisplayHTMLTemplate {
 <style>
 @font-face {
   font-family: 'FairQNoto';
-  src: url('/font/NotoSans-Regular.ttf?k=__TOKEN__') format('truetype');
+  src: url('/font/NotoSans-Regular.ttf?k=__CSS_TOKEN__') format('truetype');
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -45,10 +46,12 @@ public enum LiveDisplayHTMLTemplate {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  pointer-events: none !important;
   user-select: none !important;
   -webkit-user-select: none !important;
   -webkit-touch-callout: none !important;
+}
+.app-shell, .app-shell * {
+  pointer-events: none !important;
 }
 html, body {
   width: 100%;
@@ -407,7 +410,13 @@ html, body {
 <script>
 (function() {
   'use strict';
-  const TOKEN = '__TOKEN__';
+  const TOKEN = '__JS_TOKEN__';
+  // Strip ?k= query token from browser address bar & history once captured in JS memory
+  try {
+    if (window.location.search && window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname || '/');
+    }
+  } catch (e) {}
   const STORAGE_KEY = 'fairq_live_display_device_id';
   let deviceId = '';
   try {
@@ -719,7 +728,7 @@ html, body {
     const rec = { ready: false, img: null, w: entry.w, h: entry.h, pivot: entry.pivot_px, flipX };
     furnCache[cacheKey] = rec;
     loadImage(assetUrl(entry.file)).then((img) => {
-      if (img) { rec.img = img; rec.ready = true; }
+      if (img) { rec.img = img; rec.ready = true; scheduleStaticDrawIfNeeded(); }
     });
     return null;
   }
@@ -743,7 +752,7 @@ html, body {
     const rec = { ready: false, img: null, spec };
     charCache[cacheKey] = rec;
     loadImage(assetUrl(spec.file)).then((img) => {
-      if (img) { rec.img = img; rec.ready = true; }
+      if (img) { rec.img = img; rec.ready = true; scheduleStaticDrawIfNeeded(); }
     });
     return null;
   }
@@ -777,7 +786,7 @@ html, body {
       ['plant_potted_monstera', 'SE'], ['plant_potted_tall_leafy', 'SE'], ['plant_potted_broadleaf', 'SE'],
     ];
     for (const [id, ang] of baseFurn) requestFurn(id, ang);
-    if (floor.altarStyle && floor.altarStyle !== 'none') requestFurn('altar_ong_dia_' + floor.altarStyle, 'SW');
+    if (floor.altarStyle && floor.altarStyle !== 'none') requestFurn('altar_ong_dia_' + floor.altarStyle, 'SE');
     if (floor.fountainStyle && floor.fountainStyle !== 'none') requestFurn('fountain_' + floor.fountainStyle, 'SW');
     ['fish_gold', 'fish_blue', 'fish_yellow'].forEach((f) => requestChar('fish', f, 'swim', 'SE'));
     (floor.techs || []).forEach((t) => {
@@ -1020,6 +1029,10 @@ html, body {
     const edges = floor.roamEdges || [];
     if (nodes.length === 0) return;
     const idleTechs = (floor.techs || []).filter((t) => t.queueState === 'idle');
+    const idleIdSet = new Set(idleTechs.map((t) => t.id));
+    for (const key of agents.keys()) {
+      if (!idleIdSet.has(key)) agents.delete(key);
+    }
     const speed = 70;
     idleTechs.forEach((tech, idx) => {
       let ag = agents.get(tech.id);
@@ -1066,7 +1079,10 @@ html, body {
       $canvas.height = h;
     }
   }
-  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('resize', function() {
+    resizeCanvas();
+    syncAnimationLoop();
+  });
 
   function renderFloor(elapsed) {
     if (!fctx || !$canvas || !currentState || !currentState.floor || currentState.isLocked || currentState.displayMode !== 'floor_and_roster') return;
@@ -1182,16 +1198,54 @@ html, body {
   }
 
   let lastFrameTs = performance.now();
+  let rafId = null;
+
+  function shouldAnimateLiveFloor() {
+    return Boolean(
+      !document.hidden &&
+      currentState &&
+      currentState.floor &&
+      !currentState.isLocked &&
+      currentState.displayMode === 'floor_and_roster' &&
+      currentState.floor.renderMode !== 'static'
+    );
+  }
+
+  function scheduleStaticDrawIfNeeded() {
+    if (!currentState || !currentState.floor || currentState.isLocked || currentState.displayMode !== 'floor_and_roster') return;
+    if (currentState.floor.renderMode === 'static' && !document.hidden) {
+      renderFloor(performance.now() / 1000);
+    }
+  }
+
+  function stopAnimLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
   function animLoop(now) {
+    rafId = null;
+    if (!shouldAnimateLiveFloor()) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
     lastFrameTs = now;
-    if (currentState && currentState.floor && !currentState.isLocked && currentState.displayMode === 'floor_and_roster') {
-      stepAgents(currentState.floor, dt, currentState.floor.renderMode === 'static');
-      renderFloor(now / 1000);
-    }
-    requestAnimationFrame(animLoop);
+    stepAgents(currentState.floor, dt, false);
+    renderFloor(now / 1000);
+    rafId = requestAnimationFrame(animLoop);
   }
-  requestAnimationFrame(animLoop);
+
+  function syncAnimationLoop() {
+    if (shouldAnimateLiveFloor()) {
+      if (rafId === null) {
+        lastFrameTs = performance.now();
+        rafId = requestAnimationFrame(animLoop);
+      }
+    } else {
+      stopAnimLoop();
+      scheduleStaticDrawIfNeeded();
+    }
+  }
 
   // =========================================================================
   // Server-Sent Events Connection + Automatic Reconnect
@@ -1207,6 +1261,7 @@ html, body {
 
   function connectStream() {
     closeStream();
+    isLimitBlocked = false;
     const url = '/events?k=' + encodeURIComponent(TOKEN) + '&d=' + encodeURIComponent(deviceId);
     const es = new EventSource(url);
     eventSource = es;
@@ -1218,6 +1273,7 @@ html, body {
       try {
         currentState = JSON.parse(ev.data);
         renderUI(currentState);
+        syncAnimationLoop();
       } catch (e) {}
     });
 
@@ -1254,26 +1310,55 @@ html, body {
   }
 
   document.addEventListener('visibilitychange', function() {
-    if (document.visibilityState === 'visible' && !eventSource) {
-      backoffMs = 1500;
-      connectStream();
+    if (document.visibilityState === 'visible') {
+      if (!eventSource) {
+        backoffMs = 1500;
+        connectStream();
+      }
+      syncAnimationLoop();
+    } else {
+      stopAnimLoop();
     }
   });
 
-  // Initial fast snapshot fetch + live SSE stream
-  fetch('/state?k=' + encodeURIComponent(TOKEN))
-    .then((r) => r.ok ? r.json() : null)
-    .then((data) => { if (data) { currentState = data; renderUI(data); } })
-    .catch(() => {});
+  // Connect directly to SSE stream (which immediately delivers initial state, avoiding /state vs /events races)
   connectStream();
 })();
 </script>
 </body>
 </html>
 """###
-            .replacingOccurrences(of: "__LANG__", with: safeLang)
-            .replacingOccurrences(of: "__TITLE__", with: safeTitle)
-            .replacingOccurrences(of: "__TOKEN__", with: safeToken)
+
+        return replacePlaceholdersSinglePass(
+            in: template,
+            replacements: [
+                "__LANG__": safeLang,
+                "__TITLE__": safeTitle,
+                "__CSS_TOKEN__": safeCssToken,
+                "__JS_TOKEN__": safeJsToken
+            ]
+        )
+    }
+
+    private static func replacePlaceholdersSinglePass(in template: String, replacements: [String: String]) -> String {
+        var result = ""
+        result.reserveCapacity(template.count)
+        var index = template.startIndex
+        while index < template.endIndex {
+            if template[index] == "_" && template[index...].hasPrefix("__") {
+                var matched = false
+                for (placeholder, value) in replacements where template[index...].hasPrefix(placeholder) {
+                    result.append(value)
+                    index = template.index(index, offsetBy: placeholder.count)
+                    matched = true
+                    break
+                }
+                if matched { continue }
+            }
+            result.append(template[index])
+            index = template.index(after: index)
+        }
+        return result
     }
 
     public static func statusPageHTML(title: String, subtitle: String, icon: String = "🔒") -> String {
@@ -1319,7 +1404,18 @@ p { margin: 0; color: #7A6355; line-height: 1.5; font-size: 0.95rem; }
         s.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "'", with: "\\'")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "<", with: "\\u003C")
+            .replacingOccurrences(of: ">", with: "\\u003E")
+            .replacingOccurrences(of: "/", with: "\\/")
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
             .replacingOccurrences(of: "\n", with: "")
             .replacingOccurrences(of: "\r", with: "")
+    }
+
+    private static func urlQueryEscape(_ s: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 }

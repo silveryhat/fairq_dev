@@ -452,12 +452,6 @@ final class OwnerHubAndPDFTests: XCTestCase {
     }
 
     func testUniformSyncToLiveFloorMidnightResetDateAndMergedPortalTabs() {
-        struct FixedTestClock: ClockProviding {
-            let nowWallClock: Date
-            let monotonicUptimeSeconds: TimeInterval = 100
-            let bootSessionId: String = "test-boot"
-        }
-
         let initialShift = ShiftState(
             shiftSessionId: "shift-old",
             shiftDate: "2026-12-18",
@@ -482,7 +476,7 @@ final class OwnerHubAndPDFTests: XCTestCase {
         comps.timeZone = TimeZone(identifier: "UTC")
         let nextDayDate = Calendar(identifier: .gregorian).date(from: comps)!
         let didReset = liveQueue.runMidnightResetIfNeeded(
-            clock: FixedTestClock(nowWallClock: nextDayDate),
+            clock: MockTestClock(wallClock: nextDayDate, monotonic: 100, bootSessionId: "test-boot"),
             timezoneIdentifier: "UTC"
         )
         XCTAssertTrue(didReset)
@@ -585,5 +579,68 @@ final class OwnerHubAndPDFTests: XCTestCase {
         XCTAssertEqual(report.summary.totalRevenueCents, 5000)
         XCTAssertEqual(report.summary.totalTenths, 50)
         XCTAssertEqual(report.summary.techTotals.first?.displayName, "Bebe")
+    }
+
+    func testPDFSanitizedFileNameAddressAndTempCleanup() throws {
+        let safe = BundledFontPDFExporter.sanitizedFileName("A/B Spa & ../Nail_2026-12-26")
+        XCTAssertFalse(safe.contains("/"))
+        XCTAssertFalse(safe.contains(".."))
+        XCTAssertTrue(safe.hasSuffix(".pdf"))
+
+        let summary = ShiftMetricsSummary(
+            shiftSessionId: "shift-1",
+            shiftDate: "2026-12-26",
+            isInProgress: false,
+            servedClientsCount: 1,
+            totalRevenueCents: 4000,
+            totalTenths: 40,
+            techTotals: []
+        )
+        let pdfData = try BundledFontPDFExporter.renderShiftReportPDF(
+            summary: summary,
+            renderedEvents: [],
+            options: ShiftPDFExportOptions(
+                salonName: "A/B Spa",
+                salonAddress: "123 Blossom Ave, Suite 4",
+                language: .en,
+                omitDollarValues: false
+            ),
+            bundle: Bundle(for: OwnerHubAndPDFTests.self)
+        )
+        let doc = try XCTUnwrap(PDFDocument(data: pdfData))
+        XCTAssertTrue((doc.string ?? "").contains("123 Blossom Ave"))
+
+        let url = try BundledFontPDFExporter.writeTemporaryPDF(data: pdfData, fileName: "A/B Spa_2026-12-26.pdf")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        BundledFontPDFExporter.cleanupTemporaryPDFs()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testUniformTintProcessorHexScopedCachePreventsCollision() throws {
+        UniformTintProcessor.clearCache()
+        let width = 16
+        let height = 80
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        for y in 0..<height {
+            for x in 4..<12 {
+                let i = y * bytesPerRow + x * 4
+                pixels[i] = 200; pixels[i + 1] = 205; pixels[i + 2] = 210; pixels[i + 3] = 255
+            }
+        }
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let bi = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let ctx = try XCTUnwrap(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: cs, bitmapInfo: bi))
+        let img = try XCTUnwrap(ctx.makeImage())
+
+        let redImg = try XCTUnwrap(UniformTintProcessor.tintedClothingImage(from: img, uniformHex: "#E02020", cacheKey: "shared_slot"))
+        let blueImg = try XCTUnwrap(UniformTintProcessor.tintedClothingImage(from: img, uniformHex: "#2040E0", cacheKey: "shared_slot"))
+
+        var out = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let outCtx = try XCTUnwrap(CGContext(data: &out, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: cs, bitmapInfo: bi))
+        outCtx.draw(blueImg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let mid = 45 * bytesPerRow + 8 * 4
+        XCTAssertNotEqual(redImg, blueImg)
+        XCTAssertGreaterThan(Int(out[mid + 2]), Int(out[mid]) + 80)
     }
 }

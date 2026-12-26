@@ -28,7 +28,7 @@ const I18N = {
     'demo.custom.slats': 'Wall Slats',
     'demo.custom.fountain': 'Water Fountain',
     'demo.custom.altar': 'Ông Địa Altar',
-    'demo.salon_name': 'Lotus Nail & Spa (Demo)',
+    'demo.salon_name': 'Lotus Nail & Spa',
     'demo.reset': 'Reset',
     'demo.mode.live': 'Live',
     'demo.mode.static': 'Static',
@@ -88,11 +88,11 @@ const I18N = {
     'salon.plate.p1': '12 Hand-Crafted 3D-Rendered Tech Avatars',
     'salon.plate.p1m': '6 female + 6 male presets with uniform mode',
     'salon.plate.p2': 'Personalize Your Salon Atmosphere',
-    'salon.plate.p2m': '6 floor tiles · 4 wall slats · 3 Ông Địa altars · 3 animated water fountains',
+    'salon.plate.p2m': '6 floor tiles · 4 wall slats · 3 Ông Địa altars · 7 animated water fountains',
     'salon.plate.p3': 'Zero-Lag Static & Live Modes',
-    'salon.plate.p3m': 'Toggle 60fps ambient animations or 0fps battery-saving Static mode anytime',
+    'salon.plate.p3m': 'Toggle 24fps ambient animations or 0fps battery-saving Static mode anytime',
     'showcase.title': 'Make the salon floor feel like yours',
-    'showcase.subtitle': 'Mix and match 6 floor tiles, 4 wall slat finishes, 3 Ông Địa altars, 3 animated corner water fountains, and up to 12 custom-styled technicians.',
+    'showcase.subtitle': 'Mix and match 6 floor tiles, 4 wall slat finishes, 3 Ông Địa altars, 7 animated corner water fountains, and up to 12 custom-styled technicians.',
     'showcase.techs': '{n} Technicians',
     'showcase.slide1.title': 'Classic Warm Oak & Space Gray',
     'showcase.slide2.title': 'Cream Marble & Sage Botanical',
@@ -100,7 +100,7 @@ const I18N = {
     'showcase.slide4.title': 'Slate Porcelain & Warm Oak',
     'showcase.slide5.title': 'Travertine Sand & Ceramic Lotus',
     'cta.title': 'Bring calm, fair turns to your front desk',
-    'cta.subtitle': 'Start with your whole team in under two minutes—bilingual in English and Vietnamese, 100% offline-ready, and free for up to 4 technicians.',
+    'cta.subtitle': 'Start with your whole team in under two minutes—bilingual in English and Vietnamese, 100% offline-ready, and free for up to 5 technicians.',
     'faq.title': 'Common questions from salon owners',
     'faq.subtitle': 'Simple, honest answers—no tech jargon required.',
     'faq.q1': 'What does FairQ actually do for my salon?',
@@ -122,7 +122,7 @@ const I18N = {
     'faq.q9': 'What happens at the end of the night? Do I have to erase everything?',
     'faq.a9': "No! You can save or print a PDF summary of the day, and FairQ automatically resets everyone's points to zero at midnight for a fresh start tomorrow.",
     'faq.q10': 'How much does it cost to try?',
-    'faq.a10': 'It is free to start with up to 4 technicians—no credit card needed. You only upgrade if you have a bigger team.',
+    'faq.a10': 'It is free to start with up to 5 technicians—no credit card needed. You only upgrade if you have a bigger team.',
     'flip.to_avatars': 'Click to flip →',
     'flip.to_ledger': '← Click to flip back',
     'footer.tagline': 'Calm, fair turn rotation for modern nail salons—built for shared front-desk iPads and iPhones.',
@@ -212,7 +212,7 @@ const I18N = {
     'demo.custom.slats': 'Nan gỗ tường',
     'demo.custom.fountain': 'Đài phun nước',
     'demo.custom.altar': 'Bàn thờ Ông Địa',
-    'demo.salon_name': 'Lotus Nail & Spa (Demo)',
+    'demo.salon_name': 'Lotus Nail & Spa',
     'demo.reset': 'Đặt lại',
     'demo.mode.live': 'Động',
     'demo.mode.static': 'Tĩnh',
@@ -272,11 +272,11 @@ const I18N = {
     'salon.plate.p1': '12 nhân vật thợ dựng từ 3D sắc nét',
     'salon.plate.p1m': '6 mẫu nữ + 6 mẫu nam kèm chế độ đồng phục tiệm',
     'salon.plate.p2': 'Cá nhân hóa không gian tiệm của bạn',
-    'salon.plate.p2m': '6 loại gạch sàn · 4 màu nan gỗ · 3 Bàn thờ Ông Địa · 3 đài phun nước động',
-    'salon.plate.p3': 'Chế độ Động 60fps & Tĩnh tiết kiệm pin',
-    'salon.plate.p3m': 'Chuyển đổi linh hoạt giữa sàn tiệm sinh động hoặc chế độ Tĩnh bất cứ lúc nào',
+    'salon.plate.p2m': '6 loại gạch sàn · 4 màu nan gỗ · 3 Bàn thờ Ông Địa · 7 đài phun nước động',
+    'salon.plate.p3': 'Chế độ Động 24fps & Tĩnh tiết kiệm pin',
+    'salon.plate.p3m': 'Chuyển đổi linh hoạt giữa sàn tiệm sinh động 24fps hoặc chế độ Tĩnh bất cứ lúc nào',
     'showcase.title': 'Tùy chỉnh không gian tiệm theo phong cách riêng',
-    'showcase.subtitle': 'Kết hợp linh hoạt 6 loại gạch lát sàn, 4 màu nan gỗ tường, 3 mẫu Bàn thờ Ông Địa, 3 đài phun nước động và tối đa 12 nhân vật thợ.',
+    'showcase.subtitle': 'Kết hợp linh hoạt 6 loại gạch lát sàn, 4 màu nan gỗ tường, 3 mẫu Bàn thờ Ông Địa, 7 đài phun nước động và tối đa 12 nhân vật thợ.',
     'showcase.techs': '{n} thợ đang làm việc',
     'showcase.slide1.title': 'Sàn Gỗ Sồi Ấm & Nan Xám Hiện Đại',
     'showcase.slide2.title': 'Đá Cẩm Thạch Kem & Nan Xanh Bạc Hà',
@@ -284,7 +284,7 @@ const I18N = {
     'showcase.slide4.title': 'Gạch Đá Phiến Xám & Nan Gỗ Sồi',
     'showcase.slide5.title': 'Đá Travertine Cát & Đài Sen Gốm Kem',
     'cta.title': 'Mang sự công bằng và nhẹ nhàng đến quầy lễ tân',
-    'cta.subtitle': 'Thiết lập cho cả tiệm chỉ trong chưa đầy hai phút—song ngữ Anh – Việt hoàn chỉnh, chạy ngoại tuyến 100% và miễn phí cho tối đa 4 thợ.',
+    'cta.subtitle': 'Thiết lập cho cả tiệm chỉ trong chưa đầy hai phút—song ngữ Anh – Việt hoàn chỉnh, chạy ngoại tuyến 100% và miễn phí cho tối đa 5 thợ.',
     'faq.title': 'Câu hỏi thường gặp từ chủ tiệm nail',
     'faq.subtitle': 'Giải đáp đơn giản, dễ hiểu—không cần rành công nghệ.',
     'faq.q1': 'FairQ thực sự giúp gì cho tiệm của tôi?',
@@ -306,7 +306,7 @@ const I18N = {
     'faq.q9': 'Cuối ngày đóng cửa tiệm tôi có phải ngồi xóa lại từ đầu không?',
     'faq.a9': 'Không cần! Bạn có thể lưu hoặc in báo cáo PDF cuối ngày, rồi đúng nửa đêm FairQ tự động đưa điểm mọi người về 0 cho ngày mới.',
     'faq.q10': 'Dùng thử có tốn phí không?',
-    'faq.a10': 'Miễn phí hoàn toàn cho tiệm có tối đa 4 thợ—không cần thẻ ngân hàng. Bạn chỉ cần nâng cấp khi tiệm có nhiều thợ hơn.',
+    'faq.a10': 'Miễn phí hoàn toàn cho tiệm có tối đa 5 thợ—không cần thẻ ngân hàng. Bạn chỉ cần nâng cấp khi tiệm có nhiều thợ hơn.',
     'flip.to_avatars': 'Chạm để lật thẻ →',
     'flip.to_ledger': '← Chạm để lật lại',
     'footer.tagline': 'Chia tua công bằng, nhẹ nhàng cho tiệm nail hiện đại—thiết kế cho iPad và iPhone dùng chung tại quầy.',
@@ -433,53 +433,131 @@ const floorConfig = {
 
 const furnSprites = {};
 const charSprites = {};
+const inflightLoads = new Map();
 let furnManifest = null;
 let charManifest = null;
+let manifestsPromise = null;
 
 function loadImage(src) {
-  return new Promise((resolve) => {
+  if (inflightLoads.has(src)) return inflightLoads.get(src);
+  const p = new Promise((resolve) => {
     const img = new Image();
+    img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
+  inflightLoads.set(src, p);
+  return p;
 }
 
-async function loadAllWebAssets() {
-  const [fm, cm] = await Promise.all([
-    fetch('assets/sprites/furniture_manifest.json').then((r) => r.json()),
-    fetch('assets/sprites/characters_manifest.json').then((r) => r.json()),
-  ]);
-  furnManifest = fm;
-  charManifest = cm;
+function loadManifests() {
+  if (!manifestsPromise) {
+    manifestsPromise = Promise.all([
+      fetch('assets/sprites/furniture_manifest.json').then((r) => r.json()),
+      fetch('assets/sprites/characters_manifest.json').then((r) => r.json()),
+    ]).then(([fm, cm]) => {
+      furnManifest = fm;
+      charManifest = cm;
+      return { fm, cm };
+    });
+  }
+  return manifestsPromise;
+}
 
+async function loadFurnitureByIds(ids) {
+  const { fm } = await loadManifests();
+  const targetIds = ids || Object.keys(fm);
   const jobs = [];
-  for (const [fid, entry] of Object.entries(fm)) {
+  for (const fid of targetIds) {
+    const entry = fm[fid];
+    if (!entry) continue;
     for (const [ang, meta] of Object.entries(entry.angles)) {
+      const k = `${fid}_${ang}`;
+      if (furnSprites[k]) continue;
       jobs.push(loadImage(meta.file).then((img) => {
-        if (img) furnSprites[`${fid}_${ang}`] = { img, ...meta };
-      }));
-    }
-  }
-  for (const cat of ['techs', 'clients']) {
-    for (const [cid, anims] of Object.entries(cm[cat])) {
-      for (const [anim, angs] of Object.entries(anims)) {
-        for (const [ang, spec] of Object.entries(angs)) {
-          jobs.push(loadImage(spec.file).then((img) => {
-            if (img) charSprites[`${cat}_${cid}_${anim}_${ang}`] = { img, ...spec };
-          }));
-        }
-      }
-    }
-  }
-  for (const [fid, angs] of Object.entries(cm.fish)) {
-    for (const [ang, spec] of Object.entries(angs)) {
-      jobs.push(loadImage(spec.file).then((img) => {
-        if (img) charSprites[`fish_${fid}_${ang}`] = { img, ...spec };
+        if (img) furnSprites[k] = { img, ...meta };
       }));
     }
   }
   await Promise.all(jobs);
+}
+
+async function loadCharSpec(cat, cid, anim, ang) {
+  const { cm } = await loadManifests();
+  const canon = ang === 'SW' ? 'SE' : ang === 'NE' ? 'NW' : ang;
+  const spec = cm[cat]?.[cid]?.[anim]?.[canon];
+  const k = `${cat}_${cid}_${anim}_${canon}`;
+  if (!spec || charSprites[k]) return;
+  const img = await loadImage(spec.file);
+  if (img) charSprites[k] = { img, ...spec };
+}
+
+async function loadFishAssets() {
+  const { cm } = await loadManifests();
+  const jobs = [];
+  for (const [fid, angs] of Object.entries(cm.fish || {})) {
+    for (const [ang, spec] of Object.entries(angs)) {
+      const k = `fish_${fid}_${ang}`;
+      if (charSprites[k]) continue;
+      jobs.push(loadImage(spec.file).then((img) => {
+        if (img) charSprites[k] = { img, ...spec };
+      }));
+    }
+  }
+  await Promise.all(jobs);
+}
+
+async function loadSlideAssets(slide) {
+  const furnIds = [
+    'floor_tile_oak_plank', 'wall_sconce_classic', 'wall_mirror_oval', 'wall_window_sunlit',
+    'wall_art_zen', 'wall_polish_rack', 'waiting_rug_circular',
+    'plant_potted_monstera', 'plant_potted_tall_leafy', 'plant_potted_broadleaf',
+    'pedicure_side_caddy', 'pedicure_platform_module', 'pedicure_chair_basin', 'pedicure_tech_stool',
+    'nail_tech_stool', 'nail_desk_unit', 'nail_client_chair', 'waiting_massage_chair',
+    'reception_desk', 'reception_flower_vase', 'reception_pos_tablet',
+    'fish_tank_cabinet_base', 'aquarium_plant_cluster',
+  ];
+  if (slide.altar && slide.altar !== 'none') furnIds.push(`altar_ong_dia_${slide.altar}`);
+  if (slide.fountain && slide.fountain !== 'none') furnIds.push(`fountain_${slide.fountain}`);
+
+  const jobs = [loadFurnitureByIds(furnIds), loadFishAssets()];
+  for (const b of slide.busy) {
+    if (b.station.type === 'pedicure') {
+      jobs.push(loadCharSpec('clients', 'client_f_01', 'seated_pedi', 'SW'));
+      jobs.push(loadCharSpec('techs', b.presetId, 'seated_work', 'NE'));
+    } else {
+      jobs.push(loadCharSpec('clients', 'client_m_01', 'seated_nail', 'NE'));
+      jobs.push(loadCharSpec('techs', b.presetId, 'seated_work', 'SW'));
+    }
+  }
+  for (const cid of slide.waiting) {
+    jobs.push(loadCharSpec('clients', cid, 'seated_waiting', 'SW'));
+  }
+  for (const r of slide.roam) {
+    jobs.push(loadCharSpec('techs', r.presetId, r.anim, r.facing));
+  }
+  await Promise.all(jobs);
+}
+
+let allDemoAssetsPromise = null;
+function loadAllDemoAssets() {
+  if (allDemoAssetsPromise) return allDemoAssetsPromise;
+  allDemoAssetsPromise = (async () => {
+    const { cm } = await loadManifests();
+    const jobs = [loadFurnitureByIds(null), loadFishAssets()];
+    for (const cat of ['techs', 'clients']) {
+      for (const [cid, anims] of Object.entries(cm[cat] || {})) {
+        for (const [anim, angs] of Object.entries(anims)) {
+          for (const ang of Object.keys(angs)) {
+            jobs.push(loadCharSpec(cat, cid, anim, ang));
+          }
+        }
+      }
+    }
+    await Promise.all(jobs);
+  })();
+  return allDemoAssetsPromise;
 }
 
 // ============================================================
@@ -1330,10 +1408,17 @@ function sortedIdle() {
 }
 
 function allocateStation(type) {
-  const occupied = new Set(demo.techs.filter((t) => t.state === 'busy' && t.station?.type === type).map((t) => t.station.index));
-  const max = type === 'pedicure' ? layout.pediStations.length : layout.nailStations.length;
-  for (let i = 0; i < max; i++) if (!occupied.has(i)) return { type, index: i };
-  return { type: 'nailDesk', index: 0 };
+  const order = type === 'pedicure' ? ['pedicure', 'nailDesk'] : ['nailDesk', 'pedicure'];
+  for (const kind of order) {
+    const occupied = new Set(
+      demo.techs.filter((t) => t.state === 'busy' && t.station?.type === kind).map((t) => t.station.index)
+    );
+    const max = kind === 'pedicure' ? layout.pediStations.length : layout.nailStations.length;
+    for (let i = 0; i < max; i++) {
+      if (!occupied.has(i)) return { type: kind, index: i };
+    }
+  }
+  return { type, index: 0 };
 }
 
 function logEvent(key, params = {}) {
@@ -1452,26 +1537,65 @@ const modalTitle = document.getElementById('demo-modal-title');
 const modalBody = document.getElementById('demo-modal-body');
 const modalConfirm = document.getElementById('demo-modal-confirm');
 const modalCancel = document.getElementById('demo-modal-cancel');
+const modalSheet = backdrop?.querySelector('.modal-sheet');
 let currentModalConfirm = null;
+let lastFocusedBeforeModal = null;
+
+function getModalFocusables() {
+  if (!modalSheet) return [];
+  return Array.from(
+    modalSheet.querySelectorAll('button:not([hidden]):not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')
+  );
+}
 
 function openModal(title, renderFn, onConfirm, cancelLabelKey = 'common.cancel') {
+  lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   modalTitle.textContent = title;
   currentModalConfirm = onConfirm;
   modalConfirm.hidden = !onConfirm;
   modalCancel.textContent = t(cancelLabelKey);
   renderFn();
   backdrop.hidden = false;
+  requestAnimationFrame(() => {
+    const focusables = getModalFocusables();
+    (focusables[0] || modalCancel)?.focus();
+  });
 }
 
 function closeModal() {
+  if (backdrop.hidden) return;
   backdrop.hidden = true;
   currentModalConfirm = null;
+  lastFocusedBeforeModal?.focus?.();
+  lastFocusedBeforeModal = null;
 }
 
 modalCancel.addEventListener('click', closeModal);
 backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
 modalConfirm.addEventListener('click', () => {
   if (currentModalConfirm) currentModalConfirm();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (backdrop.hidden) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeModal();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const focusables = getModalFocusables();
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 });
 
 function openAssignModal() {
@@ -1569,6 +1693,7 @@ function openAssignModal() {
     logEvent('event.started', { tech: tech.name, serviceObj: tech.service });
     closeModal();
     highlightTech(tech.id);
+    requestSingleFloorRender();
   });
 }
 
@@ -1633,6 +1758,7 @@ function openTransferModal(sourceId) {
     logEvent('event.transfer', { source: source.name, target: target.name, serviceObj: svc, kept: keptDollars, got: totalDollars - keptDollars });
     closeModal();
     highlightTech(target.id);
+    requestSingleFloorRender();
   });
 }
 
@@ -1650,6 +1776,7 @@ function openClockInModal() {
           logEvent('event.clockin', { tech: tech.name });
           closeModal();
           highlightTech(tech.id);
+          requestSingleFloorRender();
         };
       });
     }
@@ -1667,11 +1794,13 @@ document.getElementById('demo-roster-list')?.addEventListener('click', (e) => {
     tech.state = 'break';
     logEvent('event.break', { tech: tech.name });
     renderRoster();
+    requestSingleFloorRender();
   } else if (act === 'return') {
     tech.state = 'idle';
     tech.idleSince = ++demo.clockSeq;
     logEvent('event.return', { tech: tech.name });
     highlightTech(tech.id);
+    requestSingleFloorRender();
   } else if (act === 'finish') {
     const svc = tech.service;
     tech.ptsTenths += svc.tenths;
@@ -1682,6 +1811,7 @@ document.getElementById('demo-roster-list')?.addEventListener('click', (e) => {
     demo.servedCount++;
     logEvent('event.finished', { tech: tech.name, serviceObj: svc, pts: fmtTenths(svc.tenths) });
     highlightTech(tech.id);
+    requestSingleFloorRender();
   } else if (act === 'transfer') {
     openTransferModal(tech.id);
   }
@@ -1695,19 +1825,52 @@ document.getElementById('demo-reset-btn')?.addEventListener('click', () => {
   ambientMap.clear();
   tapReactionMap.clear();
   cooldowns.clear();
+  floatingHearts.length = 0;
+  aquarium.pellets.length = 0;
+  aquarium.feedTimestamps.length = 0;
+  const baseScales = [0.27, 0.29, 0.26, 0.25, 0.24];
+  aquarium.fishes.forEach((f, idx) => { f.scale = baseScales[idx] || 0.26; });
+  floorConfig.tile = 'travertine_sand';
+  floorConfig.slats = 'sage_green';
+  floorConfig.altar = 'honey_oak';
+  floorConfig.fountain = 'zen_bamboo';
+  floorConfig.turnedOffSconces.clear();
+  const tileSel = document.getElementById('demo-floor-tile');
+  const slatSel = document.getElementById('demo-wall-slats');
+  const altarSel = document.getElementById('demo-altar');
+  const ftnSel = document.getElementById('demo-fountain');
+  if (tileSel) tileSel.value = floorConfig.tile;
+  if (slatSel) slatSel.value = floorConfig.slats;
+  if (altarSel) altarSel.value = floorConfig.altar;
+  if (ftnSel) ftnSel.value = floorConfig.fountain;
+  stepSimulation(simElapsed, 0.01);
   renderRoster();
+  requestSingleFloorRender();
 });
 
 // Customization dropdowns & Live/Static pills
-document.getElementById('demo-floor-tile')?.addEventListener('change', (e) => { floorConfig.tile = e.target.value; });
-document.getElementById('demo-wall-slats')?.addEventListener('change', (e) => { floorConfig.slats = e.target.value; });
-document.getElementById('demo-altar')?.addEventListener('change', (e) => { floorConfig.altar = e.target.value; });
-document.getElementById('demo-fountain')?.addEventListener('change', (e) => { floorConfig.fountain = e.target.value; });
+document.getElementById('demo-floor-tile')?.addEventListener('change', (e) => {
+  floorConfig.tile = e.target.value;
+  requestSingleFloorRender();
+});
+document.getElementById('demo-wall-slats')?.addEventListener('change', (e) => {
+  floorConfig.slats = e.target.value;
+  requestSingleFloorRender();
+});
+document.getElementById('demo-altar')?.addEventListener('change', (e) => {
+  floorConfig.altar = e.target.value;
+  requestSingleFloorRender();
+});
+document.getElementById('demo-fountain')?.addEventListener('change', (e) => {
+  floorConfig.fountain = e.target.value;
+  requestSingleFloorRender();
+});
 
 document.querySelectorAll('[data-floor-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
     floorConfig.mode = btn.dataset.floorMode;
     document.querySelectorAll('[data-floor-mode]').forEach((b) => b.classList.toggle('is-active', b === btn));
+    syncFloorLoop();
   });
 });
 
@@ -1994,7 +2157,7 @@ const SHOWCASE_SLIDES = [
     roam: [
       { presetId: 'tech_f_01', tx: 3.6, ty: 3.3, anim: 'idle', facing: 'SE' },
     ],
-    offSconces: ['s3'],
+    offSconces: ['r1'],
     techCount: 3,
   },
   {
@@ -2197,26 +2360,37 @@ function renderShowcaseSnapshot(slide, idx) {
     floorConfig.turnedOffSconces = savedCfg.off;
   }
 
-  return off.toDataURL('image/png');
+  const webp = off.toDataURL('image/webp', 0.90);
+  return webp.startsWith('data:image/webp') ? webp : off.toDataURL('image/png');
 }
 
-function buildShowcaseCarousel() {
+function buildShowcaseCarouselShell() {
   const track = document.getElementById('showcase-track');
   const dots = document.getElementById('showcase-dots');
   if (!track || !dots) return;
 
-  track.innerHTML = SHOWCASE_SLIDES.map((slide, idx) => {
-    const src = renderShowcaseSnapshot(slide, idx);
-    return `<figure class="showcase-slide"><img src="${src}" alt="${t(slide.titleKey)}"></figure>`;
-  }).join('');
+  track.innerHTML = SHOWCASE_SLIDES.map((slide, idx) => (
+    `<figure class="showcase-slide" data-slide-idx="${idx}"><img alt="${t(slide.titleKey)}" ${idx === 0 ? 'decoding="sync"' : 'decoding="async"'}></figure>`
+  )).join('');
 
   dots.innerHTML = SHOWCASE_SLIDES.map((_, idx) => (
     `<button type="button" class="showcase-dot${idx === 0 ? ' is-active' : ''}" role="tab" aria-selected="${idx === 0 ? 'true' : 'false'}" data-slide="${idx}">${idx + 1}</button>`
   )).join('');
 
   let autoPlayTimer = null;
+  let carouselVisible = true;
+  let isHovering = false;
+
+  function stopAutoPlay() {
+    if (autoPlayTimer !== null) {
+      clearInterval(autoPlayTimer);
+      autoPlayTimer = null;
+    }
+  }
+
   function startAutoPlay() {
-    clearInterval(autoPlayTimer);
+    stopAutoPlay();
+    if (reducedMotion.matches || document.hidden || !carouselVisible || isHovering) return;
     autoPlayTimer = setInterval(() => {
       setShowcaseSlide(showcaseIndex + 1);
     }, 5000);
@@ -2242,44 +2416,128 @@ function buildShowcaseCarousel() {
     }
   }, { passive: true });
 
-  carousel?.addEventListener('mouseenter', () => clearInterval(autoPlayTimer));
-  carousel?.addEventListener('mouseleave', startAutoPlay);
+  carousel?.addEventListener('mouseenter', () => { isHovering = true; stopAutoPlay(); });
+  carousel?.addEventListener('mouseleave', () => { isHovering = false; startAutoPlay(); });
+  document.addEventListener('visibilitychange', () => (document.hidden ? stopAutoPlay() : startAutoPlay()));
+  reducedMotion.addEventListener?.('change', () => (reducedMotion.matches ? stopAutoPlay() : startAutoPlay()));
+
+  if (carousel && typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver((entries) => {
+      carouselVisible = entries[0]?.isIntersecting ?? true;
+      if (carouselVisible) startAutoPlay();
+      else stopAutoPlay();
+    }, { threshold: 0.05 }).observe(carousel);
+  }
 
   setShowcaseSlide(0);
   startAutoPlay();
+}
+
+function hydrateShowcaseSlide(idx) {
+  const img = document.querySelector(`#showcase-track .showcase-slide[data-slide-idx="${idx}"] img`);
+  if (!img || img.src) return;
+  img.src = renderShowcaseSnapshot(SHOWCASE_SLIDES[idx], idx);
 }
 
 document.querySelectorAll('.lang-btn').forEach((btn) => {
   btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
 });
 
-// Main Floor Animation Loop
+// Main Floor Animation Loop (24fps throttled in Live mode, true 0fps idle in Static / hidden / off-screen)
+const LIVE_FRAME_MS = 1000 / 24;
 let simElapsed = 0;
 let lastFrameTime = performance.now();
-let demoVisible = true;
-if (floorCanvas) {
-  new IntersectionObserver((entries) => {
-    demoVisible = entries[0]?.isIntersecting ?? true;
-  }, { threshold: 0.05 }).observe(floorCanvas);
-}
+let lastRenderTime = 0;
+let demoVisible = false;
+let demoAssetsReady = false;
+let floorRafId = null;
 
-function tick(now) {
-  requestAnimationFrame(tick);
-  const dt = Math.min(0.08, Math.max(0, (now - lastFrameTime) / 1000));
-  lastFrameTime = now;
-  if (!demoVisible) return;
-  if (floorConfig.mode === 'live') {
-    simElapsed += dt;
-    stepSimulation(simElapsed, dt);
-  }
+function requestSingleFloorRender() {
+  if (!demoAssetsReady) return;
   renderFloor(simElapsed);
 }
 
-// Boot
+function shouldRunFloorLoop() {
+  return demoAssetsReady && demoVisible && !document.hidden && floorConfig.mode === 'live';
+}
+
+function stopFloorLoop() {
+  if (floorRafId !== null) {
+    cancelAnimationFrame(floorRafId);
+    floorRafId = null;
+  }
+}
+
+function tick(now) {
+  floorRafId = null;
+  if (!shouldRunFloorLoop()) return;
+  if (now - lastRenderTime >= LIVE_FRAME_MS - 1) {
+    const dt = Math.min(0.12, Math.max(0, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+    lastRenderTime = now;
+    simElapsed += dt;
+    stepSimulation(simElapsed, dt);
+    renderFloor(simElapsed);
+  }
+  floorRafId = requestAnimationFrame(tick);
+}
+
+function syncFloorLoop() {
+  if (shouldRunFloorLoop()) {
+    if (floorRafId === null) {
+      lastFrameTime = performance.now();
+      lastRenderTime = 0;
+      floorRafId = requestAnimationFrame(tick);
+    }
+  } else {
+    stopFloorLoop();
+    if (demoAssetsReady && demoVisible && !document.hidden) {
+      renderFloor(simElapsed);
+    }
+  }
+}
+
+function ensureDemoBooted() {
+  if (demoAssetsReady) return;
+  loadAllDemoAssets().then(() => {
+    if (demoAssetsReady) return;
+    demoAssetsReady = true;
+    stepSimulation(0.01, 0.01);
+    renderFloor(0.01);
+    syncFloorLoop();
+  });
+}
+
+if (floorCanvas) {
+  new IntersectionObserver((entries) => {
+    demoVisible = entries[0]?.isIntersecting ?? false;
+    if (demoVisible) ensureDemoBooted();
+    syncFloorLoop();
+  }, { threshold: 0.05 }).observe(floorCanvas);
+
+  // Preload demo assets slightly before the user scrolls down into #demo
+  new IntersectionObserver((entries, obs) => {
+    if (entries[0]?.isIntersecting) {
+      ensureDemoBooted();
+      obs.disconnect();
+    }
+  }, { rootMargin: '450px 0px' }).observe(floorCanvas);
+
+  window.addEventListener('resize', () => {
+    if (demoAssetsReady) renderFloor(simElapsed);
+  }, { passive: true });
+}
+
+document.addEventListener('visibilitychange', syncFloorLoop);
+
+// Progressive Boot: paint Hero Slide 1 immediately, hydrate Slides 2-5 asynchronously
 applyLanguage('en');
-loadAllWebAssets().then(() => {
-  buildShowcaseCarousel();
-  stepSimulation(0.01, 0.01);
-  renderFloor(0.01);
-  requestAnimationFrame(tick);
+buildShowcaseCarouselShell();
+loadSlideAssets(SHOWCASE_SLIDES[0]).then(async () => {
+  hydrateShowcaseSlide(0);
+  for (let i = 1; i < SHOWCASE_SLIDES.length; i++) {
+    await loadSlideAssets(SHOWCASE_SLIDES[i]);
+    await new Promise((resolve) => setTimeout(resolve, 16));
+    hydrateShowcaseSlide(i);
+  }
 });

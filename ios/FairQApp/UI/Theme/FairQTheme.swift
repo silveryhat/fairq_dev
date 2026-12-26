@@ -14,9 +14,20 @@ public extension Color {
         return Color(red: r, green: g, blue: b)
     }
 
-    /// Converts a SwiftUI `Color` to an uppercase `#RRGGBB` hex string.
+    /// Converts a SwiftUI `Color` to an uppercase `#RRGGBB` hex string (sRGB-converted for Display-P3 compatibility).
     func toHexString() -> String {
         let uiColor = UIColor(self)
+        if let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB),
+           let srgbColor = uiColor.cgColor.converted(to: srgbSpace, intent: .defaultIntent, options: nil),
+           let components = srgbColor.components,
+           components.count >= 3 {
+            return String(
+                format: "#%02X%02X%02X",
+                Int(round(min(max(components[0], 0), 1) * 255)),
+                Int(round(min(max(components[1], 0), 1) * 255)),
+                Int(round(min(max(components[2], 0), 1) * 255))
+            )
+        }
         var r: CGFloat = 0
         var g: CGFloat = 0
         var b: CGFloat = 0
@@ -610,8 +621,14 @@ private struct FairQKeyboardDismissInstaller: UIViewRepresentable {
 
     func updateUIView(_ uiView: KeyboardDismissInstallerView, context: Context) {}
 
+    static func dismantleUIView(_ uiView: KeyboardDismissInstallerView, coordinator: ()) {
+        uiView.detachTapRecognizer()
+    }
+
     final class KeyboardDismissInstallerView: UIView, UIGestureRecognizerDelegate {
         private static let recognizerName = "FairQAutoDismissKeyboardTap"
+        private weak var installedWindow: UIWindow?
+        private var installedTap: UITapGestureRecognizer?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -623,9 +640,23 @@ private struct FairQKeyboardDismissInstaller: UIViewRepresentable {
             fatalError("init(coder:) has not been implemented")
         }
 
+        override func willMove(toWindow newWindow: UIWindow?) {
+            super.willMove(toWindow: newWindow)
+            if newWindow == nil {
+                detachTapRecognizer()
+            }
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard let window else { return }
+            guard let window else {
+                detachTapRecognizer()
+                return
+            }
+            if installedWindow === window, installedTap != nil {
+                return
+            }
+            detachTapRecognizer()
             let alreadyInstalled = window.gestureRecognizers?.contains {
                 $0.name == Self.recognizerName
             } ?? false
@@ -638,6 +669,17 @@ private struct FairQKeyboardDismissInstaller: UIViewRepresentable {
             tap.delaysTouchesEnded = false
             tap.delegate = self
             window.addGestureRecognizer(tap)
+            installedWindow = window
+            installedTap = tap
+        }
+
+        func detachTapRecognizer() {
+            if let tap = installedTap {
+                installedWindow?.removeGestureRecognizer(tap)
+                tap.delegate = nil
+            }
+            installedTap = nil
+            installedWindow = nil
         }
 
         @objc private func handleWindowTap() {
@@ -647,7 +689,7 @@ private struct FairQKeyboardDismissInstaller: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var current: UIView? = touch.view
             while let view = current {
-                if view is UITextField || view is UITextView {
+                if view is UITextField || view is UITextView || view.accessibilityIdentifier == "fairq.keepKeyboardOnTap" {
                     return false
                 }
                 current = view.superview
@@ -913,6 +955,7 @@ public struct StationIconPhotoView: View {
     public let stationType: StationType
     public let furnitureStore: FurnitureSpriteStore?
     public let size: CGFloat
+    @EnvironmentObject private var localization: LocalizationManager
 
     public init(stationType: StationType, furnitureStore: FurnitureSpriteStore?, size: CGFloat = 34) {
         self.stationType = stationType
@@ -922,6 +965,9 @@ public struct StationIconPhotoView: View {
 
     public var body: some View {
         let assetId = (stationType == .pedicure) ? "pedicure_chair_basin" : "nail_desk_unit"
+        let stationLabel = localization.string(
+            for: stationType == .pedicure ? "settings.services.station.pedicure" : "settings.services.station.nail_desk"
+        )
         Group {
             if let sprite = furnitureStore?.sprite(id: assetId, angle: .sw) {
                 Image(decorative: sprite.image, scale: 2.0)
@@ -929,13 +975,23 @@ public struct StationIconPhotoView: View {
                     .scaledToFit()
                     .scaleEffect(x: sprite.flipX ? -1 : 1, y: 1)
             } else {
-                Image(systemName: stationType == .pedicure ? "chair.lounge.fill" : "tablecells.fill")
+                Image(systemName: fallbackSystemIconName)
                     .font(.system(size: size * 0.52, weight: .semibold))
                     .foregroundColor(FairQTheme.sageTeal)
             }
         }
         .frame(width: size, height: size)
-        .accessibilityLabel(stationType == .pedicure ? "Pedicure Chair" : "Nail Desk")
+        .accessibilityLabel(stationLabel)
+    }
+
+    private var fallbackSystemIconName: String {
+        if stationType == .pedicure {
+            if #available(iOS 16.0, *) {
+                return "chair.lounge.fill"
+            }
+            return "sparkles"
+        }
+        return "tablecells.fill"
     }
 }
 
@@ -944,6 +1000,7 @@ public struct StationPhotoSegmentedControl: View {
     @Binding public var selection: StationType
     public let furnitureStore: FurnitureSpriteStore?
     public var onSelect: (() -> Void)?
+    @EnvironmentObject private var localization: LocalizationManager
 
     public init(
         selection: Binding<StationType>,
@@ -957,8 +1014,8 @@ public struct StationPhotoSegmentedControl: View {
 
     public var body: some View {
         HStack(spacing: 6) {
-            stationOption(.nailDesk, accessibilityTitle: "Nail Desk")
-            stationOption(.pedicure, accessibilityTitle: "Pedicure Chair")
+            stationOption(.nailDesk, accessibilityTitle: localization.string(for: "settings.services.station.nail_desk"))
+            stationOption(.pedicure, accessibilityTitle: localization.string(for: "settings.services.station.pedicure"))
         }
         .padding(4)
         .background(

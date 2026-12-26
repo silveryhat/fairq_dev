@@ -1,5 +1,6 @@
 import Foundation
 import LocalAuthentication
+import Security
 
 public enum OwnerAuthMode: String, Codable, Equatable, Sendable {
     case pin6 = "pin6"
@@ -75,10 +76,10 @@ public final class LABiometricAuthenticator: BiometricAuthenticating, @unchecked
             return .invalidatedOrRemoved
         }
 
-        // Enforce biometryCurrentSet semantics: if enrolled biometry changed since opt-in, invalidate.
-        if let expected = expectedDomainState,
-           let current = context.evaluatedPolicyDomainState,
-           expected != current {
+        // Enforce biometryCurrentSet semantics: require both expected and current domain states to match.
+        guard let expected = expectedDomainState,
+              let current = context.evaluatedPolicyDomainState,
+              expected == current else {
             return .invalidatedOrRemoved
         }
 
@@ -87,7 +88,9 @@ public final class LABiometricAuthenticator: BiometricAuthenticating, @unchecked
                 if success {
                     continuation.resume(returning: .success)
                 } else if let laError = error as? LAError,
-                          laError.code == .biometryNotEnrolled || laError.code == .biometryNotAvailable {
+                          laError.code == .biometryNotEnrolled ||
+                          laError.code == .biometryNotAvailable ||
+                          laError.code == .passcodeNotSet {
                     continuation.resume(returning: .invalidatedOrRemoved)
                 } else {
                     continuation.resume(returning: .cancelledOrFailed)
@@ -156,6 +159,7 @@ public final class AuthService: @unchecked Sendable {
     private let clock: ClockProviding
     private let biometrics: BiometricAuthenticating
     private let pbkdf2Iterations: UInt32
+    private let lockoutLock = NSLock()
 
     public init(
         keychain: KeychainStoring = KeychainStore(),
@@ -189,6 +193,17 @@ public final class AuthService: @unchecked Sendable {
         input.count == 4 && input.unicodeScalars.allSatisfy { $0.value >= 0x30 && $0.value <= 0x39 }
     }
 
+    public static func validateLocalRecoveryKey(_ input: String) -> Bool {
+        guard let canonical = TextNormalizer.canonicalizeRecoveryKey(input),
+              canonical.count == 24 else {
+            return false
+        }
+        return canonical.unicodeScalars.allSatisfy { scalar in
+            (scalar.value >= 0x41 && scalar.value <= 0x5A) || // A-Z
+            (scalar.value >= 0x32 && scalar.value <= 0x37)    // 2-7 (RFC-4648 Base32)
+        }
+    }
+
     // MARK: - Owner Credential & Recovery Key Setup
 
     public func setOwnerCredential(_ credential: String, mode: OwnerAuthMode) throws {
@@ -201,7 +216,8 @@ public final class AuthService: @unchecked Sendable {
     }
 
     public func setLocalRecoveryKey(_ recoveryKey: String) throws {
-        guard let canonical = TextNormalizer.canonicalizeRecoveryKey(recoveryKey) else {
+        guard Self.validateLocalRecoveryKey(recoveryKey),
+              let canonical = TextNormalizer.canonicalizeRecoveryKey(recoveryKey) else {
             throw CryptoEngineError.invalidSecret
         }
         try keychain.set(canonical, for: .localRecoveryKey)
@@ -210,14 +226,17 @@ public final class AuthService: @unchecked Sendable {
     // MARK: - Owner PIN / Passcode Verification
 
     public func verifyOwnerCredential(_ input: String) throws -> AuthResult {
-        var state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+
+        var state = try loadLockoutState()
         if let remaining = remainingLockoutSeconds(for: state.owner.activeLockout), remaining > 0 {
             return .lockedOut(remainingSeconds: remaining)
         }
         // If lockout expired, clear the active anchor while retaining escalationTier until a valid unlock.
         if state.owner.activeLockout != nil {
             state.owner.activeLockout = nil
-            saveLockoutState(state)
+            try saveLockoutState(state)
         }
 
         guard let storedHash = try keychain.get(.ownerCredentialHash) else {
@@ -227,35 +246,38 @@ public final class AuthService: @unchecked Sendable {
         let isValid = (try? CryptoEngine.verifyCredential(input, against: storedHash)) ?? false
         if isValid {
             state.owner = OwnerLockoutState()
-            saveLockoutState(state)
+            try saveLockoutState(state)
             return .authenticated
         }
 
-        return recordOwnerFailure(state: &state)
+        return try recordOwnerFailure(state: &state)
     }
 
     // MARK: - Local Recovery Key Verification
 
     public func verifyLocalRecoveryKey(_ input: String, mode: RecoveryFlowMode) throws -> AuthResult {
-        var state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+
+        var state = try loadLockoutState()
         if let remaining = remainingLockoutSeconds(for: state.owner.activeLockout), remaining > 0 {
             return .lockedOut(remainingSeconds: remaining)
         }
         if state.owner.activeLockout != nil {
             state.owner.activeLockout = nil
-            saveLockoutState(state)
+            try saveLockoutState(state)
         }
 
         guard let storedCanonical = try keychain.get(.localRecoveryKey),
               let inputCanonical = TextNormalizer.canonicalizeRecoveryKey(input),
               let storedData = storedCanonical.data(using: .utf8),
               let inputData = inputCanonical.data(using: .utf8) else {
-            return recordOwnerFailure(state: &state)
+            return try recordOwnerFailure(state: &state)
         }
 
         if CryptoEngine.constantTimeEqual(storedData, inputData) {
             state.owner = OwnerLockoutState()
-            saveLockoutState(state)
+            try saveLockoutState(state)
             switch mode {
             case .standard:
                 return .recoveryVerifiedRequiresNewCredential
@@ -264,7 +286,7 @@ public final class AuthService: @unchecked Sendable {
             }
         }
 
-        return recordOwnerFailure(state: &state)
+        return try recordOwnerFailure(state: &state)
     }
 
     // MARK: - Biometrics (Owner Only, biometryCurrentSet)
@@ -275,7 +297,9 @@ public final class AuthService: @unchecked Sendable {
 
     public func setBiometricsEnabled(_ enabled: Bool) throws {
         if enabled {
-            let domainState = biometrics.currentPolicyDomainState()?.base64EncodedString()
+            guard let domainState = biometrics.currentPolicyDomainState()?.base64EncodedString() else {
+                throw CryptoEngineError.invalidSecret
+            }
             let state = BiometricEnrollmentState(enabled: true, domainStateBase64: domainState)
             let data = try JSONEncoder().encode(state)
             try keychain.set(String(decoding: data, as: UTF8.self), for: .biometricsEnabled)
@@ -308,7 +332,18 @@ public final class AuthService: @unchecked Sendable {
     // MARK: - Technician 4-Digit PIN Verification
 
     public func verifyTechPin(techId: String, pin: String, storedHash: String) -> AuthResult {
-        var state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+
+        var state: LockoutStoreState
+        do {
+            state = try loadLockoutState()
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            state = LockoutStoreState()
+        } catch {
+            NSLog("[FairQ Auth] Failing closed on tech lockout load error: %@", error.localizedDescription)
+            return .invalidCredential(remainingAttemptsBeforeLockout: 0)
+        }
         var techState = state.techs[techId] ?? TechLockoutState()
 
         if let remaining = remainingLockoutSeconds(for: techState.activeLockout), remaining > 0 {
@@ -318,13 +353,13 @@ public final class AuthService: @unchecked Sendable {
         if techState.activeLockout != nil {
             techState = TechLockoutState()
             state.techs[techId] = techState
-            saveLockoutState(state)
+            saveLockoutStateLoggingErrors(state)
         }
 
         let isValid = (try? CryptoEngine.verifyCredential(pin, against: storedHash)) ?? false
         if isValid {
             state.techs.removeValue(forKey: techId)
-            saveLockoutState(state)
+            saveLockoutStateLoggingErrors(state)
             return .authenticated
         }
 
@@ -333,25 +368,29 @@ public final class AuthService: @unchecked Sendable {
             techState.consecutiveFailures = 0
             techState.activeLockout = makeLockoutAnchor(duration: Self.techLockoutDuration)
             state.techs[techId] = techState
-            saveLockoutState(state)
+            saveLockoutStateLoggingErrors(state)
             return .lockedOut(remainingSeconds: Self.techLockoutDuration)
         } else {
             state.techs[techId] = techState
-            saveLockoutState(state)
+            saveLockoutStateLoggingErrors(state)
             return .invalidCredential(remainingAttemptsBeforeLockout: Self.initialFailureThreshold - techState.consecutiveFailures)
         }
     }
 
     public func resetTechLockout(techId: String) {
-        var state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+        guard var state = try? loadLockoutState() else { return }
         state.techs.removeValue(forKey: techId)
-        saveLockoutState(state)
+        saveLockoutStateLoggingErrors(state)
     }
 
     public func resetOwnerLockout() throws {
-        var state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+        var state = try loadLockoutState()
         state.owner = OwnerLockoutState()
-        saveLockoutState(state)
+        try saveLockoutState(state)
     }
 
     // MARK: - Daily Interactive Lock
@@ -374,16 +413,20 @@ public final class AuthService: @unchecked Sendable {
     // MARK: - Lockout Helpers (Monotonic + Wall-Clock Clamping)
 
     public func ownerLockoutRemainingSeconds() -> TimeInterval {
-        let state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+        guard let state = try? loadLockoutState() else { return 0 }
         return remainingLockoutSeconds(for: state.owner.activeLockout) ?? 0
     }
 
     public func techLockoutRemainingSeconds(techId: String) -> TimeInterval {
-        let state = loadLockoutState()
+        lockoutLock.lock()
+        defer { lockoutLock.unlock() }
+        guard let state = try? loadLockoutState() else { return 0 }
         return remainingLockoutSeconds(for: state.techs[techId]?.activeLockout) ?? 0
     }
 
-    private func recordOwnerFailure(state: inout LockoutStoreState) -> AuthResult {
+    private func recordOwnerFailure(state: inout LockoutStoreState) throws -> AuthResult {
         if state.owner.escalationTier == 0 {
             // Initial 5 failures -> Tier 1 (1 minute)
             state.owner.consecutiveFailures += 1
@@ -392,10 +435,10 @@ public final class AuthService: @unchecked Sendable {
                 state.owner.consecutiveFailures = 0
                 let duration = Self.ownerEscalationDurations[0]
                 state.owner.activeLockout = makeLockoutAnchor(duration: duration)
-                saveLockoutState(state)
+                try saveLockoutState(state)
                 return .lockedOut(remainingSeconds: duration)
             } else {
-                saveLockoutState(state)
+                try saveLockoutState(state)
                 return .invalidCredential(
                     remainingAttemptsBeforeLockout: Self.initialFailureThreshold - state.owner.consecutiveFailures
                 )
@@ -405,7 +448,7 @@ public final class AuthService: @unchecked Sendable {
             state.owner.escalationTier = min(state.owner.escalationTier + 1, Self.ownerEscalationDurations.count)
             let duration = Self.ownerEscalationDurations[state.owner.escalationTier - 1]
             state.owner.activeLockout = makeLockoutAnchor(duration: duration)
-            saveLockoutState(state)
+            try saveLockoutState(state)
             return .lockedOut(remainingSeconds: duration)
         }
     }
@@ -432,18 +475,29 @@ public final class AuthService: @unchecked Sendable {
         }
     }
 
-    private func loadLockoutState() -> LockoutStoreState {
-        guard let json = try? keychain.get(.lockoutStateJSON),
-              let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(LockoutStoreState.self, from: data) else {
+    private func loadLockoutState() throws -> LockoutStoreState {
+        guard let json = try keychain.get(.lockoutStateJSON) else {
             return LockoutStoreState()
         }
-        return decoded
+        guard let data = json.data(using: .utf8) else {
+            throw KeychainStoreError.corruptUTF8Data
+        }
+        return try JSONDecoder().decode(LockoutStoreState.self, from: data)
     }
 
-    private func saveLockoutState(_ state: LockoutStoreState) {
-        guard let data = try? JSONEncoder().encode(state) else { return }
-        try? keychain.set(String(decoding: data, as: UTF8.self), for: .lockoutStateJSON)
+    private func saveLockoutState(_ state: LockoutStoreState) throws {
+        let data = try JSONEncoder().encode(state)
+        try keychain.set(String(decoding: data, as: UTF8.self), for: .lockoutStateJSON)
+    }
+
+    private func saveLockoutStateLoggingErrors(_ state: LockoutStoreState) {
+        do {
+            try saveLockoutState(state)
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            // Unsigned simulator test hosts without Keychain entitlements.
+        } catch {
+            NSLog("[FairQ Auth] Failed persisting lockout state: %@", error.localizedDescription)
+        }
     }
 
     private func loadBiometricState() -> BiometricEnrollmentState? {

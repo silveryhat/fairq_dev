@@ -64,13 +64,15 @@ public struct BackupArchiveHeader: Equatable, Sendable {
         guard data.count >= Self.byteLength else {
             throw CryptoEngineError.truncatedArchive
         }
-        let magicSlice = data.subdata(in: 0..<8)
+        // Rebase to 0-based storage so Data slices (startIndex != 0) never trap or misread offsets.
+        let bytes = data.startIndex == 0 ? data : Data(data)
+        let magicSlice = bytes.subdata(in: 0..<8)
         guard magicSlice == Self.magic else {
             throw CryptoEngineError.invalidMagic
         }
 
-        let fmtVersion = (UInt16(data[8]) << 8) | UInt16(data[9])
-        let schVersion = (UInt16(data[10]) << 8) | UInt16(data[11])
+        let fmtVersion = (UInt16(bytes[8]) << 8) | UInt16(bytes[9])
+        let schVersion = (UInt16(bytes[10]) << 8) | UInt16(bytes[11])
 
         guard fmtVersion >= 1 && fmtVersion <= Self.currentFormatVersion else {
             throw CryptoEngineError.unsupportedFormatVersion(fmtVersion)
@@ -78,14 +80,14 @@ public struct BackupArchiveHeader: Equatable, Sendable {
         guard schVersion >= 1 && schVersion <= Self.currentSchemaVersion else {
             throw CryptoEngineError.unsupportedSchemaVersion(schVersion)
         }
-        guard let mode = BackupKeyMode(rawValue: data[12]) else {
-            throw CryptoEngineError.invalidKeyMode(data[12])
+        guard let mode = BackupKeyMode(rawValue: bytes[12]) else {
+            throw CryptoEngineError.invalidKeyMode(bytes[12])
         }
-        guard data[13] == 0 && data[14] == 0 && data[15] == 0 else {
+        guard bytes[13] == 0 && bytes[14] == 0 && bytes[15] == 0 else {
             throw CryptoEngineError.invalidReservedHeaderBytes
         }
 
-        let salt = data.subdata(in: 16..<32)
+        let salt = bytes.subdata(in: 16..<32)
         return try BackupArchiveHeader(
             formatVersion: fmtVersion,
             schemaVersion: schVersion,
@@ -118,6 +120,10 @@ public enum CryptoEngineError: Error, Equatable {
 /// - AES-256-GCM: 12-byte CSPRNG nonce, 16-byte authentication tag, 32-byte versioned header in AAD.
 public enum CryptoEngine {
     public static let pbkdf2Iterations: UInt32 = 600_000
+    /// Lower bound rejects trivial downgrade hashes (e.g. 1 iteration) while permitting fast 1,000-iteration test vectors.
+    public static let minVerifiedPBKDF2Iterations: UInt32 = 1_000
+    /// Upper bound prevents crafted credential hashes from causing a multi-hour CPU DoS.
+    public static let maxVerifiedPBKDF2Iterations: UInt32 = 5_000_000
     public static let keyLengthBytes: Int = 32
     public static let saltLengthBytes: Int = 16
     public static let nonceLengthBytes: Int = 12
@@ -126,9 +132,18 @@ public enum CryptoEngine {
     // MARK: - CSPRNG
 
     public static func randomBytes(count: Int) throws -> Data {
+        guard count >= 0 else {
+            throw CryptoEngineError.invalidSecret
+        }
+        guard count > 0 else {
+            return Data()
+        }
         var bytes = Data(count: count)
-        let status = bytes.withUnsafeMutableBytes { ptr in
-            SecRandomCopyBytes(kSecRandomDefault, count, ptr.baseAddress!)
+        let status: OSStatus = bytes.withUnsafeMutableBytes { ptr in
+            guard let baseAddress = ptr.baseAddress else {
+                return errSecParam
+            }
+            return SecRandomCopyBytes(kSecRandomDefault, count, baseAddress)
         }
         guard status == errSecSuccess else {
             throw CryptoEngineError.randomGenerationFailed(status)
@@ -177,6 +192,12 @@ public enum CryptoEngine {
         guard salt.count == saltLengthBytes else {
             throw CryptoEngineError.invalidSaltLength
         }
+        guard iterations > 0 && iterations <= maxVerifiedPBKDF2Iterations else {
+            throw CryptoEngineError.keyDerivationFailed(Int32(kCCParamError))
+        }
+        guard keyLength > 0 else {
+            throw CryptoEngineError.keyDerivationFailed(Int32(kCCParamError))
+        }
 
         var derivedKey = Data(count: keyLength)
         let status = derivedKey.withUnsafeMutableBytes { derivedPtr in
@@ -197,6 +218,7 @@ public enum CryptoEngine {
             }
         }
         guard status == kCCSuccess else {
+            zeroize(&derivedKey)
             throw CryptoEngineError.keyDerivationFailed(status)
         }
         return derivedKey
@@ -211,11 +233,13 @@ public enum CryptoEngine {
         iterations: UInt32 = pbkdf2Iterations
     ) throws -> String {
         let normalized = credential.precomposedStringWithCanonicalMapping
-        guard !normalized.isEmpty, let secretData = normalized.data(using: .utf8) else {
+        guard !normalized.isEmpty, var secretData = normalized.data(using: .utf8) else {
             throw CryptoEngineError.invalidSecret
         }
+        defer { zeroize(&secretData) }
         let actualSalt = try salt ?? randomBytes(count: saltLengthBytes)
-        let dk = try deriveKey(secretUTF8: secretData, salt: actualSalt, iterations: iterations)
+        var dk = try deriveKey(secretUTF8: secretData, salt: actualSalt, iterations: iterations)
+        defer { zeroize(&dk) }
         return "pbkdf2_sha256$\(iterations)$\(actualSalt.base64EncodedString())$\(dk.base64EncodedString())"
     }
 
@@ -224,17 +248,20 @@ public enum CryptoEngine {
         guard parts.count == 4,
               parts[0] == "pbkdf2_sha256",
               let iterations = UInt32(parts[1]),
-              iterations > 0,
+              iterations >= minVerifiedPBKDF2Iterations,
+              iterations <= maxVerifiedPBKDF2Iterations,
               let salt = Data(base64Encoded: String(parts[2])),
               let expectedDK = Data(base64Encoded: String(parts[3])),
               expectedDK.count == keyLengthBytes else {
             throw CryptoEngineError.invalidHashFormat
         }
         let normalized = credential.precomposedStringWithCanonicalMapping
-        guard !normalized.isEmpty, let secretData = normalized.data(using: .utf8) else {
+        guard !normalized.isEmpty, var secretData = normalized.data(using: .utf8) else {
             return false
         }
-        let actualDK = try deriveKey(secretUTF8: secretData, salt: salt, iterations: iterations)
+        defer { zeroize(&secretData) }
+        var actualDK = try deriveKey(secretUTF8: secretData, salt: salt, iterations: iterations)
+        defer { zeroize(&actualDK) }
         return constantTimeEqual(actualDK, expectedDK)
     }
 
@@ -263,7 +290,11 @@ public enum CryptoEngine {
         nonce: Data? = nil,
         iterations: UInt32 = pbkdf2Iterations
     ) throws -> Data {
-        let secretUTF8 = try normalizedSecretData(secret, for: keyMode)
+        guard schemaVersion >= 1 && schemaVersion <= BackupArchiveHeader.currentSchemaVersion else {
+            throw CryptoEngineError.unsupportedSchemaVersion(schemaVersion)
+        }
+        var secretUTF8 = try normalizedSecretData(secret, for: keyMode)
+        defer { zeroize(&secretUTF8) }
         let actualSalt = try salt ?? randomBytes(count: saltLengthBytes)
         let actualNonce = try nonce ?? randomBytes(count: nonceLengthBytes)
         guard actualNonce.count == nonceLengthBytes else {
@@ -278,7 +309,8 @@ public enum CryptoEngine {
         )
         let headerBytes = header.serialize()
 
-        let keyData = try deriveKey(secretUTF8: secretUTF8, salt: actualSalt, iterations: iterations)
+        var keyData = try deriveKey(secretUTF8: secretUTF8, salt: actualSalt, iterations: iterations)
+        defer { zeroize(&keyData) }
         let symmetricKey = SymmetricKey(data: keyData)
         let gcmNonce = try AES.GCM.Nonce(data: actualNonce)
 
@@ -312,18 +344,22 @@ public enum CryptoEngine {
             throw CryptoEngineError.truncatedArchive
         }
 
-        let header = try BackupArchiveHeader.parse(from: archiveData)
-        let headerBytes = archiveData.subdata(in: 0..<BackupArchiveHeader.byteLength)
+        // Rebase to 0-based storage so Data slices (startIndex != 0) never trap or misread offsets.
+        let bytes = archiveData.startIndex == 0 ? archiveData : Data(archiveData)
+        let header = try BackupArchiveHeader.parse(from: bytes)
+        let headerBytes = bytes.subdata(in: 0..<BackupArchiveHeader.byteLength)
         let nonceStart = BackupArchiveHeader.byteLength
         let nonceEnd = nonceStart + nonceLengthBytes
-        let tagStart = archiveData.count - gcmTagLengthBytes
+        let tagStart = bytes.count - gcmTagLengthBytes
 
-        let nonceData = archiveData.subdata(in: nonceStart..<nonceEnd)
-        let ciphertext = archiveData.subdata(in: nonceEnd..<tagStart)
-        let tag = archiveData.subdata(in: tagStart..<archiveData.count)
+        let nonceData = bytes.subdata(in: nonceStart..<nonceEnd)
+        let ciphertext = bytes.subdata(in: nonceEnd..<tagStart)
+        let tag = bytes.subdata(in: tagStart..<bytes.count)
 
-        let secretUTF8 = try normalizedSecretData(secret, for: header.keyMode)
-        let keyData = try deriveKey(secretUTF8: secretUTF8, salt: header.salt, iterations: iterations)
+        var secretUTF8 = try normalizedSecretData(secret, for: header.keyMode)
+        defer { zeroize(&secretUTF8) }
+        var keyData = try deriveKey(secretUTF8: secretUTF8, salt: header.salt, iterations: iterations)
+        defer { zeroize(&keyData) }
         let symmetricKey = SymmetricKey(data: keyData)
 
         do {
@@ -334,6 +370,11 @@ public enum CryptoEngine {
         } catch {
             throw CryptoEngineError.decryptionFailed
         }
+    }
+
+    private static func zeroize(_ data: inout Data) {
+        guard !data.isEmpty else { return }
+        data.resetBytes(in: 0..<data.count)
     }
 
     private static func normalizedSecretData(_ secret: String, for mode: BackupKeyMode) throws -> Data {

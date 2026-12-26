@@ -1,16 +1,23 @@
 import Foundation
 import GRDB
+import Security
 
 public struct SalonHydrationSnapshot: Equatable, Sendable {
     public let salonName: String
     public let salonAddress: String
     public let timezoneIdentifier: String
     public let appLanguage: AppLanguage
+    public let ownerAuthMode: OwnerAuthMode
     public let renderMode: FloorRenderMode
     public let uiTheme: InterfaceTheme
     public let seasonalTheme: SeasonalFloorTheme
     public let uniformMode: UniformMode
     public let uniformColorHex: String
+    public let floorTileStyle: FloorTileStyle
+    public let wallSlatStyle: WallSlatStyle
+    public let ongDiaAltarStyle: OngDiaAltarStyle
+    public let waterFountainStyle: WaterFountainStyle
+    public let extraSettings: [String: String]
     public let appointmentReductionPct: Int
     public let bellChimeEnabled: Bool
     public let rosterDensity: RosterDensity
@@ -25,16 +32,30 @@ public struct SalonHydrationSnapshot: Equatable, Sendable {
     public let nextTechCreationSeq: Int
 }
 
+public struct SalonBackupExtras: Equatable, Sendable {
+    public let salonSettings: BackupSalonSettings
+    public let catalogServices: [CatalogServiceOption]
+    public let historicalShifts: [BackupShiftSession]
+    public let historicalServices: [QueueServiceItem]
+    public let structuredEvents: [BackupStructuredEvent]
+}
+
 public struct SalonConfigUpdateSnapshot: Sendable {
     public let salonName: String?
     public let salonAddress: String?
     public let timezoneIdentifier: String
     public let appLanguage: AppLanguage
+    public let ownerAuthMode: OwnerAuthMode?
     public let renderMode: FloorRenderMode
     public let uiTheme: InterfaceTheme
     public let seasonalTheme: SeasonalFloorTheme
     public let uniformMode: UniformMode
     public let uniformColorHex: String
+    public let floorTileStyle: FloorTileStyle
+    public let wallSlatStyle: WallSlatStyle
+    public let ongDiaAltarStyle: OngDiaAltarStyle
+    public let waterFountainStyle: WaterFountainStyle
+    public let extraSettings: [String: String]
     public let lateRuleEnabled: Bool
     public let lateRuleGraceMinutes: Int
     public let appointmentReductionPct: Int
@@ -49,11 +70,17 @@ public struct SalonConfigUpdateSnapshot: Sendable {
         salonAddress: String?,
         timezoneIdentifier: String,
         appLanguage: AppLanguage,
+        ownerAuthMode: OwnerAuthMode? = nil,
         renderMode: FloorRenderMode,
         uiTheme: InterfaceTheme,
         seasonalTheme: SeasonalFloorTheme,
         uniformMode: UniformMode,
         uniformColorHex: String,
+        floorTileStyle: FloorTileStyle = .oakPlank,
+        wallSlatStyle: WallSlatStyle = .warmOak,
+        ongDiaAltarStyle: OngDiaAltarStyle = .none,
+        waterFountainStyle: WaterFountainStyle = .none,
+        extraSettings: [String: String] = [:],
         lateRuleEnabled: Bool,
         lateRuleGraceMinutes: Int,
         appointmentReductionPct: Int,
@@ -67,11 +94,17 @@ public struct SalonConfigUpdateSnapshot: Sendable {
         self.salonAddress = salonAddress
         self.timezoneIdentifier = timezoneIdentifier
         self.appLanguage = appLanguage
+        self.ownerAuthMode = ownerAuthMode
         self.renderMode = renderMode
         self.uiTheme = uiTheme
         self.seasonalTheme = seasonalTheme
         self.uniformMode = uniformMode
         self.uniformColorHex = uniformColorHex
+        self.floorTileStyle = floorTileStyle
+        self.wallSlatStyle = wallSlatStyle
+        self.ongDiaAltarStyle = ongDiaAltarStyle
+        self.waterFountainStyle = waterFountainStyle
+        self.extraSettings = extraSettings
         self.lateRuleEnabled = lateRuleEnabled
         self.lateRuleGraceMinutes = lateRuleGraceMinutes
         self.appointmentReductionPct = appointmentReductionPct
@@ -125,17 +158,13 @@ public final class SalonDatabaseStore: @unchecked Sendable {
             let fallbackToday = clock.todayLocalDateString(timeZone: tz)
             let lastResetDate = config.lastResetDate ?? fallbackToday
 
-            // Load or ensure an open ShiftSessionRecord
+            // Load or create an open ShiftSessionRecord (never attach new work to a closed/auto_closed shift)
             let activeSession: ShiftSessionRecord
             if let openSession = try ShiftSessionRecord
                 .filter(Column("status") == ShiftSessionStatus.open.rawValue)
                 .order(Column("opened_at_ms").desc)
                 .fetchOne(db) {
                 activeSession = openSession
-            } else if let latestSession = try ShiftSessionRecord
-                .order(Column("opened_at_ms").desc)
-                .fetchOne(db) {
-                activeSession = latestSession
             } else {
                 let created = ShiftSessionRecord(
                     id: UUID().uuidString,
@@ -211,6 +240,8 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                     sequenceId: row.queueOrder,
                     breakStartedAtMs: row.breakStartedAtMs,
                     breakRemark: breakRemark,
+                    createdAtMs: row.createdAtMs,
+                    creationSeq: row.creationSeq,
                     isLateActive: row.isLateActive,
                     latePermanentlyCleared: row.latePermanentlyCleared,
                     lateSinceMs: row.lateSinceMs,
@@ -311,13 +342,21 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 )
             }
 
-            let storedUnlocked: String? = (try? keychainStore.get(.lastUnlockedDate)) ?? nil
-            let lastUnlocked = storedUnlocked ?? lastResetDate
+            // Preserve nil lastUnlockedDate so Daily Interactive Lock is NEVER bypassed after restore or midnight reset.
+            let storedUnlocked: String?
+            do {
+                storedUnlocked = try keychainStore.get(.lastUnlockedDate)
+            } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+                storedUnlocked = nil
+            } catch {
+                NSLog("[FairQ Persistence] Keychain read for lastUnlockedDate failed (failing closed): %@", error.localizedDescription)
+                storedUnlocked = nil
+            }
             let shiftState = ShiftState(
                 shiftSessionId: activeSession.id,
                 shiftDate: activeSession.shiftDate,
                 lastResetDate: lastResetDate,
-                lastUnlockedDate: lastUnlocked,
+                lastUnlockedDate: storedUnlocked,
                 lateRule: LateRuleConfig(enabled: config.lateRuleEnabled, graceMinutes: config.lateRuleGraceMinutes),
                 hoursByDay: hoursByDay,
                 technicians: technicians,
@@ -327,16 +366,24 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 clockTamperingDetected: false
             )
 
+            let decodedExtraSettings = Self.decodeExtraSettings(config.extraSettingsJSON)
+
             return SalonHydrationSnapshot(
                 salonName: config.salonName,
                 salonAddress: config.salonAddress ?? "",
                 timezoneIdentifier: config.timezoneIdentifier,
                 appLanguage: AppLanguage(rawValue: config.appLanguage) ?? .en,
+                ownerAuthMode: OwnerAuthMode(rawValue: config.ownerAuthMode) ?? .pin6,
                 renderMode: FloorRenderMode(rawValue: config.floorPresetMode) ?? .live,
                 uiTheme: InterfaceTheme(rawValue: config.uiTheme) ?? .warmSpa,
                 seasonalTheme: SeasonalFloorTheme(rawValue: config.seasonalTheme) ?? .none,
                 uniformMode: UniformMode(rawValue: config.uniformMode) ?? .presetColors,
                 uniformColorHex: config.uniformColorHex ?? "#6F998E",
+                floorTileStyle: FloorTileStyle(rawValue: config.floorTileStyle) ?? .oakPlank,
+                wallSlatStyle: WallSlatStyle(rawValue: config.wallSlatStyle) ?? .warmOak,
+                ongDiaAltarStyle: OngDiaAltarStyle(rawValue: config.ongDiaAltarStyle) ?? .none,
+                waterFountainStyle: WaterFountainStyle(rawValue: config.waterFountainStyle) ?? .none,
+                extraSettings: decodedExtraSettings,
                 appointmentReductionPct: config.appointmentReductionPct,
                 bellChimeEnabled: config.bellChimeEnabled,
                 rosterDensity: RosterDensity(rawValue: config.rosterDensity) ?? .normal,
@@ -351,6 +398,145 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 nextTechCreationSeq: maxCreationSeq + 1
             )
         }
+    }
+
+    /// Reads the complete persisted salon configuration, catalog, historical shifts/services, and structured events
+    /// from SQLite so `.fairqbackup` exports capture every current and future setting automatically.
+    public func loadBackupExtras(activeShiftSessionId: String) throws -> SalonBackupExtras? {
+        guard let result = try databaseManager.readIfOpen({ (db: Database) -> SalonBackupExtras? in
+            guard let config = try SalonConfigRecord.fetchOne(db, key: 1) else {
+                return nil
+            }
+            let extraSettings = Self.decodeExtraSettings(config.extraSettingsJSON)
+            let settings = BackupSalonSettings(
+                salonAddress: config.salonAddress,
+                timezoneIdentifier: config.timezoneIdentifier,
+                floorPresetMode: config.floorPresetMode,
+                uiTheme: config.uiTheme,
+                seasonalTheme: config.seasonalTheme,
+                uniformMode: config.uniformMode,
+                uniformColorHex: config.uniformColorHex,
+                floorTileStyle: config.floorTileStyle,
+                wallSlatStyle: config.wallSlatStyle,
+                ongDiaAltarStyle: config.ongDiaAltarStyle,
+                waterFountainStyle: config.waterFountainStyle,
+                appointmentReductionPct: config.appointmentReductionPct,
+                bellChimeEnabled: config.bellChimeEnabled,
+                rosterDensity: config.rosterDensity,
+                extraSettings: extraSettings.isEmpty ? nil : extraSettings
+            )
+
+            let categories = try ServiceCategoryRecord.fetchAll(db)
+            let categoryNameById = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+            let serviceRows = try ServiceRecord
+                .filter(Column("is_deleted") == false)
+                .order(Column("created_at_ms").asc, Column.rowID.asc)
+                .fetchAll(db)
+            let catalog = serviceRows.map { row in
+                CatalogServiceOption(
+                    id: row.id,
+                    categoryName: categoryNameById[row.categoryId] ?? SalonConstants.protectedCategoryCanonicalName,
+                    name: row.name,
+                    priceCents: row.priceCents,
+                    customBaseTenths: row.customTenths,
+                    stationType: StationType(rawValue: row.stationType) ?? .nailDesk
+                )
+            }
+
+            let sessionRows = try ShiftSessionRecord
+                .filter(Column("id") != activeShiftSessionId)
+                .order(Column("opened_at_ms").asc)
+                .fetchAll(db)
+            let historicalShifts = sessionRows.map {
+                BackupShiftSession(
+                    id: $0.id,
+                    shiftDate: $0.shiftDate,
+                    status: $0.status,
+                    openedAtMs: $0.openedAtMs,
+                    closedAtMs: $0.closedAtMs
+                )
+            }
+
+            let histAssignmentRows = try ServiceAssignmentRecord
+                .filter(Column("shift_session_id") != activeShiftSessionId)
+                .order(Column("assigned_at_ms").asc, Column("service_sequence_id").asc)
+                .fetchAll(db)
+            let histIds = histAssignmentRows.map(\.id)
+            let histLedgerRows = histIds.isEmpty
+                ? []
+                : try SplitLedgerRecord.filter(histIds.contains(Column("assignment_id"))).fetchAll(db)
+            let histLedgerByAssignment = Dictionary(grouping: histLedgerRows, by: \.assignmentId)
+            let historicalServices = histAssignmentRows.map { row in
+                let entries = (histLedgerByAssignment[row.id] ?? []).map {
+                    SplitLedgerEntry(
+                        techId: $0.techId,
+                        creditedTenths: $0.creditedTenths,
+                        earnedWhileLate: $0.earnedWhileLate
+                    )
+                }
+                return QueueServiceItem(
+                    id: row.id,
+                    shiftSessionId: row.shiftSessionId,
+                    assignedTechId: row.assignedTechId ?? entries.first?.techId ?? "",
+                    clientGroupId: row.clientGroupId,
+                    rootClientGroupId: row.rootClientGroupId,
+                    serviceName: row.serviceNameSnapshot,
+                    priceCents: row.priceCentsSnapshot,
+                    stationType: StationType(rawValue: row.stationType) ?? .nailDesk,
+                    baseTenths: row.baseTenths,
+                    reductionPct: row.reductionPct,
+                    finalTenths: row.finalTenths,
+                    isAppointment: row.isAppointment,
+                    status: AssignmentStatus(rawValue: row.status) ?? .finished,
+                    queueOrder: row.queueOrder,
+                    createdAtMs: row.assignedAtMs,
+                    serviceSequenceId: row.serviceSequenceId,
+                    finishedAtMs: row.finishedAtMs,
+                    splitLedger: entries
+                )
+            }
+
+            let eventRows = try StructuredEventRecord
+                .order(Column("occurred_at_ms").asc, Column.rowID.asc)
+                .fetchAll(db)
+            let structuredEvents = eventRows.map {
+                BackupStructuredEvent(
+                    id: $0.id,
+                    shiftSessionId: $0.shiftSessionId,
+                    eventType: $0.eventType,
+                    payloadJson: $0.payloadJson,
+                    occurredAtMs: $0.occurredAtMs
+                )
+            }
+
+            return SalonBackupExtras(
+                salonSettings: settings,
+                catalogServices: catalog,
+                historicalShifts: historicalShifts,
+                historicalServices: historicalServices,
+                structuredEvents: structuredEvents
+            )
+        }) else {
+            return nil
+        }
+        return result
+    }
+
+    private static func decodeExtraSettings(_ json: String) -> [String: String] {
+        guard let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private static func encodeExtraSettings(_ dict: [String: String]) -> String {
+        guard !dict.isEmpty,
+              let data = try? JSONEncoder().encode(dict),
+              let json = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return json
     }
 
     // MARK: - Catalog Services
@@ -431,10 +617,11 @@ public final class SalonDatabaseStore: @unchecked Sendable {
             try DatabaseManager.ensureProtectedCategoryExists(in: db)
             return SalonConstants.protectedCategoryId
         }
-        if let existing = try ServiceCategoryRecord
-            .filter(Column("is_deleted") == false)
-            .fetchAll(db)
-            .first(where: { $0.name.caseInsensitiveCompare(normalized) == .orderedSame }) {
+        if let existing = try ServiceCategoryRecord.fetchOne(
+            db,
+            sql: "SELECT * FROM service_categories WHERE is_deleted = 0 AND name = ? COLLATE NOCASE LIMIT 1",
+            arguments: [normalized]
+        ) {
             return existing.id
         }
         let newId = "cat_\(UUID().uuidString)"
@@ -593,11 +780,19 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 }
                 config.timezoneIdentifier = snapshot.timezoneIdentifier
                 config.appLanguage = snapshot.appLanguage.rawValue
+                if let authMode = snapshot.ownerAuthMode {
+                    config.ownerAuthMode = authMode.rawValue
+                }
                 config.floorPresetMode = snapshot.renderMode.rawValue
                 config.uiTheme = snapshot.uiTheme.rawValue
                 config.seasonalTheme = snapshot.seasonalTheme.rawValue
                 config.uniformMode = snapshot.uniformMode.rawValue
                 config.uniformColorHex = snapshot.uniformColorHex
+                config.floorTileStyle = snapshot.floorTileStyle.rawValue
+                config.wallSlatStyle = snapshot.wallSlatStyle.rawValue
+                config.ongDiaAltarStyle = snapshot.ongDiaAltarStyle.rawValue
+                config.waterFountainStyle = snapshot.waterFountainStyle.rawValue
+                config.extraSettingsJSON = Self.encodeExtraSettings(snapshot.extraSettings)
                 config.lateRuleEnabled = snapshot.lateRuleEnabled
                 config.lateRuleGraceMinutes = snapshot.lateRuleGraceMinutes
                 config.appointmentReductionPct = snapshot.appointmentReductionPct
@@ -620,43 +815,66 @@ public final class SalonDatabaseStore: @unchecked Sendable {
     ) {
         let payload = outcome.restoredPayload
         let state = payload.shiftState
+        let settings = payload.salonSettings
         do {
             let queue = try databaseManager.ensureOpen()
             try queue.write { (db: Database) -> Void in
-                // Clear existing salon runtime tables (keeping services catalog if already populated or re-seeding)
+                // Clear ALL existing salon tables (including services & categories) so prior salon data never leaks on overwrite.
                 try EarlyBlockerRecord.deleteAll(db)
                 try SplitLedgerRecord.deleteAll(db)
                 try StructuredEventRecord.deleteAll(db)
                 try ServiceAssignmentRecord.deleteAll(db)
                 try ShiftSessionRecord.deleteAll(db)
+                try ServiceRecord.deleteAll(db)
+                try ServiceCategoryRecord.deleteAll(db)
                 try TechnicianRecord.deleteAll(db)
                 try SalonHoursRecord.deleteAll(db)
                 try SalonConfigRecord.deleteAll(db)
 
+                try DatabaseManager.ensureProtectedCategoryExists(in: db)
+
+                let resolvedTimezone = settings?.timezoneIdentifier.flatMap { TimeZone(identifier: $0)?.identifier }
+                    ?? TimeZone.current.identifier
+                let resolvedFloorMode = settings?.floorPresetMode ?? FloorRenderMode.live.rawValue
+                let resolvedTheme = settings?.uiTheme ?? InterfaceTheme.warmSpa.rawValue
+                let resolvedSeasonal = settings?.seasonalTheme ?? SeasonalFloorTheme.none.rawValue
+                let resolvedUniformMode = settings?.uniformMode ?? UniformMode.presetColors.rawValue
+                let resolvedUniformHex = settings?.uniformColorHex ?? "#6F998E"
+                let resolvedTile = settings?.floorTileStyle ?? FloorTileStyle.oakPlank.rawValue
+                let resolvedSlat = settings?.wallSlatStyle ?? WallSlatStyle.warmOak.rawValue
+                let resolvedAltar = settings?.ongDiaAltarStyle ?? OngDiaAltarStyle.none.rawValue
+                let resolvedFountain = settings?.waterFountainStyle ?? WaterFountainStyle.none.rawValue
+                let resolvedExtra = Self.encodeExtraSettings(settings?.extraSettings ?? [:])
+
                 let config = SalonConfigRecord(
                     id: 1,
                     salonName: payload.salonName,
-                    salonAddress: nil,
-                    timezoneIdentifier: TimeZone.current.identifier,
+                    salonAddress: settings?.salonAddress,
+                    timezoneIdentifier: resolvedTimezone,
                     appLanguage: payload.appLanguage,
-                    floorPresetMode: FloorRenderMode.live.rawValue,
-                    uiTheme: InterfaceTheme.warmSpa.rawValue,
-                    seasonalTheme: SeasonalFloorTheme.none.rawValue,
-                    uniformMode: UniformMode.presetColors.rawValue,
-                    uniformColorHex: "#6F998E",
+                    floorPresetMode: resolvedFloorMode,
+                    uiTheme: resolvedTheme,
+                    seasonalTheme: resolvedSeasonal,
+                    uniformMode: resolvedUniformMode,
+                    uniformColorHex: resolvedUniformHex,
                     lateRuleEnabled: state.lateRule.enabled,
                     lateRuleGraceMinutes: state.lateRule.graceMinutes,
                     ownerAuthMode: payload.ownerAuthMode.rawValue,
-                    ownerPinHash: payload.ownerCredentialHash,
+                    ownerPinHash: nil, // Owner credential hash is sealed exclusively in Keychain Category (A)
                     cloudBackupEnabled: payload.cloudBackupEnabled,
                     cloudKeyMode: payload.cloudKeyMode == .recoveryKey ? "recovery_key" : "passphrase",
                     sourcePlatform: payload.sourcePlatform,
                     lastResetDate: state.lastResetDate,
                     cachedTier: outcome.finalSalonState.currentTier.rawValue,
                     pendingDowngradeTier: outcome.finalSalonState.pendingDowngradeTier?.rawValue,
-                    appointmentReductionPct: 0,
-                    bellChimeEnabled: true,
-                    rosterDensity: RosterDensity.normal.rawValue,
+                    appointmentReductionPct: settings?.appointmentReductionPct ?? 0,
+                    bellChimeEnabled: settings?.bellChimeEnabled ?? true,
+                    rosterDensity: settings?.rosterDensity ?? RosterDensity.normal.rawValue,
+                    floorTileStyle: resolvedTile,
+                    wallSlatStyle: resolvedSlat,
+                    ongDiaAltarStyle: resolvedAltar,
+                    waterFountainStyle: resolvedFountain,
+                    extraSettingsJSON: resolvedExtra,
                     createdAtMs: nowMs,
                     updatedAtMs: nowMs
                 )
@@ -673,7 +891,81 @@ public final class SalonDatabaseStore: @unchecked Sendable {
                 }
 
                 try Self.upsertShiftState(state, pinHashesByTechId: payload.pinHashesByTechId ?? [:], nowMs: nowMs, in: db)
-                _ = try Self.loadOrSeedCatalogServices(in: db, nowMs: nowMs)
+
+                // Restore historical shifts, assignments, split ledgers, and structured events if present in backup
+                if let histShifts = payload.historicalShifts {
+                    for session in histShifts where try ShiftSessionRecord.fetchOne(db, key: session.id) == nil {
+                        try ShiftSessionRecord(
+                            id: session.id,
+                            shiftDate: session.shiftDate,
+                            status: session.status,
+                            openedAtMs: session.openedAtMs,
+                            closedAtMs: session.closedAtMs
+                        ).insert(db)
+                    }
+                }
+                if let histServices = payload.historicalServices {
+                    for svc in histServices {
+                        if try ShiftSessionRecord.fetchOne(db, key: svc.shiftSessionId) == nil {
+                            try ShiftSessionRecord(
+                                id: svc.shiftSessionId,
+                                shiftDate: state.shiftDate,
+                                status: ShiftSessionStatus.autoClosed.rawValue,
+                                openedAtMs: svc.createdAtMs,
+                                closedAtMs: svc.finishedAtMs ?? svc.createdAtMs
+                            ).insert(db)
+                        }
+                        try ServiceAssignmentRecord(
+                            id: svc.id,
+                            shiftSessionId: svc.shiftSessionId,
+                            clientGroupId: svc.clientGroupId,
+                            rootClientGroupId: svc.rootClientGroupId,
+                            serviceId: nil,
+                            serviceNameSnapshot: svc.serviceName,
+                            priceCentsSnapshot: svc.priceCents,
+                            stationType: svc.stationType.rawValue,
+                            baseTenths: svc.baseTenths,
+                            reductionPct: svc.reductionPct,
+                            finalTenths: svc.finalTenths,
+                            status: svc.status.rawValue,
+                            isAppointment: svc.isAppointment,
+                            assignedTechId: svc.assignedTechId,
+                            queueOrder: svc.queueOrder,
+                            serviceSequenceId: svc.serviceSequenceId,
+                            assignedAtMs: svc.createdAtMs,
+                            finishedAtMs: svc.finishedAtMs
+                        ).save(db)
+                        for (index, entry) in svc.splitLedger.enumerated() where state.technicians[entry.techId] != nil {
+                            try SplitLedgerRecord(
+                                id: "\(svc.id)_split_\(index)_\(entry.techId)",
+                                assignmentId: svc.id,
+                                techId: entry.techId,
+                                creditedTenths: entry.creditedTenths,
+                                earnedWhileLate: entry.earnedWhileLate
+                            ).save(db)
+                        }
+                    }
+                }
+                if let events = payload.structuredEvents {
+                    for ev in events where try ShiftSessionRecord.fetchOne(db, key: ev.shiftSessionId) != nil {
+                        try StructuredEventRecord(
+                            id: ev.id,
+                            shiftSessionId: ev.shiftSessionId,
+                            eventType: ev.eventType,
+                            payloadJson: ev.payloadJson,
+                            occurredAtMs: ev.occurredAtMs
+                        ).save(db)
+                    }
+                }
+
+                // Restore custom catalog services (or seed starter catalog if restoring a v1 archive without catalogServices)
+                if let restoredCatalog = payload.catalogServices, !restoredCatalog.isEmpty {
+                    for (idx, option) in restoredCatalog.enumerated() {
+                        try Self.upsertCatalogOption(option, sortOrder: idx, createdAtMs: nowMs + Int64(idx), in: db)
+                    }
+                } else {
+                    _ = try Self.loadOrSeedCatalogServices(in: db, nowMs: nowMs)
+                }
             }
         } catch {
             reportPersistenceError(error, context: "restored salon")
@@ -800,14 +1092,25 @@ public final class SalonDatabaseStore: @unchecked Sendable {
         let existingById = Dictionary(uniqueKeysWithValues: existingTechs.map { ($0.id, $0) })
         var nextCreationSeq = (existingTechs.map(\.creationSeq).max() ?? -1) + 1
 
+        var usedCreationSeqs = Set(existingTechs.map(\.creationSeq))
         for (techId, tech) in state.technicians.sorted(by: { $0.key < $1.key }) {
             let existing = existingById[techId]
-            let creationSeq = existing?.creationSeq ?? {
-                let seq = nextCreationSeq
+            let creationSeq: Int
+            if let existingSeq = existing?.creationSeq {
+                creationSeq = existingSeq
+            } else if tech.creationSeq > 0 && !usedCreationSeqs.contains(tech.creationSeq) {
+                creationSeq = tech.creationSeq
+                usedCreationSeqs.insert(creationSeq)
+                nextCreationSeq = max(nextCreationSeq, creationSeq + 1)
+            } else {
+                while usedCreationSeqs.contains(nextCreationSeq) {
+                    nextCreationSeq += 1
+                }
+                creationSeq = nextCreationSeq
+                usedCreationSeqs.insert(creationSeq)
                 nextCreationSeq += 1
-                return seq
-            }()
-            let createdAt = existing?.createdAtMs ?? nowMs
+            }
+            let createdAt = existing?.createdAtMs ?? (tech.createdAtMs > 0 ? tech.createdAtMs : nowMs)
             let resolvedPinHash = pinHashesByTechId[techId] ?? existing?.pinHash ?? ""
 
             let record = TechnicianRecord(
@@ -833,37 +1136,53 @@ public final class SalonDatabaseStore: @unchecked Sendable {
             try record.save(db)
         }
 
-        // 2) Early Blockers for active shift
-        try EarlyBlockerRecord
+        // 2) Early Blockers for active shift (preserve existing satisfied_at_ms timestamps)
+        let existingBlockers = try EarlyBlockerRecord
             .filter(Column("shift_session_id") == state.shiftSessionId)
-            .deleteAll(db)
+            .fetchAll(db)
+        let existingBlockerById = Dictionary(uniqueKeysWithValues: existingBlockers.map { ($0.id, $0) })
+        var activeBlockerIds: Set<String> = []
 
         for (lateTechId, tech) in state.technicians {
             for blockerTechId in tech.earlyBlockerIds where state.technicians[blockerTechId] != nil {
+                let blockerId = "\(state.shiftSessionId)_\(lateTechId)_\(blockerTechId)"
+                activeBlockerIds.insert(blockerId)
                 let isSatisfied = tech.satisfiedBlockerIds.contains(blockerTechId)
+                let prior = existingBlockerById[blockerId]
+                let satisfiedAt: Int64? = isSatisfied ? (prior?.satisfiedAtMs ?? nowMs) : nil
                 let blockerRecord = EarlyBlockerRecord(
-                    id: "\(state.shiftSessionId)_\(lateTechId)_\(blockerTechId)",
+                    id: blockerId,
                     shiftSessionId: state.shiftSessionId,
                     lateTechId: lateTechId,
                     blockerTechId: blockerTechId,
                     isSatisfied: isSatisfied,
-                    satisfiedAtMs: isSatisfied ? nowMs : nil,
-                    createdAtMs: tech.lateSinceMs ?? nowMs
+                    satisfiedAtMs: satisfiedAt,
+                    createdAtMs: prior?.createdAtMs ?? tech.lateSinceMs ?? nowMs
                 )
-                try blockerRecord.insert(db)
+                try blockerRecord.save(db)
             }
+        }
+        let staleBlockerIds = existingBlockers.map(\.id).filter { !activeBlockerIds.contains($0) }
+        if !staleBlockerIds.isEmpty {
+            try EarlyBlockerRecord
+                .filter(staleBlockerIds.contains(Column("id")))
+                .deleteAll(db)
         }
 
         // 3) Service Assignments & Split Ledgers
+        var knownSessionIds: Set<String> = [state.shiftSessionId]
         for (_, svc) in state.services {
-            if try ShiftSessionRecord.fetchOne(db, key: svc.shiftSessionId) == nil {
-                try ShiftSessionRecord(
-                    id: svc.shiftSessionId,
-                    shiftDate: state.shiftDate,
-                    status: ShiftSessionStatus.open.rawValue,
-                    openedAtMs: svc.createdAtMs,
-                    closedAtMs: nil
-                ).insert(db)
+            if !knownSessionIds.contains(svc.shiftSessionId) {
+                if try ShiftSessionRecord.fetchOne(db, key: svc.shiftSessionId) == nil {
+                    try ShiftSessionRecord(
+                        id: svc.shiftSessionId,
+                        shiftDate: state.shiftDate,
+                        status: ShiftSessionStatus.open.rawValue,
+                        openedAtMs: svc.createdAtMs,
+                        closedAtMs: nil
+                    ).insert(db)
+                }
+                knownSessionIds.insert(svc.shiftSessionId)
             }
 
             let assignmentRecord = ServiceAssignmentRecord(

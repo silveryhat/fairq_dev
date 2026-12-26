@@ -54,4 +54,21 @@ final class LocalizationManagerTests: XCTestCase {
             XCTAssertNotNil(viPack[key], "Missing \(key) in vi.json")
         }
     }
+
+    func testCoreUIAndCustomVietnameseLocalizationKeysResolve() {
+        let testBundle = Bundle(for: LocalizationManagerTests.self)
+        let manager = LocalizationManager(initialLanguage: .en, bundle: testBundle)
+
+        XCTAssertEqual(manager.string(for: "common.ok"), "OK")
+        XCTAssertEqual(manager.string(for: "settings.services.station.nail_desk"), "Nail Desk")
+        XCTAssertEqual(manager.string(for: "settings.services.station.pedicure"), "Pedicure Chair")
+        XCTAssertEqual(manager.string(for: "auth.biometric.face_id"), "Face ID")
+        XCTAssertFalse(manager.string(for: "portal.profile.empty_name_error").isEmpty)
+
+        manager.setLanguage(.vi)
+        XCTAssertEqual(manager.string(for: "common.done"), "X")
+        XCTAssertEqual(manager.string(for: "floor.aquarium.fed"), "Bống bống bang bang..")
+        XCTAssertFalse(manager.string(for: "settings.services.station.nail_desk").isEmpty)
+        XCTAssertFalse(manager.string(for: "settings.services.station.pedicure").isEmpty)
+    }
 }

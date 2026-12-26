@@ -12,6 +12,20 @@ public struct Tab6BackupAndResetView: View {
         case restore(URL)
     }
 
+    private enum ActiveSheet: Identifiable {
+        case resetSalonName
+        case resetAuth(AdaptiveAuthRequest)
+
+        var id: String {
+            switch self {
+            case .resetSalonName:
+                return "reset_salon_name"
+            case .resetAuth(let req):
+                return "reset_auth_\(req.id.uuidString)"
+            }
+        }
+    }
+
     @ObservedObject public var viewModel: OwnerHubViewModel
     @EnvironmentObject private var localization: LocalizationManager
 
@@ -28,9 +42,9 @@ public struct Tab6BackupAndResetView: View {
     @State private var backupStatusError: String?
     @State private var showImportPicker: Bool = false
 
-    @State private var showResetSalonNameModal: Bool = false
+    @State private var activeSheet: ActiveSheet?
+    @State private var pendingResetAuthAfterNameDismiss: Bool = false
     @State private var confirmedResetSalonName: String = ""
-    @State private var pendingResetAuthRequest: AdaptiveAuthRequest?
     @State private var statusBanner: String?
     @State private var activeSectionId: String?
 
@@ -126,7 +140,7 @@ public struct Tab6BackupAndResetView: View {
 
                             if case .restore(let fileURL) = mode {
                                 HStack(spacing: 8) {
-                                    Image(systemName: "doc.badge.checkmark")
+                                    Image(systemName: "checkmark.circle.fill")
                                         .foregroundColor(FairQTheme.sageTeal)
                                     Text(fileURL.lastPathComponent)
                                         .font(.subheadline.weight(.semibold))
@@ -137,36 +151,11 @@ public struct Tab6BackupAndResetView: View {
                                 }
                             }
 
-                            HStack {
-                                Group {
-                                    if revealPassword {
-                                        TextField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
-                                    } else {
-                                        SecureField(localization.string(for: "settings.backup.password_placeholder"), text: $backupPassword)
-                                    }
-                                }
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled(true)
-
-                                Button {
-                                    activeSectionId = "backup.offline"
-                                    revealPassword.toggle()
-                                } label: {
-                                    Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                        .frame(width: 40, height: 36)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(revealPassword ? "Hide backup password" : "Show backup password")
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(FairQTheme.ivoryBackground)
-                            .cornerRadius(9)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                            FairQPasswordField(
+                                placeholder: localization.string(for: "settings.backup.password_placeholder"),
+                                text: $backupPassword,
+                                reveal: $revealPassword,
+                                onToggleVisibility: { activeSectionId = "backup.offline" }
                             )
 
                             if case .export = mode {
@@ -235,7 +224,7 @@ public struct Tab6BackupAndResetView: View {
                             activeSectionId = "backup.reset"
                             statusBanner = nil
                             FairQKeyboardDismiss.dismiss()
-                            showResetSalonNameModal = true
+                            activeSheet = .resetSalonName
                         } label: {
                             HStack {
                                 Spacer()
@@ -262,29 +251,35 @@ public struct Tab6BackupAndResetView: View {
             .padding(16)
         }
         .background(FairQTheme.ivoryBackground)
-        .sheet(isPresented: $showResetSalonNameModal) {
-            FactoryResetSalonNameModal(
-                expectedSalonName: viewModel.liveQueue.salonName,
-                onConfirmedName: { enteredName in
-                    confirmedResetSalonName = enteredName
-                    showResetSalonNameModal = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        initiateResetPinModal()
+        .sheet(item: $activeSheet, onDismiss: {
+            if pendingResetAuthAfterNameDismiss {
+                pendingResetAuthAfterNameDismiss = false
+                initiateResetPinModal()
+            }
+        }) { sheet in
+            switch sheet {
+            case .resetSalonName:
+                FactoryResetSalonNameModal(
+                    expectedSalonName: viewModel.liveQueue.salonName,
+                    onConfirmedName: { enteredName in
+                        confirmedResetSalonName = enteredName
+                        pendingResetAuthAfterNameDismiss = true
+                        activeSheet = nil
+                    },
+                    onCancel: {
+                        pendingResetAuthAfterNameDismiss = false
+                        activeSheet = nil
                     }
-                },
-                onCancel: {
-                    showResetSalonNameModal = false
-                }
-            )
-            .environmentObject(localization)
-        }
-        .sheet(item: $pendingResetAuthRequest) { req in
-            AdaptiveAuthModalView(
-                request: req,
-                authService: viewModel.liveQueue.authService,
-                onDismiss: { pendingResetAuthRequest = nil }
-            )
-            .environmentObject(localization)
+                )
+                .environmentObject(localization)
+            case .resetAuth(let req):
+                AdaptiveAuthModalView(
+                    request: req,
+                    authService: viewModel.liveQueue.authService,
+                    onDismiss: { activeSheet = nil }
+                )
+                .environmentObject(localization)
+            }
         }
         .fileImporter(
             isPresented: $showImportPicker,
@@ -316,7 +311,7 @@ public struct Tab6BackupAndResetView: View {
             }
         } catch {
             activeBackupMode = nil
-            backupStatusError = "Selected file is not a valid .fairqbackup archive."
+            backupStatusError = localization.string(for: "backup.restore.error_invalid_file")
         }
     }
 
@@ -330,18 +325,19 @@ public struct Tab6BackupAndResetView: View {
             backupPassword = ""
             activeBackupMode = nil
         } catch {
-            backupStatusError = "Could not restore backup. Please verify the file and password."
+            backupStatusError = localization.string(for: "backup.restore.error_failed")
         }
     }
 
     private func initiateResetPinModal() {
         FairQKeyboardDismiss.dismiss()
-        pendingResetAuthRequest = AdaptiveAuthRequest(
+        let request = AdaptiveAuthRequest(
             title: localization.string(for: "settings.backup.section.reset"),
             mode: .ownerOnly(ownerMode: viewModel.liveQueue.ownerAuthMode, context: .factoryResetInitiation)
         ) {
             performImmediateReset()
         }
+        activeSheet = .resetAuth(request)
     }
 
     private func performImmediateReset() {
@@ -354,8 +350,11 @@ public struct Tab6BackupAndResetView: View {
             statusBanner = nil
             confirmedResetSalonName = ""
             onFactoryResetCompleted()
+        } catch FactoryResetError.salonNameMismatch {
+            statusBanner = localization.string(for: "backup.reset.error_name_mismatch")
         } catch {
-            statusBanner = "Salon name does not match."
+            NSLog("[FairQ Reset] Immediate reset failed: %@", error.localizedDescription)
+            statusBanner = error.localizedDescription
         }
     }
 }
@@ -443,7 +442,7 @@ private struct FactoryResetSalonNameModal: View {
                                     errorMessage = nil
                                     onConfirmedName(enteredName)
                                 } else {
-                                    errorMessage = "Salon name does not match."
+                                    errorMessage = localization.string(for: "backup.reset.error_name_mismatch")
                                 }
                             } label: {
                                 HStack {

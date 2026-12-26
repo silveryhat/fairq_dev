@@ -1,26 +1,6 @@
 import XCTest
 @testable import FairQApp
 
-private final class MockT9Keychain: KeychainStoring, @unchecked Sendable {
-    private var storage: [KeychainCategory: [String: String]] = [:]
-
-    func setString(_ value: String, category: KeychainCategory, key: String) throws {
-        storage[category, default: [:]][key] = value
-    }
-
-    func getString(category: KeychainCategory, key: String) throws -> String? {
-        storage[category]?[key]
-    }
-
-    func removeValue(category: KeychainCategory, key: String) throws {
-        storage[category]?[key] = nil
-    }
-
-    func purge(category: KeychainCategory) throws {
-        storage[category] = nil
-    }
-}
-
 private final class MockT9CloudProvider: CloudBackupProvider, @unchecked Sendable {
     var accountAvailable: Bool = true
     var uploadedBlobs: [Data] = []
@@ -31,25 +11,6 @@ private final class MockT9CloudProvider: CloudBackupProvider, @unchecked Sendabl
     }
     func downloadLatestEncryptedBackup() async throws -> Data? {
         uploadedBlobs.last
-    }
-}
-
-private final class MockT9StoreAdapter: StoreAdapter, @unchecked Sendable {
-    var result: StoreFetchResult = .unreachable
-    func fetchProducts() async throws -> [StoreProductInfo] { [] }
-    func queryCurrentEntitlement() async -> StoreFetchResult { result }
-    func restorePurchases() async -> StoreFetchResult { result }
-    func purchase(productId: String) async -> StorePurchaseResult { .userCancelled }
-}
-
-private final class MockT9Clock: ClockProviding, @unchecked Sendable {
-    var nowWallClock: Date = Date(timeIntervalSince1970: 1_800_000_000)
-    var monotonicUptimeSeconds: TimeInterval = 2_000
-    var bootSessionId: String = "boot-1"
-
-    func advance(seconds: TimeInterval) {
-        nowWallClock = nowWallClock.addingTimeInterval(seconds)
-        monotonicUptimeSeconds += seconds
     }
 }
 
@@ -129,7 +90,7 @@ final class BackupAndResetTests: XCTestCase {
     }
 
     func testCloudSyncOrchestratorStateMatrix1Through4() async throws {
-        let keychain = MockT9Keychain()
+        let keychain = MockKeychainStore()
         let provider = MockT9CloudProvider()
         let orchestrator = CloudSyncOrchestrator(provider: provider, keychain: keychain, pbkdf2Iterations: 1_000)
         let payload = try makeSamplePayload()
@@ -168,9 +129,9 @@ final class BackupAndResetTests: XCTestCase {
     }
 
     func testSafeRestoreSamePlatformOfflineAndCrossPlatformRules() async throws {
-        let keychain = MockT9Keychain()
-        let store = MockT9StoreAdapter()
-        let clock = MockT9Clock()
+        let keychain = MockKeychainStore()
+        let store = MockTestStoreAdapter()
+        let clock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_800_000_000), monotonic: 2_000, bootSessionId: "boot-1")
 
         // 1. Same-platform offline restore (iOS -> iOS, Pro backup, 6 techs):
         //    sets restore_date for 7-day offline grace, enters Post-Restore Unlinked State, runs Phase 1 Midnight Reset!
@@ -179,7 +140,7 @@ final class BackupAndResetTests: XCTestCase {
 
         let coordinator = SafeRestoreCoordinator(targetPlatform: "ios", keychain: keychain, storeAdapter: store, clock: clock, pbkdf2Iterations: 1_000)
         var catC = CategoryCEntitlementCache()
-        store.result = .unreachable
+        store.fetchResult = .unreachable
 
         let samePlatformOut = try await coordinator.executeSafeRestore(
             archiveData: iosArchive,
@@ -225,8 +186,8 @@ final class BackupAndResetTests: XCTestCase {
         let db = try DatabaseManager(directoryURL: tempDir)
         XCTAssertTrue(FileManager.default.fileExists(atPath: db.databaseURL.path))
 
-        let keychain = MockT9Keychain()
-        let clock = MockT9Clock()
+        let keychain = MockKeychainStore()
+        let clock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_800_000_000), monotonic: 2_000, bootSessionId: "boot-1")
         let auth = AuthService(keychain: keychain, clock: clock, pbkdf2Iterations: 1_000)
         try auth.setOwnerCredential("654321", mode: .pin6)
         try keychain.set("pro", for: .storeVerifiedTier)
@@ -265,9 +226,9 @@ final class BackupAndResetTests: XCTestCase {
     @MainActor
     func testSameSessionFactoryResetFollowedByImmediateRestoreAndConfigSaveSucceeds() async throws {
         let db = try DatabaseManager(directoryURL: tempDir)
-        let keychain = MockT9Keychain()
-        let clock = MockT9Clock()
-        let storeAdapter = MockT9StoreAdapter()
+        let keychain = MockKeychainStore()
+        let clock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_800_000_000), monotonic: 2_000, bootSessionId: "boot-1")
+        let storeAdapter = MockTestStoreAdapter()
 
         let coordinator = OnboardingCoordinator(
             databaseManager: db,
@@ -354,5 +315,162 @@ final class BackupAndResetTests: XCTestCase {
         XCTAssertEqual(coldSnap.salonAddress, "789 Restored Ave")
         XCTAssertEqual(coldSnap.shiftState.technicians[tech.id]?.isClockedIn, true)
         XCTAssertNotNil(coldSnap.pinHashesByTechId[tech.id])
+    }
+
+    @MainActor
+    func testFullBackupRestorePreservesSettingsCatalogHistoryAuthModeAndEngagesDailyLock() async throws {
+        let db = try DatabaseManager(directoryURL: tempDir)
+        let keychain = MockKeychainStore()
+        let clock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_800_000_000), monotonic: 2_000, bootSessionId: "boot-1")
+        let storeAdapter = MockTestStoreAdapter()
+
+        let coordinator = OnboardingCoordinator(
+            databaseManager: db,
+            keychainStore: keychain,
+            storeAdapter: storeAdapter,
+            clock: clock
+        )
+        _ = try await coordinator.completeQuickSetup(
+            QuickSetupInput(
+                salonName: "Lotus Luxe Nails",
+                appLanguage: .vi,
+                timezoneIdentifier: "America/Los_Angeles",
+                ownerPin6: "123456",
+                recoveryKey: "ABCD-EF23-4567-GHIJ-KLMN-OPQR"
+            )
+        )
+
+        let persistence = SalonDatabaseStore(databaseManager: db)
+        let loc = LocalizationManager(initialLanguage: .vi, packs: [.en: [:], .vi: [:]])
+        let liveQueue = LiveQueueViewModel(furnitureStore: nil, characterCache: nil, persistenceStore: persistence)
+        liveQueue.bellChimeEnabled = false
+        let ownerHub = OwnerHubViewModel(
+            liveQueue: liveQueue,
+            storeAdapter: storeAdapter,
+            clock: clock,
+            keychainStore: keychain,
+            persistenceStore: persistence,
+            localization: loc
+        )
+        let initialSnapshot = try XCTUnwrap(persistence.loadHydrationSnapshot(keychainStore: keychain, clock: clock))
+        ownerHub.hydrate(from: initialSnapshot)
+
+        // Mutate rich settings, ownerAuthMode, custom catalog, and extensible extraSettings
+        ownerHub.salonAddress = "500 Ocean View Dr"
+        ownerHub.uniformMode = .salonUniform
+        ownerHub.uniformColorHex = "#B8654B"
+        liveQueue.ownerAuthMode = .passcode
+        liveQueue.floorTileStyle = .creamMarble
+        liveQueue.wallSlatStyle = .sageGreen
+        liveQueue.ongDiaAltarStyle = .rosewood
+        liveQueue.waterFountainStyle = .japaneseZen
+        liveQueue.appointmentReductionPct = 50
+        liveQueue.extraSettings["future_feature_flag"] = "enabled_v2"
+        ownerHub.persistSalonConfig()
+
+        XCTAssertTrue(ownerHub.addService(name: "Builder Gel Overlay", priceCents: 6500, stationType: .nailDesk, categoryName: "Gel/Dip"))
+        let tech = try XCTUnwrap(ownerHub.addTechnician(displayName: "Bebe", pin4: "4321"))
+        liveQueue.clockIn(techId: tech.id, now: clock.nowWallClock)
+        liveQueue.assign(
+            to: tech.id,
+            items: [AssignServiceInput(serviceName: "Builder Gel Overlay", priceCents: 6500, stationType: .nailDesk)],
+            sameClient: true,
+            now: clock.nowWallClock.addingTimeInterval(60)
+        )
+        liveQueue.finishActiveService(for: tech.id, now: clock.nowWallClock.addingTimeInterval(120))
+
+        // Export backup
+        let backupURL = try ownerHub.exportEncryptedBackup(password: "StrongPass2026!", language: .vi, keychain: keychain)
+        let archiveData = try Data(contentsOf: backupURL)
+
+        // Mutate current salon with an unrelated service to verify overwrite restore clears Salon A's catalog!
+        XCTAssertTrue(ownerHub.addService(name: "Leaked Salon A Service", priceCents: 9900, stationType: .pedicure, categoryName: "Spa"))
+
+        // Restore into the same DB
+        let restoreCoord = SafeRestoreCoordinator(
+            targetPlatform: "ios",
+            keychain: keychain,
+            storeAdapter: storeAdapter,
+            clock: clock
+        )
+        var catC = CategoryCEntitlementCache()
+        let todayLocal = clock.todayLocalDateString(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let outcome = try await restoreCoord.executeSafeRestore(
+            archiveData: archiveData,
+            secret: "StrongPass2026!",
+            todayLocalDate: todayLocal,
+            initiatedFromOwnerHub: true,
+            categoryCCache: &catC
+        )
+        persistence.persistRestoredSalon(outcome: outcome)
+
+        let restored = try XCTUnwrap(persistence.loadHydrationSnapshot(keychainStore: keychain, clock: clock))
+        // Daily Interactive Lock MUST stay engaged (lastUnlockedDate == nil) after restore!
+        XCTAssertNil(restored.shiftState.lastUnlockedDate)
+        XCTAssertEqual(restored.salonAddress, "500 Ocean View Dr")
+        XCTAssertEqual(restored.timezoneIdentifier, "America/Los_Angeles")
+        XCTAssertEqual(restored.ownerAuthMode, .passcode)
+        XCTAssertEqual(restored.uniformMode, .salonUniform)
+        XCTAssertEqual(restored.uniformColorHex, "#B8654B")
+        XCTAssertEqual(restored.floorTileStyle, .creamMarble)
+        XCTAssertEqual(restored.wallSlatStyle, .sageGreen)
+        XCTAssertEqual(restored.ongDiaAltarStyle, .rosewood)
+        XCTAssertEqual(restored.waterFountainStyle, .japaneseZen)
+        XCTAssertEqual(restored.appointmentReductionPct, 50)
+        XCTAssertEqual(restored.extraSettings["future_feature_flag"], "enabled_v2")
+        XCTAssertTrue(restored.catalogServices.contains(where: { $0.name == "Builder Gel Overlay" }))
+        XCTAssertFalse(restored.catalogServices.contains(where: { $0.name == "Leaked Salon A Service" }))
+    }
+
+    func testSafeRestoreSyncsPhase3DowngradedTechnicianStatusesIntoRestoredPayload() async throws {
+        let keychain = MockKeychainStore()
+        let store = MockTestStoreAdapter()
+        let clock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_800_000_000), monotonic: 2_000, bootSessionId: "boot-1")
+        store.fetchResult = .unreachable
+
+        // Build cross-platform Pro payload with 6 active techs ordered explicitly by createdAtMs
+        var payload = try makeSamplePayload(sourcePlatform: "android", tier: .pro, cloudEnabled: false, techCount: 6)
+        for i in 1...6 {
+            payload.shiftState.technicians["t\(i)"]?.createdAtMs = Int64(10_000 + i * 1_000)
+            payload.shiftState.technicians["t\(i)"]?.clockInTimeMs = nil
+        }
+        let archive = try OfflineBackupArchiveService.exportArchive(payload: payload, password: "Pass123", iterations: 1_000)
+
+        let coordinator = SafeRestoreCoordinator(
+            targetPlatform: "ios",
+            keychain: keychain,
+            storeAdapter: store,
+            clock: clock,
+            pbkdf2Iterations: 1_000
+        )
+        var catC = CategoryCEntitlementCache()
+        let outcome = try await coordinator.executeSafeRestore(
+            archiveData: archive,
+            secret: "Pass123",
+            todayLocalDate: "2026-12-16",
+            initiatedFromOwnerHub: false,
+            categoryCCache: &catC
+        )
+
+        // Newest tech (t6) must be persisted as .pausedDowngrade inside restoredPayload.shiftState.technicians!
+        XCTAssertEqual(outcome.restoredPayload.shiftState.technicians["t6"]?.activeStatus, .pausedDowngrade)
+        XCTAssertEqual(outcome.restoredPayload.shiftState.technicians["t1"]?.activeStatus, .active)
+        XCTAssertEqual(
+            outcome.restoredPayload.shiftState.technicians.values.filter { $0.activeStatus == .active }.count,
+            5
+        )
+    }
+
+    @MainActor
+    func testExportBackupFailsLoudlyWhenKeychainCredentialsMissing() {
+        let emptyKeychain = MockKeychainStore()
+        let liveQueue = LiveQueueViewModel(furnitureStore: nil, characterCache: nil)
+        let hub = OwnerHubViewModel(liveQueue: liveQueue, keychainStore: emptyKeychain)
+
+        XCTAssertThrowsError(
+            try hub.exportEncryptedBackup(password: "ValidPass2026!", language: .en, keychain: emptyKeychain)
+        ) { error in
+            XCTAssertEqual(error as? CryptoEngineError, .invalidSecret)
+        }
     }
 }

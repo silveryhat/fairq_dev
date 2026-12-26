@@ -2,40 +2,6 @@ import XCTest
 import GRDB
 @testable import FairQApp
 
-private final class MockOnboardingKeychain: KeychainStoring, @unchecked Sendable {
-    private var storage: [KeychainCategory: [String: String]] = [:]
-
-    func setString(_ value: String, category: KeychainCategory, key: String) throws {
-        storage[category, default: [:]][key] = value
-    }
-
-    func getString(category: KeychainCategory, key: String) throws -> String? {
-        storage[category]?[key]
-    }
-
-    func removeValue(category: KeychainCategory, key: String) throws {
-        storage[category]?[key] = nil
-    }
-
-    func purge(category: KeychainCategory) throws {
-        storage[category] = nil
-    }
-}
-
-private final class MockOnboardingStore: StoreAdapter, @unchecked Sendable {
-    var result: StoreFetchResult = .unreachable
-    func fetchProducts() async throws -> [StoreProductInfo] { [] }
-    func queryCurrentEntitlement() async -> StoreFetchResult { result }
-    func restorePurchases() async -> StoreFetchResult { result }
-    func purchase(productId: String) async -> StorePurchaseResult { .userCancelled }
-}
-
-private final class FixedOnboardingClock: ClockProviding, @unchecked Sendable {
-    var nowWallClock: Date = Date(timeIntervalSince1970: 1_797_400_000) // 2026-12-16
-    var monotonicUptimeSeconds: TimeInterval = 500
-    var bootSessionId: String = "boot-test"
-}
-
 @MainActor
 final class OnboardingTests: XCTestCase {
     private var tempDir: URL!
@@ -53,12 +19,12 @@ final class OnboardingTests: XCTestCase {
 
     func testSandboxNeverLeaksToSQLiteOrKeychain() throws {
         let db = try DatabaseManager(directoryURL: tempDir)
-        let keychain = MockOnboardingKeychain()
+        let keychain = MockKeychainStore()
         let coordinator = OnboardingCoordinator(
             databaseManager: db,
             keychainStore: keychain,
-            storeAdapter: MockOnboardingStore(),
-            clock: FixedOnboardingClock()
+            storeAdapter: MockTestStoreAdapter(),
+            clock: MockTestClock(monotonic: 500, bootSessionId: "boot-test")
         )
 
         XCTAssertEqual(coordinator.route, .quickStartOverSandbox)
@@ -85,10 +51,10 @@ final class OnboardingTests: XCTestCase {
 
     func testQuickSetupInitializesDatesDefaultsAndStoreTier() async throws {
         let db = try DatabaseManager(directoryURL: tempDir)
-        let keychain = MockOnboardingKeychain()
-        let store = MockOnboardingStore()
-        let clock = FixedOnboardingClock()
-        store.result = .online(
+        let keychain = MockKeychainStore()
+        let store = MockTestStoreAdapter()
+        let clock = MockTestClock(monotonic: 500, bootSessionId: "boot-test")
+        store.fetchResult = .online(
             StoreEntitlementSnapshot(
                 tier: .standard,
                 status: .subscribed,
@@ -140,9 +106,9 @@ final class OnboardingTests: XCTestCase {
         let db = try DatabaseManager(directoryURL: tempDir)
         let coordinator = OnboardingCoordinator(
             databaseManager: db,
-            keychainStore: MockOnboardingKeychain(),
-            storeAdapter: MockOnboardingStore(),
-            clock: FixedOnboardingClock()
+            keychainStore: MockKeychainStore(),
+            storeAdapter: MockTestStoreAdapter(),
+            clock: MockTestClock(monotonic: 500, bootSessionId: "boot-test")
         )
 
         do {

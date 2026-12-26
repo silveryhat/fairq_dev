@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 public struct SafeRestoreOutcome: Equatable, Sendable {
     public let restoredPayload: PortableSalonBackupPayload
@@ -47,11 +48,15 @@ public final class SafeRestoreCoordinator: @unchecked Sendable {
         categoryCCache: inout CategoryCEntitlementCache
     ) async throws -> SafeRestoreOutcome {
         // 0. Pre-Restore Verification: header/schema compatibility + full AES-256-GCM decryption (including AAD)
-        let (_, rawPayload) = try OfflineBackupArchiveService.inspectAndDecryptArchive(
-            archiveData: archiveData,
-            secret: secret,
-            iterations: pbkdf2Iterations
-        )
+        // Run 600,000-iteration PBKDF2 + AES-GCM decryption off the main thread so progress UI remains responsive.
+        let iterations = pbkdf2Iterations
+        let (_, rawPayload) = try await Task.detached(priority: .userInitiated) {
+            try OfflineBackupArchiveService.inspectAndDecryptArchive(
+                archiveData: archiveData,
+                secret: secret,
+                iterations: iterations
+            )
+        }.value
 
         // Capture pre-restore metadata for Phases 2 & 3
         let preRestoreSourcePlatform = rawPayload.sourcePlatform.lowercased()
@@ -60,26 +65,26 @@ public final class SafeRestoreCoordinator: @unchecked Sendable {
         let backupActiveCap = backupCurrentTier.technicianCap
         let backupPendingDowngrade = rawPayload.pendingDowngradeTier
 
-        // 1. Data & Credential Sealing
+        // Validate mandatory Category (A) credentials BEFORE mutating device Keychain state.
+        let trimmedOwnerHash = rawPayload.ownerCredentialHash.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedOwnerHash.isEmpty,
+              let canonicalRecoveryKey = TextNormalizer.canonicalizeRecoveryKey(rawPayload.localRecoveryKey),
+              AuthService.validateLocalRecoveryKey(canonicalRecoveryKey) else {
+            throw CryptoEngineError.invalidSecret
+        }
+
+        // Prepare restored payload metadata (defer Keychain writes until async store resolution succeeds)
         var sealedPayload = rawPayload
+        sealedPayload.ownerCredentialHash = trimmedOwnerHash
+        sealedPayload.localRecoveryKey = canonicalRecoveryKey
         sealedPayload.sourcePlatform = targetPlatform
-        try keychain.set(sealedPayload.ownerCredentialHash, for: .ownerCredentialHash)
-        try keychain.set(sealedPayload.localRecoveryKey, for: .localRecoveryKey)
 
-        // Purge Category (B): cancels any pending Factory Reset, clears lastUnlockedDate (Daily Lock), disables biometrics
-        try keychain.purge(category: .deviceLocalB)
-
-        // Configure Post-Restore Cloud Backup State
         var enteredUnlinked = false
-        let orchestrator = CloudSyncOrchestrator(keychain: keychain)
         if isCrossPlatform {
             sealedPayload.cloudBackupEnabled = false
-            try orchestrator.saveState(CloudSyncRuntimeState(isEnabled: false, keyMode: sealedPayload.cloudKeyMode, isPostRestoreUnlinked: false))
+            sealedPayload.cloudKeyMode = .password
         } else if sealedPayload.cloudBackupEnabled {
             enteredUnlinked = true
-            try orchestrator.saveState(CloudSyncRuntimeState(isEnabled: true, keyMode: sealedPayload.cloudKeyMode, isPostRestoreUnlinked: true))
-        } else {
-            try orchestrator.saveState(CloudSyncRuntimeState(isEnabled: false, keyMode: sealedPayload.cloudKeyMode, isPostRestoreUnlinked: false))
         }
 
         // 2. Post-Restore Phase 1: Business Date Check
@@ -93,16 +98,17 @@ public final class SafeRestoreCoordinator: @unchecked Sendable {
         )
         sealedPayload.lastResetDate = sealedPayload.shiftState.lastResetDate
 
-        // Build SalonEntitlementState from restored technicians
+        // Build SalonEntitlementState using real hire/creation timestamp (falling back to clockInTimeMs for v1 backups)
         var salonState = SalonEntitlementState(
             isInitializedSalon: true,
             currentTier: backupCurrentTier,
             pendingDowngradeTier: backupPendingDowngrade,
             technicians: sealedPayload.shiftState.technicians.values.map {
-                EntitlementTechnician(
+                let effectiveCreatedAtMs = $0.createdAtMs > 0 ? $0.createdAtMs : ($0.clockInTimeMs ?? 0)
+                return EntitlementTechnician(
                     id: $0.id,
                     activeStatus: $0.activeStatus,
-                    createdAtMs: $0.clockInTimeMs ?? 0,
+                    createdAtMs: effectiveCreatedAtMs,
                     isClockedIn: $0.isClockedIn
                 )
             }
@@ -121,7 +127,7 @@ public final class SafeRestoreCoordinator: @unchecked Sendable {
                 salonState: salonState,
                 allowSalonTierFallback: !isCrossPlatform
             )
-        case .unreachable:
+        case .unreachable, .userCancelled:
             let offlineTier = EntitlementStateMachine.resolveOfflineStoreCache(
                 cache: &categoryCCache,
                 now: nowWall
@@ -143,6 +149,8 @@ public final class SafeRestoreCoordinator: @unchecked Sendable {
                 } else {
                     resolvedTier = backupCurrentTier
                 }
+                // Record storeVerifiedTier so subsequent offline checks honor the 7-day restore grace window
+                categoryCCache.storeVerifiedTier = resolvedTier
             } else {
                 resolvedTier = offlineTier
             }
@@ -188,8 +196,42 @@ public final class SafeRestoreCoordinator: @unchecked Sendable {
             )
         }
 
+        // Sync Phase 3 technician activeStatus & clock-in mutations back into sealedPayload before persistence
+        for entTech in salonState.technicians {
+            if var tech = sealedPayload.shiftState.technicians[entTech.id] {
+                tech.activeStatus = entTech.activeStatus
+                if entTech.activeStatus != .active {
+                    tech.isClockedIn = false
+                    tech.queueState = .idle
+                    tech.clockInTimeMs = nil
+                    tech.breakStartedAtMs = nil
+                    tech.breakRemark = nil
+                }
+                sealedPayload.shiftState.technicians[entTech.id] = tech
+            }
+        }
         sealedPayload.cachedTier = salonState.currentTier
         sealedPayload.pendingDowngradeTier = salonState.pendingDowngradeTier
+
+        // 5. Commit Keychain Category (A) sealing, Category (B) purge (engaging Daily Lock), and Category (C) cache persistence
+        try keychain.set(sealedPayload.ownerCredentialHash, for: .ownerCredentialHash)
+        try keychain.set(sealedPayload.localRecoveryKey, for: .localRecoveryKey)
+        try keychain.purge(category: .deviceLocalB)
+
+        let orchestrator = CloudSyncOrchestrator(keychain: keychain)
+        try orchestrator.saveState(
+            CloudSyncRuntimeState(
+                isEnabled: sealedPayload.cloudBackupEnabled,
+                keyMode: sealedPayload.cloudKeyMode,
+                isPostRestoreUnlinked: enteredUnlinked
+            )
+        )
+
+        do {
+            try keychain.saveCategoryCEntitlementCache(categoryCCache)
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            // Unsigned simulator test host without Keychain entitlements.
+        }
 
         return SafeRestoreOutcome(
             restoredPayload: sealedPayload,

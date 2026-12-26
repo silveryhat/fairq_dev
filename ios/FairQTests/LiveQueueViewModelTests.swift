@@ -12,7 +12,8 @@ final class LiveQueueViewModelTests: XCTestCase {
             salonName: "Royal Nail & Spa",
             shiftState: shift,
             furnitureStore: nil,
-            characterCache: nil
+            characterCache: nil,
+            isEphemeral: true
         )
         vm.bellChimeEnabled = false
 
@@ -58,7 +59,7 @@ final class LiveQueueViewModelTests: XCTestCase {
         var shift = ShiftState()
         shift.technicians["t1"] = QueuedTechnician(id: "t1", displayName: "Lynn", presetId: "tech_f_02")
 
-        let vm = LiveQueueViewModel(shiftState: shift, furnitureStore: nil, characterCache: nil)
+        let vm = LiveQueueViewModel(shiftState: shift, furnitureStore: nil, characterCache: nil, isEphemeral: true)
         vm.bellChimeEnabled = false
         vm.clockIn(techId: "t1", now: Date(timeIntervalSince1970: 1_000))
 
@@ -78,7 +79,7 @@ final class LiveQueueViewModelTests: XCTestCase {
     func testSaveCustomServiceDeduplicatesCaseInsensitively() {
         var shift = ShiftState()
         shift.technicians["t1"] = QueuedTechnician(id: "t1", displayName: "Bebe", presetId: "tech_f_01")
-        let vm = LiveQueueViewModel(shiftState: shift, furnitureStore: nil, characterCache: nil)
+        let vm = LiveQueueViewModel(shiftState: shift, furnitureStore: nil, characterCache: nil, isEphemeral: true)
         vm.bellChimeEnabled = false
         vm.clockIn(techId: "t1")
 
@@ -124,5 +125,34 @@ final class LiveQueueViewModelTests: XCTestCase {
 
         vm.clockIn(techId: "t1", now: Date(timeIntervalSince1970: 1_000))
         XCTAssertTrue(vm.hasClockedInTechnician)
+    }
+
+    func testExactActiveTechnicianCountZeroAndConfiguredTimezoneClockIn() {
+        let emptyVM = LiveQueueViewModel(shiftState: ShiftState(), furnitureStore: nil, characterCache: nil, isEphemeral: true)
+        emptyVM.bellChimeEnabled = false
+        XCTAssertEqual(emptyVM.activeTechnicianCount, 0)
+
+        var shift = ShiftState()
+        shift.lateRule = LateRuleConfig(enabled: true, graceMinutes: 30)
+        shift.salonHoursByDay[3] = DailySalonHours(isOpen: true, openMinutes: 540, closeMinutes: 1140) // Wed 09:00-19:00
+        shift.technicians["early"] = QueuedTechnician(id: "early", displayName: "Early", presetId: "tech_f_01")
+        shift.technicians["late"] = QueuedTechnician(id: "late", displayName: "Late", presetId: "tech_f_02")
+
+        let vm = LiveQueueViewModel(shiftState: shift, furnitureStore: nil, characterCache: nil, isEphemeral: true)
+        vm.bellChimeEnabled = false
+        vm.timezoneIdentifier = "America/Los_Angeles"
+        XCTAssertEqual(vm.activeTechnicianCount, 2)
+
+        // Wed Dec 16, 2026 09:05 PST = 17:05 UTC (on time)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let onTimeDate = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 5))!
+        let lateDate = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 45))!
+
+        vm.clockIn(techId: "early", now: onTimeDate)
+        vm.clockIn(techId: "late", now: lateDate)
+
+        XCTAssertFalse(vm.shiftState.technicians["early"]?.isLateActive ?? true)
+        XCTAssertTrue(vm.shiftState.technicians["late"]?.isLateActive ?? false)
     }
 }

@@ -274,9 +274,11 @@ public enum EntitlementStateMachine {
                     return snapshot.tier
                 } else {
                     exhaustGrace(&cache, at: onlineNow)
+                    cache.storeVerifiedTier = .free
                     return .free
                 }
             } else {
+                cache.storeVerifiedTier = .free
                 return .free
             }
         }
@@ -407,6 +409,17 @@ public enum EntitlementStateMachine {
         }
 
         let resolvedStoreTier = resolveOfflineStoreCache(cache: &cache, now: effectiveNow)
+
+        // Ensure paid salons cannot stay paid indefinitely offline when the store cache already resolved to Free
+        // (e.g. grace exhausted or store expiration anchor already set from a prior check).
+        if resolvedStoreTier == .free &&
+           salonState.isInitializedSalon &&
+           salonState.currentTier.isPaid &&
+           salonState.pendingDowngradeTier == nil &&
+           downgradeOutcome == nil {
+            downgradeOutcome = executeSharedDowngradeRule(targetTier: .free, cache: &cache, salonState: &salonState)
+        }
+
         let banners = buildBanners(cache: cache, salonState: salonState, isOffline: true, effectiveNow: effectiveNow)
         return EntitlementTransitionResult(
             resolvedStoreTier: resolvedStoreTier,
@@ -548,7 +561,8 @@ public enum EntitlementStateMachine {
             }
         }
 
-        if cache.billingRetryOrGraceState == .subscribed && !cache.willAutoRenew {
+        let isShowingOfflineVerification = banners.contains(.offlineVerificationRequired)
+        if cache.billingRetryOrGraceState == .subscribed && !cache.willAutoRenew && !isShowingOfflineVerification {
             banners.append(
                 .autoRenewOffNotice(
                     expirationTimestamp: cache.expectedPeriodExpirationTimestamp,

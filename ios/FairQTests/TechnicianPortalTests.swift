@@ -4,35 +4,30 @@ import XCTest
 
 @MainActor
 final class TechnicianPortalTests: XCTestCase {
-    private final class MutableClock: ClockProviding, @unchecked Sendable {
-        var wall: Date
-        var mono: TimeInterval
-        var bootId: String = "boot-test"
+    private var tempDirs: [URL] = []
 
-        init(wall: Date = Date(timeIntervalSince1970: 1_750_000_000), mono: TimeInterval = 500) {
-            self.wall = wall
-            self.mono = mono
+    override func tearDownWithError() throws {
+        for dir in tempDirs where FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.removeItem(at: dir)
         }
-
-        var nowWallClock: Date { wall }
-        var monotonicUptimeSeconds: TimeInterval { mono }
-        var bootSessionId: String { bootId }
+        tempDirs.removeAll()
     }
 
     private func makeTempDB() throws -> DatabaseManager {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fairq_t10_\(UUID().uuidString)")
+        tempDirs.append(dir)
         return try DatabaseManager(directoryURL: dir)
     }
 
     private func makeTestFixture(
-        clock: MutableClock = MutableClock(),
+        clock: MockTestClock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_750_000_000), monotonic: 500, bootSessionId: "boot-test"),
         tier: SubscriptionTier = .free,
         uniformMode: UniformMode = .presetColors,
         onMutation: (() -> Void)? = nil
     ) throws -> (LiveQueueViewModel, TechnicianPortalViewModel, DatabaseManager) {
         let db = try makeTempDB()
         let authService = AuthService(
-            keychain: KeychainStore(servicePrefix: "com.fairq.tests.t10.\(UUID().uuidString)"),
+            keychain: MockKeychainStore(),
             clock: clock,
             pbkdf2Iterations: 1_000
         )
@@ -192,7 +187,7 @@ final class TechnicianPortalTests: XCTestCase {
     // MARK: - 5. My Records (30 / 60 / 90 Days, Split Ledger > 0, Dynamic Localization)
 
     func testMyRecords30_60_90DayWindowsSplitLedgerAndLocalization() throws {
-        let clock = MutableClock(wall: Date(timeIntervalSince1970: 1_750_000_000))
+        let clock = MockTestClock(wallClock: Date(timeIntervalSince1970: 1_750_000_000), monotonic: 500, bootSessionId: "boot-test")
         let (liveQueue, portal, _) = try makeTestFixture(clock: clock)
         portal.authenticatedTechId = "t1"
 

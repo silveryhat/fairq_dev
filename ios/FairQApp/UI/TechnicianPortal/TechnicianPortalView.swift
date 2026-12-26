@@ -109,7 +109,7 @@ public struct TechnicianAvatarPickerView: View {
                     }
 
                     if viewModel.eligibleTechnicians.isEmpty {
-                        Text("No technicians available.")
+                        Text(localization.string(for: "portal.picker.empty"))
                             .font(.subheadline)
                             .foregroundColor(FairQTheme.espressoSecondary)
                             .padding(.top, 20)
@@ -344,7 +344,7 @@ private struct AuthenticatedTechnicianPortalView: View {
 
                             HStack(spacing: 10) {
                                 TextField(localization.string(for: "portal.profile.display_name"), text: $draftDisplayName)
-                                    .disableAutocorrection(true)
+                                    .autocorrectionDisabled(true)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 10)
                                     .background(FairQTheme.ivoryBackground)
@@ -583,12 +583,16 @@ private struct AuthenticatedTechnicianPortalView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(FairQTheme.borderWarm, lineWidth: 1))
     }
 
-    private func formattedTimestamp(_ ms: Int64) -> String {
-        let date = Date(timeIntervalSince1970: Double(ms) / 1000.0)
+    private static let recordDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private func formattedTimestamp(_ ms: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(ms) / 1000.0)
+        return Self.recordDateFormatter.string(from: date)
     }
 }
 
@@ -724,7 +728,7 @@ private struct AnimatedPresetPreviewView: View {
             } else if reduceMotion || prebuiltFrames.count == 1 {
                 staticFrameCanvas(frame: prebuiltFrames[0])
             } else {
-                TimelineView(.periodic(from: startDate, by: 1.0 / 24.0)) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / min(12.0, max(1.0, fps)), paused: reduceMotion || prebuiltFrames.count <= 1)) { context in
                     Canvas { canvasContext, size in
                         let elapsed = max(0, context.date.timeIntervalSince(startDate))
                         let idx = Int(elapsed * fps) % prebuiltFrames.count
@@ -779,7 +783,7 @@ private struct AnimatedPresetPreviewView: View {
         for idx in 0..<max(1, sheet.frameCount) {
             if let raw = sheet.croppedFrame(at: idx) {
                 if uniformMode == .salonUniform {
-                    let key = "\(presetId)_\(anim)_se_\(idx)_\(uniformColorHex)"
+                    let key = "\(presetId)_\(anim)_se_\(idx)"
                     let tinted = UniformTintProcessor.tintedClothingImage(
                         from: raw,
                         uniformHex: uniformColorHex,

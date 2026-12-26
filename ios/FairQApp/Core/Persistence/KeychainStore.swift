@@ -19,7 +19,6 @@ public enum KeychainCategoryAKey: String, CaseIterable, Sendable {
 
 /// Keys belonging to Category (B): Device-Local Salon State.
 public enum KeychainCategoryBKey: String, CaseIterable, Sendable {
-    case failedAttemptsJSON = "failed_attempts_json"
     case lockoutStateJSON = "lockout_state_json"
     case lastUnlockedDate = "last_unlocked_date"
     case biometricsEnabled = "biometrics_enabled"
@@ -33,6 +32,7 @@ public enum KeychainCategoryCKey: String, CaseIterable, Sendable {
     case expectedPeriodExpirationDate = "expected_period_expiration_date"
     case billingRetryOrGraceState = "billing_retry_or_grace_state"
     case grandfatheredProductId = "grandfathered_product_id"
+    case willAutoRenew = "will_auto_renew"
     case lastSeenMonotonicTimestamp = "last_seen_monotonic_timestamp"
     case billingRetryStartedAt = "billing_retry_started_at"
     case restoreDate = "restore_date"
@@ -84,10 +84,72 @@ public extension KeychainStoring {
         try purge(category: .portableA)
         try purge(category: .deviceLocalB)
     }
+
+    /// Loads device-local Category (C) Store Entitlement Cache & anti-tamper anchors from Keychain.
+    func loadCategoryCEntitlementCache() throws -> CategoryCEntitlementCache {
+        func readOptionalDouble(_ key: KeychainCategoryCKey) throws -> TimeInterval? {
+            guard let raw = try get(key) else { return nil }
+            return TimeInterval(raw)
+        }
+
+        let tier = try get(.storeVerifiedTier).flatMap(SubscriptionTier.init(rawValue:)) ?? .free
+        let exp = try readOptionalDouble(.expectedPeriodExpirationDate)
+        let retryOrGrace = try get(.billingRetryOrGraceState).flatMap(StoreEntitlementStatus.init(rawValue:)) ?? .none
+        let grandfathered = try get(.grandfatheredProductId)
+        let willAutoRenew = try get(.willAutoRenew).map { $0 != "false" } ?? true
+        let lastSeen = try readOptionalDouble(.lastSeenMonotonicTimestamp) ?? 0
+        let retryStarted = try readOptionalDouble(.billingRetryStartedAt)
+        let restoreDate = try readOptionalDouble(.restoreDate)
+        let lastExpired = try readOptionalDouble(.lastStoreExpiredAt)
+        let graceExhausted = try readOptionalDouble(.entitlementGraceExhaustedAt)
+
+        return CategoryCEntitlementCache(
+            storeVerifiedTier: tier,
+            expectedPeriodExpirationTimestamp: exp,
+            billingRetryOrGraceState: retryOrGrace,
+            grandfatheredProductId: grandfathered,
+            willAutoRenew: willAutoRenew,
+            lastSeenTimestamp: lastSeen,
+            billingRetryStartedAt: retryStarted,
+            restoreDate: restoreDate,
+            lastStoreExpiredAt: lastExpired,
+            entitlementGraceExhaustedAt: graceExhausted
+        )
+    }
+
+    /// Persists device-local Category (C) Store Entitlement Cache & anti-tamper anchors to Keychain.
+    func saveCategoryCEntitlementCache(_ cache: CategoryCEntitlementCache) throws {
+        func writeOptionalString(_ value: String?, for key: KeychainCategoryCKey) throws {
+            if let value, !value.isEmpty {
+                try set(value, for: key)
+            } else {
+                try removeValue(category: .entitlementC, key: key.rawValue)
+            }
+        }
+        func writeOptionalDouble(_ value: TimeInterval?, for key: KeychainCategoryCKey) throws {
+            if let value, value.isFinite {
+                try set(String(value), for: key)
+            } else {
+                try removeValue(category: .entitlementC, key: key.rawValue)
+            }
+        }
+
+        try set(cache.storeVerifiedTier.rawValue, for: .storeVerifiedTier)
+        try writeOptionalDouble(cache.expectedPeriodExpirationTimestamp, for: .expectedPeriodExpirationDate)
+        try set(cache.billingRetryOrGraceState.rawValue, for: .billingRetryOrGraceState)
+        try writeOptionalString(cache.grandfatheredProductId, for: .grandfatheredProductId)
+        try set(cache.willAutoRenew ? "true" : "false", for: .willAutoRenew)
+        try writeOptionalDouble(cache.lastSeenTimestamp > 0 ? cache.lastSeenTimestamp : nil, for: .lastSeenMonotonicTimestamp)
+        try writeOptionalDouble(cache.billingRetryStartedAt, for: .billingRetryStartedAt)
+        try writeOptionalDouble(cache.restoreDate, for: .restoreDate)
+        try writeOptionalDouble(cache.lastStoreExpiredAt, for: .lastStoreExpiredAt)
+        try writeOptionalDouble(cache.entitlementGraceExhaustedAt, for: .entitlementGraceExhaustedAt)
+    }
 }
 
 public enum KeychainStoreError: Error, Equatable {
     case encodingFailed
+    case corruptUTF8Data
     case unexpectedStatus(OSStatus)
 }
 
@@ -134,6 +196,14 @@ public final class KeychainStore: KeychainStoring, @unchecked Sendable {
         addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
         let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        if addStatus == errSecDuplicateItem {
+            // Handle concurrent first-write race between SecItemUpdate and SecItemAdd.
+            let retryStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            guard retryStatus == errSecSuccess else {
+                throw KeychainStoreError.unexpectedStatus(retryStatus)
+            }
+            return
+        }
         guard addStatus == errSecSuccess else {
             throw KeychainStoreError.unexpectedStatus(addStatus)
         }
@@ -156,7 +226,10 @@ public final class KeychainStore: KeychainStoring, @unchecked Sendable {
         guard status == errSecSuccess, let data = result as? Data else {
             throw KeychainStoreError.unexpectedStatus(status)
         }
-        return String(data: data, encoding: .utf8)
+        guard let decoded = String(data: data, encoding: .utf8) else {
+            throw KeychainStoreError.corruptUTF8Data
+        }
+        return decoded
     }
 
     public func removeValue(category: KeychainCategory, key: String) throws {

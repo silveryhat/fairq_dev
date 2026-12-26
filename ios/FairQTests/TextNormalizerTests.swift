@@ -34,6 +34,11 @@ final class TextNormalizerTests: XCTestCase {
             TextNormalizer.canonicalizeRecoveryKey("  9x0y-1z2w  "),
             "9X0Y1Z2W"
         )
+        // Strips Unicode em-dash/en-dash & newlines from pasted keys
+        XCTAssertEqual(
+            TextNormalizer.canonicalizeRecoveryKey("ab12\u{2014}cd34\nef56\u{2013}gh78"),
+            "AB12CD34EF56GH78"
+        )
     }
 
     func testRecoveryKeyBlankOrOnlySeparatorsReturnsNil() {
@@ -43,6 +48,7 @@ final class TextNormalizerTests: XCTestCase {
     func testParsePriceCentsValidAndInvalidInputs() {
         XCTAssertEqual(TextNormalizer.parsePriceCents("35"), 3500)
         XCTAssertEqual(TextNormalizer.parsePriceCents("$40.5"), 4050)
+        XCTAssertEqual(TextNormalizer.parsePriceCents("$ 40.00"), 4000)
         XCTAssertEqual(TextNormalizer.parsePriceCents(" 1,250.75 "), 125_075)
         XCTAssertEqual(TextNormalizer.parsePriceCents(".50"), 50)
         XCTAssertEqual(TextNormalizer.parsePriceCents("0"), 0)
@@ -50,6 +56,8 @@ final class TextNormalizerTests: XCTestCase {
         XCTAssertNil(TextNormalizer.parsePriceCents(""))
         XCTAssertNil(TextNormalizer.parsePriceCents("abc"))
         XCTAssertNil(TextNormalizer.parsePriceCents("-10"))
+        XCTAssertNil(TextNormalizer.parsePriceCents("35,50"))
+        XCTAssertNil(TextNormalizer.parsePriceCents("4$5"))
         XCTAssertNil(TextNormalizer.parsePriceCents("12.3.4"))
         XCTAssertNil(TextNormalizer.parsePriceCents("12.345"))
         XCTAssertNil(TextNormalizer.parsePriceCents("999999"))

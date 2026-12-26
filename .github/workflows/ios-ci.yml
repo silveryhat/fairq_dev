@@ -22,6 +22,7 @@ on:
     branches: [ main ]
     paths:
       - "ios/**"
+      - "shared/Assets/**"
       - "shared/Localization/**"
       - "shared/Fonts/**"
       - "shared/test_vectors/**"
@@ -30,10 +31,15 @@ on:
     branches: [ main ]
     paths:
       - "ios/**"
+      - "shared/Assets/**"
       - "shared/Localization/**"
       - "shared/Fonts/**"
       - "shared/test_vectors/**"
       - ".github/workflows/ios-ci.yml"
+
+concurrency:
+  group: ios-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -43,11 +49,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Cache XcodeGen
+        id: cache-xcodegen
+        uses: actions/cache@v4
+        with:
+          path: /tmp/xg
+          key: xcodegen-${{ runner.os }}-v1
+
       - name: Install XcodeGen (prebuilt)
         run: |
-          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
-          unzip -qo /tmp/xcodegen.zip -d /tmp/xg
+          if [ ! -x /tmp/xg/xcodegen/bin/xcodegen ]; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp/xg
+          fi
           echo "/tmp/xg/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: ios/.spm-cache
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
 
       - name: Generate Xcode project
         working-directory: ios
@@ -56,13 +79,32 @@ jobs:
       - name: Select available iOS Simulator
         id: sim
         run: |
-          DEST=$(xcrun simctl list devices available | grep -E "iPad|iPhone" | head -n 1 | sed -E 's/.*\(([A-F0-9-]+)\).*/id=\1/')
-          if [ -z "$DEST" ]; then
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devs in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              nums = tuple(int(x) for x in re.findall(r"\d+", runtime))
+              for d in devs:
+                  if not d.get("isAvailable", False):
+                      continue
+                  name = d.get("name", "")
+                  if "iPhone" in name or "iPad" in name:
+                      is_ipad = 1 if "iPad" in name else 0
+                      candidates.append((nums, is_ipad, name, d["udid"]))
+          if not candidates:
+              sys.exit(1)
+          candidates.sort(reverse=True)
+          print(candidates[0][3])
+          ')
+          if [ -z "$UDID" ]; then
             echo "No available iOS Simulator found"
             exit 1
           fi
-          echo "destination=platform=iOS Simulator,$DEST" >> "$GITHUB_OUTPUT"
-          echo "Using destination: platform=iOS Simulator,$DEST"
+          echo "destination=platform=iOS Simulator,id=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using destination: platform=iOS Simulator,id=$UDID"
 
       - name: Build and run XCTest suite
         working-directory: ios
@@ -70,6 +112,7 @@ jobs:
           xcodebuild test \
             -project FairQApp.xcodeproj \
             -scheme FairQApp \
+            -clonedSourcePackagesDirPath .spm-cache \
             -destination "${{ steps.sim.outputs.destination }}"
 
       - name: Archive unsigned device build
@@ -80,6 +123,7 @@ jobs:
             -project FairQApp.xcodeproj \
             -scheme FairQApp \
             -configuration Release \
+            -clonedSourcePackagesDirPath .spm-cache \
             -destination "generic/platform=iOS" \
             -archivePath build/FairQApp.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
@@ -93,7 +137,7 @@ jobs:
           mkdir -p build/Payload
           cp -R build/FairQApp.xcarchive/Products/Applications/FairQApp.app build/Payload/
           cd build
-          zip -r FairQApp-unsigned.ipa Payload
+          zip -rq FairQApp-unsigned.ipa Payload
 
       - name: Upload unsigned .ipa artifact
         if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}

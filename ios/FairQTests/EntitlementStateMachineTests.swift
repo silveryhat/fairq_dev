@@ -1,21 +1,6 @@
 import XCTest
 @testable import FairQApp
 
-private final class MockStoreAdapter: StoreAdapter, @unchecked Sendable {
-    var products: [StoreProductInfo] = [
-        StoreProductInfo(productId: FairQProductIDs.standardMonthly, tier: .standard, displayName: "Standard", displayPrice: "$12.00", hasIntroOffer: true),
-        StoreProductInfo(productId: FairQProductIDs.proMonthly, tier: .pro, displayName: "Pro", displayPrice: "$18.00", hasIntroOffer: true)
-    ]
-    var fetchResult: StoreFetchResult = .unreachable
-    var restoreResult: StoreFetchResult = .unreachable
-    var purchaseResult: StorePurchaseResult = .userCancelled
-
-    func fetchProducts() async throws -> [StoreProductInfo] { products }
-    func queryCurrentEntitlement() async -> StoreFetchResult { fetchResult }
-    func restorePurchases() async -> StoreFetchResult { restoreResult }
-    func purchase(productId: String) async -> StorePurchaseResult { purchaseResult }
-}
-
 final class EntitlementStateMachineTests: XCTestCase {
     private let t0: TimeInterval = 1_800_000_000
     private let hour: TimeInterval = 3600
@@ -210,9 +195,10 @@ final class EntitlementStateMachineTests: XCTestCase {
     }
 
     func testMockStoreAdapterBoundaryIntegration() async throws {
-        let adapter = MockStoreAdapter()
+        let adapter = MockTestStoreAdapter()
         let products = try await adapter.fetchProducts()
         XCTAssertEqual(products.map(\.tier), [.standard, .pro])
+        XCTAssertEqual(products.map(\.displayPrice), ["$8.00", "$15.00"])
 
         adapter.fetchResult = .online(
             StoreEntitlementSnapshot(
@@ -231,5 +217,21 @@ final class EntitlementStateMachineTests: XCTestCase {
         } else {
             XCTFail("Expected online store snapshot")
         }
+    }
+
+    func testOfflineCheckDowngradesPaidSalonWhenGraceAlreadyExhausted() {
+        var cache = CategoryCEntitlementCache(
+            storeVerifiedTier: .free,
+            lastSeenTimestamp: t0,
+            entitlementGraceExhaustedAt: t0 - day
+        )
+        var salon = SalonEntitlementState(currentTier: .pro, technicians: makeTechs(count: 6, clockedInCount: 0))
+
+        let res = EntitlementStateMachine.applyOfflineCheck(cache: &cache, salonState: &salon, now: t0 + day)
+        XCTAssertEqual(res.resolvedStoreTier, .free)
+        XCTAssertEqual(res.effectiveSalonTier, .free)
+        XCTAssertEqual(salon.currentTier, .free)
+        XCTAssertEqual(salon.activeTechnicianCount, 5)
+        XCTAssertTrue(res.freeTierAdsEnabled)
     }
 }

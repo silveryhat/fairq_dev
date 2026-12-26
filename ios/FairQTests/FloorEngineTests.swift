@@ -41,7 +41,17 @@ final class FloorEngineTests: XCTestCase {
             ("plant_potted_broadleaf", .se),
             ("pedicure_side_caddy", .sw),
             ("fish_tank_cabinet_base", .se),
-            ("aquarium_plant_cluster", .se)
+            ("aquarium_plant_cluster", .se),
+            ("altar_ong_dia_rosewood", .se),
+            ("altar_ong_dia_honey_oak", .se),
+            ("altar_ong_dia_cream_walnut", .se),
+            ("fountain_zen_bamboo", .sw),
+            ("fountain_lotus_ceramic", .sw),
+            ("fountain_terracotta_urn", .sw),
+            ("fountain_japanese_zen", .sw),
+            ("fountain_karesansui_waterfall", .sw),
+            ("fountain_chinese_bamboo", .sw),
+            ("fountain_spinning_ball", .sw)
         ]
         for (id, angle) in decorIds {
             XCTAssertNotNil(store.sprite(id: id, angle: angle), "Expected decor sprite \(id) (\(angle.rawValue)) to load")
@@ -178,5 +188,66 @@ final class FloorEngineTests: XCTestCase {
             let nearestPlantDist = plantUs.map { abs(fish.x - $0) }.min() ?? 1.0
             XCTAssertLessThanOrEqual(nearestPlantDist, 0.12)
         }
+    }
+
+    func testCharacterCacheCoreLRUBoundAndUnusedPresetEviction() throws {
+        guard let assetsURL = Bundle.main.url(forResource: "Assets", withExtension: nil) else {
+            XCTFail("Assets folder not found in main bundle")
+            return
+        }
+        let cache = try CharacterSpriteSheetCache(
+            assetsRootURL: assetsURL,
+            maxTapReactionEntries: 3,
+            maxCoreTechEntries: 2
+        )
+
+        let s1 = try XCTUnwrap(cache.techSheet(presetId: "tech_f_01", anim: "idle", angle: .se))
+        let s2 = try XCTUnwrap(cache.techSheet(presetId: "tech_f_02", anim: "idle", angle: .se))
+        let s3 = try XCTUnwrap(cache.techSheet(presetId: "tech_f_03", anim: "idle", angle: .se))
+        XCTAssertEqual(s1.frames.count, s1.frameCount)
+        XCTAssertEqual(s2.frames.count, s2.frameCount)
+        XCTAssertEqual(s3.frames.count, s3.frameCount)
+        XCTAssertEqual(cache.cachedCoreTechCount, 2)
+
+        cache.evictUnusedTechPresets(keeping: ["tech_f_03"])
+        XCTAssertEqual(cache.cachedCoreTechCount, 1)
+    }
+
+    func testSalonFloorLayoutPro25AisleClearanceRoamNodesAndMemoization() {
+        let a = SalonFloorLayout.build(activeTechnicianCount: 25)
+        let b = SalonFloorLayout.build(activeTechnicianCount: 25)
+        XCTAssertEqual(a, b)
+
+        // Node 5 (Aquarium NE / Waiting entrance) and Node 8 (Waiting Area West) must be cleanly separated (> 40pt)
+        XCTAssertGreaterThan(a.roamNodes.count, 8)
+        let dist5to8 = hypot(a.roamNodes[8].x - a.roamNodes[5].x, a.roamNodes[8].y - a.roamNodes[5].y)
+        XCTAssertGreaterThan(dist5to8, 40.0)
+
+        // Zero or negative counts clamp gracefully without trapping in StationAssignmentMap
+        var map = StationAssignmentMap()
+        XCTAssertNil(map.seat(techId: "t1", stationType: .nailDesk, nailStationCount: 0, pedicureChairCount: 0))
+    }
+
+    func testAquariumFutureTimestampPruningAndThreadSafety() {
+        let sim = AquariumSimulation()
+        let futureTime: TimeInterval = 50_000
+        XCTAssertTrue(sim.feed(at: futureTime))
+        // Clock jumps backward -> future timestamps must be pruned so feeding works immediately
+        let earlierTime: TimeInterval = 10_000
+        XCTAssertEqual(sim.remainingFeedingsInCurrentHour(now: earlierTime), AquariumSimulation.maxFeedingsPerHour)
+        XCTAssertTrue(sim.feed(at: earlierTime))
+
+        let group = DispatchGroup()
+        for _ in 0..<4 {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                for _ in 0..<20 {
+                    sim.step(dt: 0.05)
+                    _ = sim.fishes.count
+                }
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
     }
 }

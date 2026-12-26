@@ -470,4 +470,54 @@ final class QueueEngineTests: XCTestCase {
         XCTAssertEqual(outB.reanchoredLastResetDate, "2026-12-16")
         XCTAssertNil(outB.updatedLastUnlockedDate) // Daily Lock stays engaged!
     }
+
+    func testTransferServicesIsAtomicOnInvalidSplitAmount() throws {
+        var state = makeOpenState()
+        try FairTurnQueueEngine.clockIn(techId: "t1", dayOfWeek: 3, localMinutesSinceMidnight: 540, nowMs: 1000, state: &state)
+        try FairTurnQueueEngine.clockIn(techId: "t2", dayOfWeek: 3, localMinutesSinceMidnight: 541, nowMs: 1100, state: &state)
+        try FairTurnQueueEngine.assignServices(
+            to: "t1",
+            items: [
+                AssignServiceInput(id: "svc-1", serviceName: "Mani", priceCents: 2500),
+                AssignServiceInput(id: "svc-2", serviceName: "Pedi", priceCents: 3500)
+            ],
+            sameClient: true,
+            nowMs: 2000,
+            state: &state
+        )
+
+        let before = state
+        // svc-1 split valid (10 <= 25), svc-2 split invalid (999 > 35) -> must throw AND leave `state` completely unchanged!
+        XCTAssertThrowsError(
+            try FairTurnQueueEngine.transferServices(
+                serviceIds: ["svc-1", "svc-2"],
+                from: "t1",
+                to: "t2",
+                keptTenthsByServiceId: ["svc-1": 10, "svc-2": 999],
+                state: &state
+            )
+        ) { error in
+            XCTAssertEqual(error as? QueueEngineError, .invalidSplitAmount)
+        }
+        XCTAssertEqual(state, before)
+    }
+
+    func testModifyAddRejectsOnBreakTechnician() throws {
+        var state = makeOpenState()
+        try FairTurnQueueEngine.clockIn(techId: "t1", dayOfWeek: 3, localMinutesSinceMidnight: 540, nowMs: 1000, state: &state)
+        try FairTurnQueueEngine.goOnBreak(techId: "t1", remark: .onBreak, nowMs: 2000, state: &state)
+
+        XCTAssertThrowsError(
+            try FairTurnQueueEngine.modifyAdd(
+                to: "t1",
+                items: [AssignServiceInput(serviceName: "Polish Change", priceCents: 1500)],
+                targetClientGroupId: nil,
+                nowMs: 3000,
+                state: &state
+            )
+        ) { error in
+            XCTAssertEqual(error as? QueueEngineError, .technicianNotClockedIn)
+        }
+        XCTAssertEqual(state.technicians["t1"]?.queueState, .onBreak)
+    }
 }

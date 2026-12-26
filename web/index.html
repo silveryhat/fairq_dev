@@ -161,7 +161,7 @@
                   <path d="M18 23.2C22.4 21.8 25.4 17.8 25.5 13.8C22.2 14.5 19.5 18 18 23.2Z" fill="#6F998E" opacity="0.72"/>
                 </svg>
               </span>
-              <span class="kiosk-salon-name" data-i18n="demo.salon_name">Lotus Nail &amp; Spa (Demo)</span>
+              <span class="kiosk-salon-name" data-i18n="demo.salon_name">Lotus Nail &amp; Spa</span>
             </div>
 
             <div class="kiosk-topbar-right">
@@ -179,6 +179,48 @@
                 <span data-i18n="demo.reset">Reset</span>
               </button>
             </div>
+          </div>
+
+          <!-- Decor Customization Strip -->
+          <div class="demo-customize-bar" aria-label="Salon decor customization">
+            <label class="select-field">
+              <span data-i18n="demo.custom.tile">Floor Tile</span>
+              <select id="demo-floor-tile">
+                <option value="oak_plank" data-i18n="tile.oak_plank">Warm Oak</option>
+                <option value="cream_marble" data-i18n="tile.cream_marble">Cream Marble</option>
+                <option value="blush_checker" data-i18n="tile.blush_checker">Blush &amp; Cream Checker</option>
+                <option value="slate_porcelain" data-i18n="tile.slate_porcelain">Slate Porcelain</option>
+                <option value="sage_ceramic" data-i18n="tile.sage_ceramic">Sage Ceramic</option>
+                <option value="travertine_sand" data-i18n="tile.travertine_sand" selected>Travertine Sand</option>
+              </select>
+            </label>
+            <label class="select-field">
+              <span data-i18n="demo.custom.slats">Wall Slats</span>
+              <select id="demo-wall-slats">
+                <option value="warm_oak" data-i18n="slat.warm_oak">Warm Oak</option>
+                <option value="space_gray" data-i18n="slat.space_gray">Space Gray</option>
+                <option value="sage_green" data-i18n="slat.sage_green" selected>Sage Green</option>
+                <option value="warm_beige" data-i18n="slat.warm_beige">Warm Beige</option>
+              </select>
+            </label>
+            <label class="select-field">
+              <span data-i18n="demo.custom.fountain">Water Fountain</span>
+              <select id="demo-fountain">
+                <option value="zen_bamboo" data-i18n="fountain.zen_bamboo" selected>Zen Stone &amp; Bamboo</option>
+                <option value="lotus_ceramic" data-i18n="fountain.lotus_ceramic">Cream Ceramic Lotus</option>
+                <option value="terracotta_urn" data-i18n="fountain.terracotta_urn">Terracotta Spa Urn</option>
+                <option value="none" data-i18n="common.hidden">Hidden</option>
+              </select>
+            </label>
+            <label class="select-field">
+              <span data-i18n="demo.custom.altar">Ông Địa Altar</span>
+              <select id="demo-altar">
+                <option value="honey_oak" data-i18n="altar.honey_oak" selected>Warm Honey Oak</option>
+                <option value="rosewood" data-i18n="altar.rosewood">Classic Rosewood</option>
+                <option value="cream_walnut" data-i18n="altar.cream_walnut">Cream &amp; Walnut</option>
+                <option value="none" data-i18n="common.hidden">Hidden</option>
+              </select>
+            </label>
           </div>
 
           <!-- Split Workspace: 2.5D Salon Floor (Left) + Live Queue Roster (Right) -->
@@ -225,7 +267,7 @@
           <div class="closing-cta-copy">
             <h2 class="section-title" data-i18n="cta.title">Bring calm, fair turns to your front desk</h2>
             <p class="closing-cta-subtitle" data-i18n="cta.subtitle">
-              Start with your whole team in under two minutes—bilingual in English and Vietnamese, 100% offline-ready, and free for up to 4 technicians.
+              Start with your whole team in under two minutes—bilingual in English and Vietnamese, 100% offline-ready, and free for up to 5 technicians.
             </p>
           </div>
           <div class="closing-cta-actions">
@@ -423,7 +465,7 @@
               <span class="faq-icon" aria-hidden="true"></span>
             </button>
             <div class="faq-panel" hidden>
-              <p data-i18n="faq.a10">It is free to start with up to 4 technicians—no credit card needed. You only upgrade if you have a bigger team.</p>
+              <p data-i18n="faq.a10">It is free to start with up to 5 technicians—no credit card needed. You only upgrade if you have a bigger team.</p>
             </div>
           </div>
         </div>
@@ -534,7 +576,7 @@
   <!-- App Store Placeholder Toast -->
   <div class="page-toast" id="page-toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="demo.js?v=7"></script>
-  <script type="module" src="flip3d.js?v=7"></script>
+  <script type="module" src="demo.js?v=8"></script>
+  <script type="module" src="flip3d.js?v=8"></script>
 </body>
 </html>

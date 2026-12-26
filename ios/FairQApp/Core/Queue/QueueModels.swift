@@ -46,6 +46,10 @@ public struct QueuedTechnician: Identifiable, Codable, Equatable, Sendable {
     public var breakStartedAtMs: Int64?
     public var breakRemark: BreakRemark?
 
+    /// Persistent hire/creation metadata used for deterministic downgrade/auto-unlock ordering (`ORDER BY created_at ASC, id ASC`).
+    public var createdAtMs: Int64
+    public var creationSeq: Int
+
     // Late Rule tracking
     public var isLateActive: Bool
     public var latePermanentlyCleared: Bool
@@ -65,6 +69,8 @@ public struct QueuedTechnician: Identifiable, Codable, Equatable, Sendable {
         sequenceId: Int = 0,
         breakStartedAtMs: Int64? = nil,
         breakRemark: BreakRemark? = nil,
+        createdAtMs: Int64 = 0,
+        creationSeq: Int = 0,
         isLateActive: Bool = false,
         latePermanentlyCleared: Bool = false,
         lateSinceMs: Int64? = nil,
@@ -82,11 +88,43 @@ public struct QueuedTechnician: Identifiable, Codable, Equatable, Sendable {
         self.sequenceId = sequenceId
         self.breakStartedAtMs = breakStartedAtMs
         self.breakRemark = breakRemark
+        self.createdAtMs = createdAtMs
+        self.creationSeq = creationSeq
         self.isLateActive = isLateActive
         self.latePermanentlyCleared = latePermanentlyCleared
         self.lateSinceMs = lateSinceMs
         self.earlyBlockerIds = earlyBlockerIds
         self.satisfiedBlockerIds = satisfiedBlockerIds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, presetId, activeStatus, isClockedIn, queueState
+        case turnPointsTenths, clockInTimeMs, sequenceId, breakStartedAtMs, breakRemark
+        case createdAtMs, creationSeq
+        case isLateActive, latePermanentlyCleared, lateSinceMs, earlyBlockerIds, satisfiedBlockerIds
+    }
+
+    /// Backward-compatible decoder: v1 `.fairqbackup` payloads omit `createdAtMs` and `creationSeq`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.displayName = try c.decode(String.self, forKey: .displayName)
+        self.presetId = try c.decode(String.self, forKey: .presetId)
+        self.activeStatus = try c.decode(TechnicianActiveStatus.self, forKey: .activeStatus)
+        self.isClockedIn = try c.decode(Bool.self, forKey: .isClockedIn)
+        self.queueState = try c.decode(TechnicianQueueState.self, forKey: .queueState)
+        self.turnPointsTenths = try c.decode(Int.self, forKey: .turnPointsTenths)
+        self.clockInTimeMs = try c.decodeIfPresent(Int64.self, forKey: .clockInTimeMs)
+        self.sequenceId = try c.decode(Int.self, forKey: .sequenceId)
+        self.breakStartedAtMs = try c.decodeIfPresent(Int64.self, forKey: .breakStartedAtMs)
+        self.breakRemark = try c.decodeIfPresent(BreakRemark.self, forKey: .breakRemark)
+        self.createdAtMs = try c.decodeIfPresent(Int64.self, forKey: .createdAtMs) ?? 0
+        self.creationSeq = try c.decodeIfPresent(Int.self, forKey: .creationSeq) ?? 0
+        self.isLateActive = try c.decode(Bool.self, forKey: .isLateActive)
+        self.latePermanentlyCleared = try c.decode(Bool.self, forKey: .latePermanentlyCleared)
+        self.lateSinceMs = try c.decodeIfPresent(Int64.self, forKey: .lateSinceMs)
+        self.earlyBlockerIds = try c.decode(Set<String>.self, forKey: .earlyBlockerIds)
+        self.satisfiedBlockerIds = try c.decode(Set<String>.self, forKey: .satisfiedBlockerIds)
     }
 
     public var hasUnsatisfiedEarlyBlockers: Bool {
@@ -228,9 +266,9 @@ public struct ShiftState: Codable, Equatable, Sendable {
 
     public init(
         shiftSessionId: String = "shift-1",
-        shiftDate: String = "2026-12-16",
-        lastResetDate: String = "2026-12-16",
-        lastUnlockedDate: String? = "2026-12-16",
+        shiftDate: String? = nil,
+        lastResetDate: String? = nil,
+        lastUnlockedDate: String? = nil,
         lateRule: LateRuleConfig = LateRuleConfig(),
         hoursByDay: [Int: SalonDayHours] = [:],
         technicians: [String: QueuedTechnician] = [:],
@@ -239,9 +277,12 @@ public struct ShiftState: Codable, Equatable, Sendable {
         nextServiceSequenceId: Int = 1,
         clockTamperingDetected: Bool = false
     ) {
+        let today = SystemClock().todayLocalDateString()
+        let resolvedShiftDate = shiftDate ?? today
+        let resolvedResetDate = lastResetDate ?? resolvedShiftDate
         self.shiftSessionId = shiftSessionId
-        self.shiftDate = shiftDate
-        self.lastResetDate = lastResetDate
+        self.shiftDate = resolvedShiftDate
+        self.lastResetDate = resolvedResetDate
         self.lastUnlockedDate = lastUnlockedDate
         self.lateRule = lateRule
         self.hoursByDay = hoursByDay

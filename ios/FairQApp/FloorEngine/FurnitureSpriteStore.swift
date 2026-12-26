@@ -94,14 +94,16 @@ public struct LoadedFurnitureSprite {
     public let flipX: Bool
 }
 
-/// Loads and caches `@1x/@2x/@3x` canonical furniture PNGs and `furniture_manifest.json`
-/// with zero per-frame PNG decoding.
+/// Loads and caches `@1x/@2x` canonical furniture PNGs and `furniture_manifest.json`
+/// with deduplicated image caching by canonical file path and memory-warning eviction.
 public final class FurnitureSpriteStore: @unchecked Sendable {
     public let manifest: FurnitureManifest
     private let assetsRootURL: URL
     private let preferredScale: Int
     private let lock = NSLock()
     private var cache: [String: LoadedFurnitureSprite] = [:]
+    private var imageCacheByFile: [String: CGImage] = [:]
+    private var memoryWarningObserver: NSObjectProtocol?
 
     public init(assetsRootURL: URL, preferredScale: Int = 2) throws {
         self.assetsRootURL = assetsRootURL
@@ -109,6 +111,19 @@ public final class FurnitureSpriteStore: @unchecked Sendable {
         let manifestURL = assetsRootURL.appendingPathComponent("furniture/furniture_manifest.json")
         let data = try Data(contentsOf: manifestURL)
         self.manifest = try JSONDecoder().decode(FurnitureManifest.self, from: data)
+        self.memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.evictAll()
+        }
+    }
+
+    deinit {
+        if let observer = memoryWarningObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     public static func fromMainBundle(bundle: Bundle = .main) throws -> FurnitureSpriteStore {
@@ -127,7 +142,10 @@ public final class FurnitureSpriteStore: @unchecked Sendable {
         }
         lock.unlock()
 
-        guard let asset = manifest.assets[id] else { return nil }
+        guard let asset = manifest.assets[id] else {
+            NSLog("[FairQ Floor] Unknown furniture asset id: %@", id)
+            return nil
+        }
 
         let resolvedEntry: FurnitureManifest.AngleEntry
         let flipX: Bool
@@ -139,14 +157,30 @@ public final class FurnitureSpriteStore: @unchecked Sendable {
             flipX = true
         } else {
             let mapping = angle.canonicalMirrorMapping
-            guard let fallback = asset.angles[mapping.canonical.rawValue] ?? asset.angles.values.first else {
+            let deterministicFirstKey = asset.canonicalAngles.first(where: { asset.angles[$0] != nil })
+                ?? asset.angles.keys.sorted().first
+            guard let fallback = asset.angles[mapping.canonical.rawValue]
+                ?? deterministicFirstKey.flatMap({ asset.angles[$0] }) else {
                 return nil
             }
             resolvedEntry = fallback
             flipX = mapping.flipX
         }
 
-        guard let cgImage = loadScaledCGImage(relativePath: resolvedEntry.file) else {
+        lock.lock()
+        let cachedImage = imageCacheByFile[resolvedEntry.file]
+        lock.unlock()
+
+        let cgImage: CGImage
+        if let cachedImage {
+            cgImage = cachedImage
+        } else if let decoded = loadScaledCGImage(relativePath: resolvedEntry.file) {
+            cgImage = decoded
+            lock.lock()
+            imageCacheByFile[resolvedEntry.file] = decoded
+            lock.unlock()
+        } else {
+            NSLog("[FairQ Floor] Failed decoding furniture sprite: %@ (%@)", id, resolvedEntry.file)
             return nil
         }
 
@@ -166,6 +200,7 @@ public final class FurnitureSpriteStore: @unchecked Sendable {
     public func evictAll() {
         lock.lock()
         cache.removeAll()
+        imageCacheByFile.removeAll()
         lock.unlock()
     }
 

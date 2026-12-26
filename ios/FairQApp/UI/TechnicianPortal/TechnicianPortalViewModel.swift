@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import GRDB
 import SwiftUI
@@ -111,6 +112,7 @@ public final class TechnicianPortalViewModel: ObservableObject {
     public let uniformColorHexProvider: @MainActor () -> String
     public let onCategoryAMutation: (@MainActor () -> Void)?
     public let pbkdf2Iterations: UInt32
+    private var cancellables: Set<AnyCancellable> = []
 
     public init(
         liveQueue: LiveQueueViewModel,
@@ -132,6 +134,11 @@ public final class TechnicianPortalViewModel: ObservableObject {
         self.uniformColorHexProvider = uniformColorHexProvider
         self.onCategoryAMutation = onCategoryAMutation
         self.pbkdf2Iterations = pbkdf2Iterations
+        self.liveQueue.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: - 2D Avatar Picker Eligibility
@@ -391,16 +398,21 @@ public final class TechnicianPortalViewModel: ObservableObject {
         presetId: String?,
         pinHash: String?
     ) {
-        guard let db = databaseManager else { return }
+        guard let db = databaseManager, !db.isDatabaseClosed else { return }
         let updatedAtMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
-        try? db.dbQueue.write { conn in
-            if var record = try TechnicianRecord.fetchOne(conn, key: techId) {
-                if let displayName { record.displayName = displayName }
-                if let presetId { record.presetId = presetId }
-                if let pinHash { record.pinHash = pinHash }
-                record.updatedAtMs = updatedAtMs
-                try record.update(conn)
+        do {
+            try db.dbQueue.write { conn in
+                if var record = try TechnicianRecord.fetchOne(conn, key: techId) {
+                    if let displayName { record.displayName = displayName }
+                    if let presetId { record.presetId = presetId }
+                    if let pinHash { record.pinHash = pinHash }
+                    record.updatedAtMs = updatedAtMs
+                    try record.update(conn)
+                }
             }
+        } catch {
+            NSLog("[FairQ Portal] Failed persisting technician profile update: %@", error.localizedDescription)
+            errorMessage = "Could not save profile changes. Please try again."
         }
     }
 }

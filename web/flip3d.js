@@ -7,14 +7,15 @@ const TEXTS = {
     row2: 'Classic Manicure ($25) · Walk-In',
     row3: 'Deluxe Pedicure ($55) · Split $20/$35',
     upNext: 'UP NEXT',
+    ptsUnit: 'pts',
     frontFoot: 'Illustrative shift example · Resets at midnight',
     flipToBack: 'Click me!',
     backP1: '12 Hand-Crafted 3D-Rendered Tech Avatars',
     backP1m: '6 female + 6 male presets with uniform mode',
     backP2: 'Personalize Your Salon Atmosphere',
-    backP2m: '6 floor tiles · 4 wall slats · 3 Ông Địa altars · 3 fountains',
+    backP2m: '6 floor tiles · 4 wall slats · 3 Ông Địa altars · 7 fountains',
     backP3: 'Zero-Lag Static & Live Modes',
-    backP3m: 'Toggle 60fps ambient animations or 0fps Static mode',
+    backP3m: 'Toggle 24fps ambient animations or 0fps Static mode',
     flipToFront: 'Click me!',
   },
   vi: {
@@ -23,14 +24,15 @@ const TEXTS = {
     row2: 'Classic Manicure ($25) · Vãng lai',
     row3: 'Deluxe Pedicure ($55) · Chia $20/$35',
     upNext: 'TIẾP THEO',
+    ptsUnit: 'điểm',
     frontFoot: 'Ví dụ minh họa · Tự đặt lại vào nửa đêm',
     flipToBack: 'Chạm vào tôi!',
     backP1: '12 nhân vật thợ dựng từ 3D sắc nét',
     backP1m: '6 mẫu nữ + 6 mẫu nam kèm chế độ đồng phục tiệm',
     backP2: 'Cá nhân hóa không gian tiệm của bạn',
-    backP2m: '6 gạch sàn · 4 nan gỗ · 3 Bàn thờ Ông Địa · 3 đài phun nước',
-    backP3: 'Chế độ Động 60fps & Tĩnh tiết kiệm pin',
-    backP3m: 'Chuyển đổi giữa sàn tiệm động hoặc tĩnh bất cứ lúc nào',
+    backP2m: '6 gạch sàn · 4 nan gỗ · 3 Bàn thờ Ông Địa · 7 đài phun nước',
+    backP3: 'Chế độ Động 24fps & Tĩnh tiết kiệm pin',
+    backP3m: 'Chuyển đổi giữa sàn tiệm động 24fps hoặc tĩnh bất cứ lúc nào',
     flipToFront: 'Chạm vào tôi!',
   },
 };
@@ -134,9 +136,9 @@ function drawFrontCanvas(canvas, lang, avatars) {
 
   // Rows
   const rows = [
-    { name: 'Kevin', meta: s.row1, pts: '0.0 pts', avatar: avatars['tech_m_01'], upNext: true },
-    { name: 'Bebe', meta: s.row2, pts: '2.5 pts', avatar: avatars['tech_f_01'], upNext: false },
-    { name: 'Johnny', meta: s.row3, pts: '3.5 pts', avatar: avatars['tech_m_02'], upNext: false },
+    { name: 'Kevin', meta: s.row1, pts: `0.0 ${s.ptsUnit}`, avatar: avatars['tech_m_01'], upNext: true },
+    { name: 'Bebe', meta: s.row2, pts: `2.5 ${s.ptsUnit}`, avatar: avatars['tech_f_01'], upNext: false },
+    { name: 'Johnny', meta: s.row3, pts: `3.5 ${s.ptsUnit}`, avatar: avatars['tech_m_02'], upNext: false },
   ];
 
   rows.forEach((row, idx) => {
@@ -297,6 +299,49 @@ function createRoundedCardGeometry(width, height, radius, depth) {
   return geo;
 }
 
+function init2DFallbackFlipCard(canvas) {
+  let currentLang = document.documentElement.lang === 'vi' ? 'vi' : 'en';
+  let isFlipped = false;
+  const avatars = {};
+
+  function draw2D() {
+    if (isFlipped) {
+      drawBackCanvas(canvas, currentLang, avatars);
+    } else {
+      drawFrontCanvas(canvas, currentLang, avatars);
+    }
+  }
+
+  AVATAR_FILES.forEach((src) => {
+    const key = src.split('/').pop().replace('.png', '');
+    const img = new Image();
+    img.onload = draw2D;
+    img.src = src;
+    avatars[key] = img;
+  });
+
+  function toggle() {
+    isFlipped = !isFlipped;
+    canvas.setAttribute('aria-pressed', isFlipped ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('fairq:flip', { detail: { flipped: isFlipped } }));
+    draw2D();
+  }
+
+  canvas.addEventListener('click', toggle);
+  canvas.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
+  });
+  window.addEventListener('fairq:langchange', (e) => {
+    currentLang = e.detail?.lang === 'vi' ? 'vi' : 'en';
+    draw2D();
+  });
+  document.fonts?.ready?.then(draw2D);
+  draw2D();
+}
+
 function initThreeFlipCard() {
   const canvas = document.getElementById('proof-flip-canvas');
   if (!canvas) return;
@@ -305,6 +350,7 @@ function initThreeFlipCard() {
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   } catch {
+    init2DFallbackFlipCard(canvas);
     return;
   }
 
@@ -376,11 +422,15 @@ function initThreeFlipCard() {
   let currentLang = document.documentElement.lang === 'vi' ? 'vi' : 'en';
   const avatars = {};
 
+  let rafId = null;
+  let isInViewport = true;
+
   function redrawTextures() {
     drawFrontCanvas(frontCanvas, currentLang, avatars);
     drawBackCanvas(backCanvas, currentLang, avatars);
     frontTex.needsUpdate = true;
     backTex.needsUpdate = true;
+    renderSingleFrame();
   }
 
   AVATAR_FILES.forEach((src) => {
@@ -390,7 +440,7 @@ function initThreeFlipCard() {
     img.src = src;
     avatars[key] = img;
   });
-  redrawTextures();
+  document.fonts?.ready?.then(() => redrawTextures());
 
   // State: angled 3D resting pose + graceful whoosh 540deg (1.5-turn) slow-settle spin
   let isFlipped = false;
@@ -418,9 +468,17 @@ function initThreeFlipCard() {
 
     animFromY = currentRotY;
     const baseAngle = isFlipped ? 0.22 : -0.25;
+    if (reducedMotion.matches) {
+      animToY = flipStep * Math.PI + baseAngle;
+      currentRotY = animToY;
+      animActive = false;
+      renderSingleFrame();
+      return;
+    }
     animToY = flipStep * Math.PI * 3 + baseAngle; // +540deg per click so it visibly whooshes & lands on opposite side
     animActive = true;
     animStart = performance.now() / 1000;
+    syncLoopState();
   }
 
   canvas.addEventListener('click', triggerFlip);
@@ -432,11 +490,13 @@ function initThreeFlipCard() {
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (reducedMotion.matches) return;
     const r = canvas.getBoundingClientRect();
     const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
     const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
     hoverY = nx * 0.11;
     hoverX = -ny * 0.07;
+    syncLoopState();
   });
 
   canvas.addEventListener('pointerleave', () => {
@@ -464,18 +524,13 @@ function initThreeFlipCard() {
     const neededZForHeight = (3.25 / 2) / tanHalfV;
     const neededZForWidth = (4.25 / 2) / (tanHalfV * aspect);
     camera.position.z = Math.max(5.45, neededZForHeight, neededZForWidth);
-  }
-  resize();
-  window.addEventListener('resize', resize);
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(resize).observe(canvas);
+    renderSingleFrame();
   }
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clock = new THREE.Clock();
 
-  function animate() {
-    requestAnimationFrame(animate);
+  function updateAndRender() {
     const t = clock.getElapsedTime();
     const nowSec = performance.now() / 1000;
 
@@ -515,7 +570,58 @@ function initThreeFlipCard() {
 
     renderer.render(scene, camera);
   }
-  animate();
+
+  function renderSingleFrame() {
+    updateAndRender();
+  }
+
+  function shouldAnimateContinuously() {
+    return isInViewport && !document.hidden && (!reducedMotion.matches || animActive);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function animate() {
+    rafId = null;
+    if (!shouldAnimateContinuously()) return;
+    updateAndRender();
+    rafId = requestAnimationFrame(animate);
+  }
+
+  function syncLoopState() {
+    if (shouldAnimateContinuously()) {
+      if (rafId === null) {
+        clock.getDelta();
+        rafId = requestAnimationFrame(animate);
+      }
+    } else {
+      stopLoop();
+      if (isInViewport && !document.hidden) renderSingleFrame();
+    }
+  }
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver((entries) => {
+      isInViewport = entries[0]?.isIntersecting ?? true;
+      syncLoopState();
+    }, { threshold: 0.05 }).observe(canvas);
+  }
+
+  document.addEventListener('visibilitychange', syncLoopState);
+  reducedMotion.addEventListener?.('change', syncLoopState);
+
+  redrawTextures();
+  resize();
+  window.addEventListener('resize', resize);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(resize).observe(canvas);
+  }
+  syncLoopState();
 }
 
 initThreeFlipCard();

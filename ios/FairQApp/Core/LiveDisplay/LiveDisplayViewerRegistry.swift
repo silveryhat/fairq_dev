@@ -64,6 +64,27 @@ public final class LiveDisplayViewerRegistry: @unchecked Sendable {
         return constantTimeEquals(candidate, expected)
     }
 
+    /// Returns true if `deviceId` currently holds an active SSE viewer slot.
+    public func hasActiveSlot(deviceId: String) -> Bool {
+        guard let normalized = Self.sanitizeDeviceId(deviceId) else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        return slotsByDeviceId[normalized] != nil
+    }
+
+    public static func sanitizeDeviceId(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let filtered = trimmed.unicodeScalars.filter { scalar in
+            (scalar.value >= 0x30 && scalar.value <= 0x39) || // 0-9
+            (scalar.value >= 0x41 && scalar.value <= 0x5A) || // A-Z
+            (scalar.value >= 0x61 && scalar.value <= 0x7A) || // a-z
+            scalar == "-" || scalar == "_"
+        }
+        let clean = String(String.UnicodeScalarView(filtered).prefix(64))
+        return clean.isEmpty ? nil : clean
+    }
+
     public func acquireSlot(
         token: String?,
         deviceId: String,
@@ -80,8 +101,7 @@ public final class LiveDisplayViewerRegistry: @unchecked Sendable {
             return .limitReached(active: 0, limit: 0)
         }
 
-        let normalizedDevice = deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveDeviceId = normalizedDevice.isEmpty ? connectionId.uuidString : normalizedDevice
+        let effectiveDeviceId = Self.sanitizeDeviceId(deviceId) ?? connectionId.uuidString
 
         // Same device reconnecting / refreshing replaces its existing slot seamlessly.
         if let existing = slotsByDeviceId[effectiveDeviceId] {

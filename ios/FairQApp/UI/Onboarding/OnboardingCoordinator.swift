@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Security
 import SwiftUI
 
 public enum AppRootRoute: Equatable {
@@ -42,11 +43,26 @@ public enum QuickSetupError: Error, Equatable {
 @MainActor
 public final class OnboardingCoordinator: ObservableObject {
     @Published public var route: AppRootRoute
-    @Published public var preSetupLanguage: AppLanguage = .en
-    @Published public var sandboxViewModel: LiveQueueViewModel
     @Published public var showDemoSettingsSheet: Bool = false
     @Published public var showCreateSalonGateAlert: Bool = false
     @Published public var showRestoreBackupSheet: Bool = false
+
+    private var _sandboxViewModel: LiveQueueViewModel?
+    /// Lazily instantiated so cold launches directly into `.liveQueue` skip duplicate manifest & asset loading.
+    public var sandboxViewModel: LiveQueueViewModel {
+        get {
+            if let existing = _sandboxViewModel {
+                return existing
+            }
+            let created = Self.makeEphemeralSandboxViewModel()
+            _sandboxViewModel = created
+            return created
+        }
+        set {
+            objectWillChange.send()
+            _sandboxViewModel = newValue
+        }
+    }
 
     public let databaseManager: DatabaseManager?
     public let keychainStore: KeychainStoring
@@ -63,7 +79,6 @@ public final class OnboardingCoordinator: ObservableObject {
         self.keychainStore = keychainStore
         self.storeAdapter = storeAdapter
         self.clock = clock
-        self.sandboxViewModel = Self.makeEphemeralSandboxViewModel()
 
         // If a saved salon exists in SQLite, enter Live Queue; otherwise show Quick Start over Sandbox.
         if let db = databaseManager, Self.hasSavedSalon(in: db) {
@@ -172,14 +187,16 @@ public final class OnboardingCoordinator: ObservableObject {
         let vm = LiveQueueViewModel(
             salonName: "Lotus Nail & Spa",
             shiftState: shift,
-            stationMap: stationMap
+            stationMap: stationMap,
+            isEphemeral: true
         )
         vm.bellChimeEnabled = false
         return vm
     }
 
     public func resetSandbox() {
-        sandboxViewModel = Self.makeEphemeralSandboxViewModel()
+        objectWillChange.send()
+        _sandboxViewModel = Self.makeEphemeralSandboxViewModel()
     }
 
     /// Completes standalone First-Launch Quick Setup:
@@ -193,7 +210,8 @@ public final class OnboardingCoordinator: ObservableObject {
         guard AuthService.validateOwnerCredential(input.ownerPin6, mode: .pin6) else {
             throw QuickSetupError.invalidOwnerPin
         }
-        guard let canonicalRecoveryKey = TextNormalizer.canonicalizeRecoveryKey(input.recoveryKey) else {
+        guard let canonicalRecoveryKey = TextNormalizer.canonicalizeRecoveryKey(input.recoveryKey),
+              AuthService.validateLocalRecoveryKey(canonicalRecoveryKey) else {
             throw QuickSetupError.invalidRecoveryKey
         }
 
@@ -201,8 +219,17 @@ public final class OnboardingCoordinator: ObservableObject {
         let todayLocal = clock.todayLocalDateString(timeZone: tz)
         let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
 
-        // Store-Only Tier Resolution (Online or Offline without importing prior salon data)
-        var categoryCCache = CategoryCEntitlementCache()
+        // Store-Only Tier Resolution loading existing Category (C) cache & anchors
+        var categoryCCache: CategoryCEntitlementCache
+        do {
+            categoryCCache = try keychainStore.loadCategoryCEntitlementCache()
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            categoryCCache = CategoryCEntitlementCache()
+        } catch {
+            NSLog("[FairQ Setup] Failed loading Category C cache: %@", error.localizedDescription)
+            categoryCCache = CategoryCEntitlementCache()
+        }
+
         let storeResult = await storeAdapter.queryCurrentEntitlement()
         let resolvedTier: SubscriptionTier
         switch storeResult {
@@ -213,21 +240,13 @@ public final class OnboardingCoordinator: ObservableObject {
                 salonState: SalonEntitlementState(isInitializedSalon: false),
                 allowSalonTierFallback: false
             )
-        case .unreachable:
+        case .unreachable, .userCancelled:
             resolvedTier = EntitlementStateMachine.resolveOfflineStoreCache(
                 cache: &categoryCCache,
                 now: clock.nowWallClock.timeIntervalSince1970
             )
         }
 
-        // Hash Owner PIN & seal Category (A)/(B) credentials
-        let authService = AuthService(keychain: keychainStore, clock: clock)
-        try authService.setOwnerCredential(input.ownerPin6, mode: .pin6)
-        try authService.setLocalRecoveryKey(canonicalRecoveryKey)
-        try authService.setBiometricsEnabled(false)
-        try keychainStore.set(todayLocal, for: .lastUnlockedDate)
-
-        let ownerHash = try keychainStore.get(.ownerCredentialHash)
         let config = SalonConfigRecord(
             id: 1,
             salonName: normalizedName,
@@ -242,7 +261,7 @@ public final class OnboardingCoordinator: ObservableObject {
             lateRuleEnabled: false,
             lateRuleGraceMinutes: 30,
             ownerAuthMode: OwnerAuthMode.pin6.rawValue,
-            ownerPinHash: ownerHash,
+            ownerPinHash: nil, // Owner credential hash is sealed exclusively in Keychain Category (A)
             cloudBackupEnabled: false,
             cloudKeyMode: "passphrase",
             sourcePlatform: "ios",
@@ -253,6 +272,7 @@ public final class OnboardingCoordinator: ObservableObject {
             updatedAtMs: nowMs
         )
 
+        // Persist SQLite BEFORE sealing Keychain so a DB failure never leaves orphan credentials behind.
         if let dbManager = databaseManager {
             let queue = try dbManager.ensureOpen()
             try await queue.write { db in
@@ -272,6 +292,18 @@ public final class OnboardingCoordinator: ObservableObject {
                 try shift.insert(db)
                 try SalonDatabaseStore.seedStarterCatalog(in: db, nowMs: nowMs)
             }
+        }
+
+        // Hash Owner PIN & seal Category (A)/(B) credentials + Category (C) cache
+        let authService = AuthService(keychain: keychainStore, clock: clock)
+        try authService.setOwnerCredential(input.ownerPin6, mode: .pin6)
+        try authService.setLocalRecoveryKey(canonicalRecoveryKey)
+        try authService.setBiometricsEnabled(false)
+        try keychainStore.set(todayLocal, for: .lastUnlockedDate)
+        do {
+            try keychainStore.saveCategoryCEntitlementCache(categoryCCache)
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            // Unsigned simulator test host without Keychain entitlements.
         }
 
         route = .liveQueue

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 /// Owner-selected layout mode for external Wi-Fi view-only Live Queue Display screens.
 public enum LiveDisplayMode: String, Codable, CaseIterable, Sendable {
@@ -76,134 +77,24 @@ public struct LiveDisplayThemeColors: Codable, Equatable, Sendable {
     public let lateAmberText: String
 
     public static func from(theme: InterfaceTheme) -> LiveDisplayThemeColors {
-        switch theme {
-        case .warmSpa:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#FAF3E8",
-                cardSurface: "#FFFDF9",
-                busyCardSurface: "#F7EFE4",
-                onBreakCardSurface: "#EFEAE4",
-                chromeSurface: "#F5ECE0",
-                accent: "#6F998E",
-                espresso: "#4A3528",
-                espressoSecondary: "#7A6355",
-                borderWarm: "#E4D6C3",
-                upNextBg: "#F7D6CC",
-                upNextText: "#8A3324",
-                statIdleBg: "#DDECE7",
-                statIdleText: "#3A665B",
-                lateAmberBg: "#F5E5B8",
-                lateAmberText: "#7A5810"
-            )
-        case .roseQuartz:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#FBF6F4",
-                cardSurface: "#FFFDFC",
-                busyCardSurface: "#F4EAE8",
-                onBreakCardSurface: "#ECE4E2",
-                chromeSurface: "#F6ECEA",
-                accent: "#A8646E",
-                espresso: "#463235",
-                espressoSecondary: "#7B6165",
-                borderWarm: "#E5D3D0",
-                upNextBg: "#F9DFD8",
-                upNextText: "#8A3C46",
-                statIdleBg: "#E4ECE8",
-                statIdleText: "#416357",
-                lateAmberBg: "#F7E4C6",
-                lateAmberText: "#7B561B"
-            )
-        case .terracottaOlive:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#F8F2EC",
-                cardSurface: "#FFFDF9",
-                busyCardSurface: "#F3E6DD",
-                onBreakCardSurface: "#EAE0D9",
-                chromeSurface: "#F4E9DF",
-                accent: "#B8654B",
-                espresso: "#483226",
-                espressoSecondary: "#7A6052",
-                borderWarm: "#E3CFC1",
-                upNextBg: "#F7DFC2",
-                upNextText: "#8A4722",
-                statIdleBg: "#E3E9DE",
-                statIdleText: "#4A5E3E",
-                lateAmberBg: "#F5E2B8",
-                lateAmberText: "#7A5512"
-            )
-        case .lavenderCashmere:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#F6F4F7",
-                cardSurface: "#FEFCFF",
-                busyCardSurface: "#ECE7EF",
-                onBreakCardSurface: "#E3DFE6",
-                chromeSurface: "#EFEAF2",
-                accent: "#786284",
-                espresso: "#3C2F3D",
-                espressoSecondary: "#6D5E70",
-                borderWarm: "#D9D0DF",
-                upNextBg: "#F3E1C4",
-                upNextText: "#734F1C",
-                statIdleBg: "#E1ECE7",
-                statIdleText: "#3E6356",
-                lateAmberBg: "#F4E2BE",
-                lateAmberText: "#755218"
-            )
-        case .midnightChampagne:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#141316",
-                cardSurface: "#1E1C21",
-                busyCardSurface: "#27242A",
-                onBreakCardSurface: "#1A181D",
-                chromeSurface: "#242128",
-                accent: "#9E7B3B",
-                espresso: "#F3EFE8",
-                espressoSecondary: "#B3ABA0",
-                borderWarm: "#332E36",
-                upNextBg: "#3B301B",
-                upNextText: "#F2CE82",
-                statIdleBg: "#1E332B",
-                statIdleText: "#8AD1B7",
-                lateAmberBg: "#3A2D16",
-                lateAmberText: "#ECC476"
-            )
-        case .noirRose:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#161315",
-                cardSurface: "#211C1F",
-                busyCardSurface: "#2B2428",
-                onBreakCardSurface: "#1B1719",
-                chromeSurface: "#272125",
-                accent: "#9E5262",
-                espresso: "#F6EFF1",
-                espressoSecondary: "#B8A5AA",
-                borderWarm: "#372D32",
-                upNextBg: "#3A2E1E",
-                upNextText: "#F0CB8A",
-                statIdleBg: "#1E322C",
-                statIdleText: "#8CCDB7",
-                lateAmberBg: "#382B18",
-                lateAmberText: "#E8BE78"
-            )
-        case .midnightSapphire:
-            return LiveDisplayThemeColors(
-                ivoryBackground: "#11151F",
-                cardSurface: "#1A202E",
-                busyCardSurface: "#22293A",
-                onBreakCardSurface: "#151A26",
-                chromeSurface: "#202738",
-                accent: "#47689E",
-                espresso: "#EEF2F8",
-                espressoSecondary: "#9CA8BC",
-                borderWarm: "#2D364A",
-                upNextBg: "#362F1E",
-                upNextText: "#EED08E",
-                statIdleBg: "#1B3130",
-                statIdleText: "#86CFC4",
-                lateAmberBg: "#362B19",
-                lateAmberText: "#E8C27A"
-            )
-        }
+        let p = FairQThemePalette.palette(for: theme)
+        return LiveDisplayThemeColors(
+            ivoryBackground: p.ivoryBackground.toHexString(),
+            cardSurface: p.cardSurface.toHexString(),
+            busyCardSurface: p.busyCardSurface.toHexString(),
+            onBreakCardSurface: p.onBreakCardSurface.toHexString(),
+            chromeSurface: p.chromeSurface.toHexString(),
+            accent: p.sageTeal.toHexString(),
+            espresso: p.espresso.toHexString(),
+            espressoSecondary: p.espressoSecondary.toHexString(),
+            borderWarm: p.borderWarm.toHexString(),
+            upNextBg: (theme.isDark ? p.upNextGoldBg : p.upNextCoralBg).toHexString(),
+            upNextText: (theme.isDark ? p.upNextGoldText : p.upNextCoralText).toHexString(),
+            statIdleBg: p.statIdleBg.toHexString(),
+            statIdleText: p.statIdleText.toHexString(),
+            lateAmberBg: p.lateAmberBg.toHexString(),
+            lateAmberText: p.lateAmberText.toHexString()
+        )
     }
 }
 

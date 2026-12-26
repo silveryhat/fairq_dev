@@ -21,7 +21,7 @@ public struct QuickSetupWizardView: View {
     @State private var salonName: String = ""
     @State private var timezoneId: String = TimeZone.current.identifier
     @State private var ownerPin6: String = Self.generateRandomPin6()
-    @State private var recoveryKey: String = (try? CryptoEngine.generateLocalRecoveryKey()) ?? "ABCD-EF23-4567-GHIJ-KLMN-OPQR"
+    @State private var recoveryKey: String? = try? CryptoEngine.generateLocalRecoveryKey()
     @State private var confirmedCredentialsSaved: Bool = false
     @State private var activeSectionId: String? = "setup.salon"
     @State private var isSubmitting: Bool = false
@@ -38,6 +38,7 @@ public struct QuickSetupWizardView: View {
     private var canSubmit: Bool {
         TextNormalizer.normalizeSingleLine(salonName) != nil &&
         AuthService.validateOwnerCredential(ownerPin6, mode: .pin6) &&
+        recoveryKey != nil &&
         confirmedCredentialsSaved &&
         !isSubmitting
     }
@@ -144,7 +145,6 @@ public struct QuickSetupWizardView: View {
                                             selection: Binding(
                                                 get: { localization.language },
                                                 set: { newLang in
-                                                    coordinator.preSetupLanguage = newLang
                                                     localization.setLanguage(newLang)
                                                 }
                                             ),
@@ -237,9 +237,16 @@ public struct QuickSetupWizardView: View {
                                                 placeholder: localization.string(for: "setup.owner_pin.placeholder"),
                                                 text: $ownerPin6,
                                                 onFocusChanged: { isFocused in
-                                                    focusedField = isFocused ? .ownerPin : nil
+                                                    if isFocused {
+                                                        focusedField = .ownerPin
+                                                    } else if focusedField == .ownerPin {
+                                                        focusedField = nil
+                                                    }
                                                 }
                                             )
+                                            .onChange(of: ownerPin6) { _ in
+                                                confirmedCredentialsSaved = false
+                                            }
                                             .padding(.horizontal, 12)
                                             .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
                                             .background(
@@ -288,26 +295,50 @@ public struct QuickSetupWizardView: View {
                                             .foregroundColor(FairQTheme.espressoSecondary)
                                             .fixedSize(horizontal: false, vertical: true)
 
-                                        Text(recoveryKey)
-                                            .font(.system(.title3, design: .monospaced).bold())
-                                            .foregroundColor(FairQTheme.espresso)
-                                            .multilineTextAlignment(.center)
-                                            .lineLimit(2)
-                                            .minimumScaleFactor(0.75)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .textSelection(.enabled)
-                                            .padding(.vertical, 14)
-                                            .padding(.horizontal, 12)
+                                        if let recoveryKey {
+                                            Text(recoveryKey)
+                                                .font(.system(.title3, design: .monospaced).bold())
+                                                .foregroundColor(FairQTheme.espresso)
+                                                .multilineTextAlignment(.center)
+                                                .lineLimit(2)
+                                                .minimumScaleFactor(0.75)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                                .textSelection(.enabled)
+                                                .padding(.vertical, 14)
+                                                .padding(.horizontal, 12)
+                                                .frame(maxWidth: .infinity)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                        .fill(FairQTheme.upNextGoldBg.opacity(0.45))
+                                                )
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                        .stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 1.5)
+                                                )
+                                                .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
+                                        } else {
+                                            VStack(spacing: 8) {
+                                                Text(localization.string(for: "setup.recovery_key.error_generate"))
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundColor(.red)
+                                                    .multilineTextAlignment(.center)
+                                                Button {
+                                                    recoveryKey = try? CryptoEngine.generateLocalRecoveryKey()
+                                                    confirmedCredentialsSaved = false
+                                                } label: {
+                                                    Text(localization.string(for: "live_display.modal.retry_wifi"))
+                                                        .font(.subheadline.bold())
+                                                        .foregroundColor(.white)
+                                                        .padding(.horizontal, 16)
+                                                        .padding(.vertical, 8)
+                                                        .background(FairQTheme.sageTeal)
+                                                        .cornerRadius(8)
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                            .padding(.vertical, 12)
                                             .frame(maxWidth: .infinity)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                    .fill(FairQTheme.upNextGoldBg.opacity(0.45))
-                                            )
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                    .stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 1.5)
-                                            )
-                                            .shadow(color: FairQTheme.highlightGlow.opacity(0.55), radius: 10, x: 0, y: 0)
+                                        }
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
@@ -370,6 +401,9 @@ public struct QuickSetupWizardView: View {
                 .shadow(color: Color.black.opacity(0.24), radius: 24, y: 10)
             }
         }
+        .onAppear {
+            coordinator.sandboxViewModel.isExternallyObscured = true
+        }
     }
 
     private func setupCheckboxRow(title: String, isChecked: Binding<Bool>) -> some View {
@@ -402,6 +436,10 @@ public struct QuickSetupWizardView: View {
     }
 
     private func submit() {
+        guard let validRecoveryKey = recoveryKey else {
+            errorMessage = localization.string(for: "setup.recovery_key.error_generate")
+            return
+        }
         isSubmitting = true
         errorMessage = nil
         let input = QuickSetupInput(
@@ -409,14 +447,19 @@ public struct QuickSetupWizardView: View {
             appLanguage: localization.language,
             timezoneIdentifier: timezoneId,
             ownerPin6: ownerPin6,
-            recoveryKey: recoveryKey
+            recoveryKey: validRecoveryKey
         )
         Task {
             do {
                 let config = try await coordinator.completeQuickSetup(input)
                 onCompleted(config)
-            } catch {
+            } catch let setupError as QuickSetupError {
+                NSLog("[FairQ Setup] Validation failed: %@", String(describing: setupError))
                 errorMessage = localization.string(for: "setup.error.invalid_input")
+                isSubmitting = false
+            } catch {
+                NSLog("[FairQ Setup] Persistence/Keychain failed: %@", error.localizedDescription)
+                errorMessage = error.localizedDescription
                 isSubmitting = false
             }
         }

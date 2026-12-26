@@ -1,12 +1,14 @@
+import Combine
 import Foundation
 
 /// Enforces the 15-second inactivity timeout on PIN / Passcode / Recovery Key verification prompts,
 /// resetting on user activity and pausing while OS biometric sheets are active.
-public final class InactivityTimerController: @unchecked Sendable {
+public final class InactivityTimerController: ObservableObject, @unchecked Sendable {
     public static let defaultTimeoutSeconds: TimeInterval = 15.0
 
     public let timeoutSeconds: TimeInterval
     private let queue: DispatchQueue
+    private let lock = NSLock()
     private var timer: DispatchSourceTimer?
     private var isPausedForBiometrics: Bool = false
     private var isActive: Bool = false
@@ -25,54 +27,82 @@ public final class InactivityTimerController: @unchecked Sendable {
     }
 
     public func start(onTimeout: @escaping () -> Void) {
+        lock.lock()
         self.onTimeout = onTimeout
         self.isActive = true
         self.isPausedForBiometrics = false
-        scheduleTimer()
+        scheduleTimerLocked()
+        lock.unlock()
     }
 
     /// Resets the countdown on any keystroke or tap.
     public func recordActivity() {
-        guard isActive, !isPausedForBiometrics else { return }
-        scheduleTimer()
+        lock.lock()
+        guard isActive, !isPausedForBiometrics else {
+            lock.unlock()
+            return
+        }
+        scheduleTimerLocked()
+        lock.unlock()
     }
 
     /// Pauses the inactivity timer while an OS biometric sheet (Face ID / Touch ID) is presented.
     public func pauseForBiometricSheet() {
-        guard isActive else { return }
+        lock.lock()
+        guard isActive else {
+            lock.unlock()
+            return
+        }
         isPausedForBiometrics = true
-        cancelTimerOnly()
+        cancelTimerOnlyLocked()
+        lock.unlock()
     }
 
     /// Resumes the inactivity timer after an OS biometric sheet dismisses.
     public func resumeAfterBiometricSheet() {
-        guard isActive, isPausedForBiometrics else { return }
+        lock.lock()
+        guard isActive, isPausedForBiometrics else {
+            lock.unlock()
+            return
+        }
         isPausedForBiometrics = false
-        scheduleTimer()
+        scheduleTimerLocked()
+        lock.unlock()
     }
 
     public func cancel() {
+        lock.lock()
         isActive = false
         isPausedForBiometrics = false
         onTimeout = nil
-        cancelTimerOnly()
+        cancelTimerOnlyLocked()
+        lock.unlock()
     }
 
-    private func scheduleTimer() {
-        cancelTimerOnly()
+    private func scheduleTimerLocked() {
+        cancelTimerOnlyLocked()
         let source = DispatchSource.makeTimerSource(queue: queue)
         source.schedule(deadline: .now() + timeoutSeconds)
         source.setEventHandler { [weak self] in
-            guard let self, self.isActive, !self.isPausedForBiometrics else { return }
+            guard let self else { return }
+            self.lock.lock()
+            guard self.isActive, !self.isPausedForBiometrics else {
+                self.lock.unlock()
+                return
+            }
             let callback = self.onTimeout
-            self.cancel()
+            self.isActive = false
+            self.isPausedForBiometrics = false
+            self.onTimeout = nil
+            self.cancelTimerOnlyLocked()
+            self.lock.unlock()
             callback?()
         }
         self.timer = source
         source.resume()
     }
 
-    private func cancelTimerOnly() {
+    private func cancelTimerOnlyLocked() {
         timer?.setEventHandler {}
         timer?.cancel()
         timer = nil

@@ -29,10 +29,6 @@ public final class DatabaseManager: @unchecked Sendable {
         return appSupport.appendingPathComponent(defaultDirectoryName, isDirectory: true)
     }
 
-    public static func defaultDatabaseURL(fileManager: FileManager = .default) throws -> URL {
-        try defaultDirectoryURL(fileManager: fileManager).appendingPathComponent(databaseFileName)
-    }
-
     private static func makeConfiguration() -> Configuration {
         var config = Configuration()
         config.foreignKeysEnabled = true
@@ -71,13 +67,41 @@ public final class DatabaseManager: @unchecked Sendable {
         try excludeDatabaseFilesFromBackup(fileManager: fileManager)
     }
 
+    public enum DatabaseManagerError: Error, Equatable {
+        case databaseClosed
+    }
+
+    /// Synchronized read helper preventing TOCTOU races against `closeForFactoryReset()` / `ensureOpen()`.
+    public func readIfOpen<T>(_ block: (Database) throws -> T) throws -> T? {
+        stateLock.lock()
+        guard !_isClosed else {
+            stateLock.unlock()
+            return nil
+        }
+        let queue = dbQueue
+        stateLock.unlock()
+        return try queue.read(block)
+    }
+
+    /// Synchronized write helper preventing TOCTOU races against `closeForFactoryReset()` / `ensureOpen()`.
+    public func writeIfOpen<T>(_ block: (Database) throws -> T) throws -> T? {
+        stateLock.lock()
+        guard !_isClosed else {
+            stateLock.unlock()
+            return nil
+        }
+        let queue = dbQueue
+        stateLock.unlock()
+        return try queue.write(block)
+    }
+
     /// Closes the live `DatabaseQueue` before deleting SQLite/WAL/SHM files so a subsequent
     /// same-session restore or quick setup can reopen a clean database without SQLite I/O errors.
     public func closeForFactoryReset(fileManager: FileManager = .default) throws {
         stateLock.lock()
         defer { stateLock.unlock() }
         if !_isClosed {
-            try? dbQueue.close()
+            try dbQueue.close()
             _isClosed = true
         }
         try Self.deleteDatabaseFiles(at: directoryURL, fileManager: fileManager)
@@ -127,7 +151,7 @@ public final class DatabaseManager: @unchecked Sendable {
     /// Auto-creates or repairs the protected `"Add-ons / Custom"` category if missing,
     /// soft-deleted, renamed, or stripped of its `is_protected` flag.
     public func ensureProtectedCategoryExists() throws {
-        try dbQueue.write { db in
+        _ = try writeIfOpen { db in
             try Self.ensureProtectedCategoryExists(in: db)
         }
     }
@@ -322,6 +346,41 @@ public final class DatabaseManager: @unchecked Sendable {
                 t.add(column: "queue_order", .integer).notNull().defaults(to: 0)
                 t.add(column: "service_sequence_id", .integer).notNull().defaults(to: 0)
             }
+        }
+
+        migrator.registerMigration("v3_decor_settings_and_indexes") { db in
+            try db.alter(table: "salon_config") { t in
+                t.add(column: "floor_tile_style", .text).notNull().defaults(to: "oak_plank")
+                t.add(column: "wall_slat_style", .text).notNull().defaults(to: "warm_oak")
+                t.add(column: "ong_dia_altar_style", .text).notNull().defaults(to: "none")
+                t.add(column: "water_fountain_style", .text).notNull().defaults(to: "none")
+                t.add(column: "extra_settings_json", .text).notNull().defaults(to: "{}")
+            }
+
+            try db.create(
+                index: "idx_shift_sessions_status_opened",
+                on: "shift_sessions",
+                columns: ["status", "opened_at_ms"],
+                ifNotExists: true
+            )
+            try db.create(
+                index: "idx_assignments_shift_status",
+                on: "service_assignments",
+                columns: ["shift_session_id", "status"],
+                ifNotExists: true
+            )
+            try db.create(
+                index: "idx_services_deleted_created",
+                on: "services",
+                columns: ["is_deleted", "created_at_ms"],
+                ifNotExists: true
+            )
+            try db.create(
+                index: "idx_early_blockers_blocker",
+                on: "early_blockers",
+                columns: ["blocker_tech_id"],
+                ifNotExists: true
+            )
         }
 
         return migrator

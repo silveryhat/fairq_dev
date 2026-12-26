@@ -2,35 +2,6 @@ import XCTest
 import GRDB
 @testable import FairQApp
 
-private final class InMemoryKeychainStore: KeychainStoring, @unchecked Sendable {
-    private var storage: [KeychainCategory: [String: String]] = [:]
-    private let lock = NSLock()
-
-    func setString(_ value: String, category: KeychainCategory, key: String) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        storage[category, default: [:]][key] = value
-    }
-
-    func getString(category: KeychainCategory, key: String) throws -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage[category]?[key]
-    }
-
-    func removeValue(category: KeychainCategory, key: String) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        storage[category]?[key] = nil
-    }
-
-    func purge(category: KeychainCategory) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        storage[category] = nil
-    }
-}
-
 final class PersistenceTests: XCTestCase {
     private var tempDir: URL!
 
@@ -145,7 +116,7 @@ final class PersistenceTests: XCTestCase {
     }
 
     func testCleanInstallOrphanPurgeWipesAAndBRetainsC() throws {
-        let keychain = InMemoryKeychainStore()
+        let keychain = MockKeychainStore()
         try keychain.set("owner_hash_123", for: .ownerCredentialHash)
         try keychain.set("RECOVERY-KEY-ABC", for: .localRecoveryKey)
         try keychain.set("2026-12-15", for: .lastUnlockedDate)
@@ -204,9 +175,9 @@ final class PersistenceTests: XCTestCase {
 
     @MainActor
     func testColdRestartPersistsSalonTechniciansServicesEventsAndMidnightReset() async throws {
-        let keychain = InMemoryKeychainStore()
-        let clock = MutablePersistenceClock()
-        let storeAdapter = MockPersistenceStoreAdapter()
+        let keychain = MockKeychainStore()
+        let clock = MockTestClock(monotonic: 500, bootSessionId: "boot-test")
+        let storeAdapter = MockTestStoreAdapter()
 
         // 1. First launch + Quick Setup for "Nails by Bebe"
         let launch1 = try PersistenceBootstrap.launch(directoryURL: tempDir, keychainStore: keychain)
@@ -363,18 +334,4 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(liveQueue3.historicalServices.filter { $0.status == .autoClosed }.count, 3)
         XCTAssertEqual(liveQueue3.historicalServices.filter { $0.status == .finished }.count, 1)
     }
-}
-
-private final class MockPersistenceStoreAdapter: StoreAdapter, @unchecked Sendable {
-    var result: StoreFetchResult = .unreachable
-    func fetchProducts() async throws -> [StoreProductInfo] { [] }
-    func queryCurrentEntitlement() async -> StoreFetchResult { result }
-    func restorePurchases() async -> StoreFetchResult { result }
-    func purchase(productId: String) async -> StorePurchaseResult { .userCancelled }
-}
-
-private final class MutablePersistenceClock: ClockProviding, @unchecked Sendable {
-    var nowWallClock: Date = Date(timeIntervalSince1970: 1_797_400_000)
-    var monotonicUptimeSeconds: TimeInterval = 500
-    var bootSessionId: String = "boot-test"
 }

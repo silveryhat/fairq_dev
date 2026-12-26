@@ -1,4 +1,6 @@
+import Combine
 import Foundation
+import Security
 import SwiftUI
 
 public enum OwnerHubTab: String, CaseIterable, Identifiable {
@@ -36,6 +38,9 @@ public final class OwnerHubViewModel: ObservableObject {
             if liveQueue.uniformMode != uniformMode {
                 liveQueue.uniformMode = uniformMode
             }
+            if uniformMode == .presetColors {
+                UniformTintProcessor.clearCache()
+            }
             if !isHydrating { persistSalonConfig() }
         }
     }
@@ -44,11 +49,13 @@ public final class OwnerHubViewModel: ObservableObject {
             if liveQueue.uniformColorHex != uniformColorHex {
                 liveQueue.uniformColorHex = uniformColorHex
             }
-            if !isHydrating { persistSalonConfig() }
+            if !isHydrating { schedulePersistSalonConfig() }
         }
     }
     @Published public var omitDollarValuesInPDF: Bool = false
-    @Published public var selectedHistoryDate: Date = Date()
+    @Published public var selectedHistoryDate: Date = Date() {
+        didSet { invalidateHistoryCache() }
+    }
     @Published public var entitlementState: SalonEntitlementState
     @Published public var entitlementCache: CategoryCEntitlementCache
     @Published public var entitlementBanners: [EntitlementBanner] = []
@@ -64,23 +71,42 @@ public final class OwnerHubViewModel: ObservableObject {
     public let storeAdapter: StoreAdapter
     public let adProvider: any BannerAdProvider
     public let clock: ClockProviding
+    public let keychainStore: KeychainStoring
     public let persistenceStore: SalonDatabaseStore?
     private weak var localization: LocalizationManager?
     private var isHydrating: Bool = false
+    private var cancellables: Set<AnyCancellable> = []
+    private var pendingConfigPersistTask: Task<Void, Never>?
+    private var cachedHistoryKey: String?
+    private var cachedHistoryData: SalonDatabaseStore.HistoricalShiftData?
+    private static var dateFormatterCache: [String: DateFormatter] = [:]
 
     public init(
         liveQueue: LiveQueueViewModel,
         entitlementState: SalonEntitlementState = SalonEntitlementState(),
-        entitlementCache: CategoryCEntitlementCache = CategoryCEntitlementCache(),
+        entitlementCache: CategoryCEntitlementCache? = nil,
         storeAdapter: StoreAdapter = StoreKit2Adapter(),
         adProvider: (any BannerAdProvider)? = nil,
         clock: ClockProviding = SystemClock(),
+        keychainStore: KeychainStoring = KeychainStore(),
         persistenceStore: SalonDatabaseStore? = nil,
         localization: LocalizationManager? = nil
     ) {
         self.liveQueue = liveQueue
         self.entitlementState = entitlementState
-        self.entitlementCache = entitlementCache
+        self.keychainStore = keychainStore
+        if let explicitCache = entitlementCache {
+            self.entitlementCache = explicitCache
+        } else {
+            do {
+                self.entitlementCache = try keychainStore.loadCategoryCEntitlementCache()
+            } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+                self.entitlementCache = CategoryCEntitlementCache()
+            } catch {
+                NSLog("[FairQ Entitlement] Failed loading Category C cache: %@", error.localizedDescription)
+                self.entitlementCache = CategoryCEntitlementCache()
+            }
+        }
         self.storeAdapter = storeAdapter
         self.adProvider = adProvider ?? NoOpBannerAdProvider()
         self.clock = clock
@@ -89,8 +115,24 @@ public final class OwnerHubViewModel: ObservableObject {
         self.nextTechCreationSeq = liveQueue.shiftState.technicians.count
         self.liveQueue.uniformMode = self.uniformMode
         self.liveQueue.uniformColorHex = self.uniformColorHex
+        self.liveQueue.timezoneIdentifier = self.timezoneIdentifier
         self.liveQueue.onConfigChanged = { [weak self] in
             self?.persistSalonConfig()
+        }
+        self.liveQueue.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+    }
+
+    public func persistEntitlementCache() {
+        do {
+            try keychainStore.saveCategoryCEntitlementCache(entitlementCache)
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            // Unsigned simulator test host without Keychain entitlements.
+        } catch {
+            NSLog("[FairQ Entitlement] Failed persisting Category C cache: %@", error.localizedDescription)
         }
     }
 
@@ -110,6 +152,7 @@ public final class OwnerHubViewModel: ObservableObject {
             pendingDowngradeTier: snapshot.pendingDowngradeTier
         )
         syncEntitlementTechnicians()
+        invalidateHistoryCache()
         selectedHistoryDate = Self.dateFromLocalString(snapshot.shiftState.shiftDate, timezoneIdentifier: snapshot.timezoneIdentifier) ?? clock.nowWallClock
         localization?.setLanguage(snapshot.appLanguage)
         if FairQThemeManager.shared.currentTheme != snapshot.uiTheme {
@@ -120,6 +163,9 @@ public final class OwnerHubViewModel: ObservableObject {
     public func resetInMemoryForFactoryReset() {
         isHydrating = true
         defer { isHydrating = false }
+        pendingConfigPersistTask?.cancel()
+        pendingConfigPersistTask = nil
+        invalidateHistoryCache()
 
         selectedTab = .salonInfo
         salonAddress = ""
@@ -129,7 +175,7 @@ public final class OwnerHubViewModel: ObservableObject {
         omitDollarValuesInPDF = false
         selectedHistoryDate = clock.nowWallClock
         entitlementState = SalonEntitlementState()
-        entitlementCache = CategoryCEntitlementCache()
+        // Category (C) Store Entitlement Cache & anchors are strictly retained across Factory Reset.
         entitlementBanners = []
         exportedPDFURL = nil
         exportedBackupURL = nil
@@ -140,18 +186,41 @@ public final class OwnerHubViewModel: ObservableObject {
         nextTechCreationSeq = 0
     }
 
+    public func schedulePersistSalonConfig(delayNanoseconds: UInt64 = 300_000_000) {
+        guard !isHydrating, persistenceStore != nil else { return }
+        pendingConfigPersistTask?.cancel()
+        pendingConfigPersistTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: delayNanoseconds)
+            } catch {
+                // Expected cancellation when another change arrives before debounce completes.
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.persistSalonConfig()
+        }
+    }
+
     public func persistSalonConfig() {
+        pendingConfigPersistTask?.cancel()
+        pendingConfigPersistTask = nil
         guard !isHydrating, let persistenceStore else { return }
         let snapshot = SalonConfigUpdateSnapshot(
             salonName: liveQueue.salonName,
             salonAddress: salonAddress,
             timezoneIdentifier: timezoneIdentifier,
             appLanguage: localization?.language ?? .en,
+            ownerAuthMode: liveQueue.ownerAuthMode,
             renderMode: liveQueue.renderMode,
             uiTheme: FairQThemeManager.shared.currentTheme,
             seasonalTheme: liveQueue.seasonalTheme,
             uniformMode: uniformMode,
             uniformColorHex: uniformColorHex,
+            floorTileStyle: liveQueue.floorTileStyle,
+            wallSlatStyle: liveQueue.wallSlatStyle,
+            ongDiaAltarStyle: liveQueue.ongDiaAltarStyle,
+            waterFountainStyle: liveQueue.waterFountainStyle,
+            extraSettings: liveQueue.extraSettings,
             lateRuleEnabled: liveQueue.shiftState.lateRule.enabled,
             lateRuleGraceMinutes: liveQueue.shiftState.lateRule.graceMinutes,
             appointmentReductionPct: liveQueue.appointmentReductionPct,
@@ -176,12 +245,21 @@ public final class OwnerHubViewModel: ObservableObject {
     }
 
     private static func dateFormatter(timezoneIdentifier: String) -> DateFormatter {
+        if let cached = dateFormatterCache[timezoneIdentifier] {
+            return cached
+        }
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: timezoneIdentifier) ?? .current
         formatter.dateFormat = "yyyy-MM-dd"
+        dateFormatterCache[timezoneIdentifier] = formatter
         return formatter
+    }
+
+    private func invalidateHistoryCache() {
+        cachedHistoryKey = nil
+        cachedHistoryData = nil
     }
 
     private static func dateFromLocalString(_ dateString: String, timezoneIdentifier: String) -> Date? {
@@ -211,26 +289,36 @@ public final class OwnerHubViewModel: ObservableObject {
             )
         }
         let targetDate = selectedHistoryDateString
+        let cacheKey = "\(targetDate)|\(timezoneIdentifier)|\(liveQueue.historicalServices.count)|\(liveQueue.shiftState.technicians.count)"
+        if cachedHistoryKey == cacheKey, let cached = cachedHistoryData {
+            return cached
+        }
+
         let names = liveQueue.shiftState.technicians.mapValues(\.displayName)
+        let resolved: SalonDatabaseStore.HistoricalShiftData
         if let persisted = persistenceStore?.loadHistoricalShift(forShiftDate: targetDate, techNamesById: names) {
-            return persisted
+            resolved = persisted
+        } else {
+            // Fallback to in-memory historicalServices if persistenceStore is nil (e.g. unit tests)
+            let dayFormatter = Self.dateFormatter(timezoneIdentifier: timezoneIdentifier)
+            let matchingServices = liveQueue.historicalServices.filter { svc in
+                let ms = svc.finishedAtMs ?? svc.createdAtMs
+                let svcDate = dayFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000.0))
+                return svcDate == targetDate
+            }
+            let sessionId = matchingServices.first?.shiftSessionId ?? "history-\(targetDate)"
+            let summary = ShiftMetricsCalculator.calculate(
+                shiftSessionId: sessionId,
+                shiftDate: targetDate,
+                isInProgress: false,
+                services: matchingServices,
+                techNamesById: names
+            )
+            resolved = SalonDatabaseStore.HistoricalShiftData(summary: summary, events: [])
         }
-        // Fallback to in-memory historicalServices if persistenceStore is nil (e.g. unit tests)
-        let dayFormatter = Self.dateFormatter(timezoneIdentifier: timezoneIdentifier)
-        let matchingServices = liveQueue.historicalServices.filter { svc in
-            let ms = svc.finishedAtMs ?? svc.createdAtMs
-            let svcDate = dayFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000.0))
-            return svcDate == targetDate
-        }
-        let sessionId = matchingServices.first?.shiftSessionId ?? "history-\(targetDate)"
-        let summary = ShiftMetricsCalculator.calculate(
-            shiftSessionId: sessionId,
-            shiftDate: targetDate,
-            isInProgress: false,
-            services: matchingServices,
-            techNamesById: names
-        )
-        return SalonDatabaseStore.HistoricalShiftData(summary: summary, events: [])
+        cachedHistoryKey = cacheKey
+        cachedHistoryData = resolved
+        return resolved
     }
 
     // MARK: - Tab 1: Salon Information & Timezone Change Guard
@@ -240,7 +328,8 @@ public final class OwnerHubViewModel: ObservableObject {
               let newTZ = TimeZone(identifier: newTimezoneId) else { return }
         let preDate = clock.todayLocalDateString(timeZone: oldTZ)
         let postDate = clock.todayLocalDateString(timeZone: newTZ)
-        let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
+        let now = clock.nowWallClock
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
 
         let prevSessionId = liveQueue.shiftState.shiftSessionId
         let outcome = MidnightResetEngine.applyTimezoneChangeGuard(
@@ -250,6 +339,19 @@ public final class OwnerHubViewModel: ObservableObject {
             state: &liveQueue.shiftState
         )
         timezoneIdentifier = newTimezoneId
+        liveQueue.timezoneIdentifier = newTimezoneId
+
+        do {
+            if let unlocked = outcome.updatedLastUnlockedDate {
+                try keychainStore.set(unlocked, for: .lastUnlockedDate)
+            } else {
+                try keychainStore.delete(.lastUnlockedDate)
+            }
+        } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
+            // Unsigned simulator test host without Keychain entitlements.
+        } catch {
+            NSLog("[FairQ Timezone] Failed syncing lastUnlockedDate in Keychain: %@", error.localizedDescription)
+        }
 
         if outcome.ranPreChangeMidnightReset {
             let newSessionId = liveQueue.shiftState.shiftSessionId
@@ -261,15 +363,28 @@ public final class OwnerHubViewModel: ObservableObject {
             liveQueue.shiftState.services = liveQueue.shiftState.services.filter { $0.value.shiftSessionId == newSessionId }
             liveQueue.stationMap.seatsByTechId.removeAll()
             liveQueue.eventLog.removeAll()
+            liveQueue.characterCache?.evictAllFloorTechSheets()
+            UniformTintProcessor.clearCache()
+
+            let resetEntry = liveQueue.appendEvent(
+                StructuredEventPayload(
+                    type: .midnightReset,
+                    parameters: ["date": liveQueue.shiftState.shiftDate]
+                ),
+                at: now
+            )
             persistenceStore?.recordMidnightReset(
                 closedShiftSessionId: prevSessionId,
                 newShiftSessionId: newSessionId,
                 newShiftDate: liveQueue.shiftState.shiftDate,
                 state: liveQueue.shiftState,
                 pinHashesByTechId: liveQueue.pinHashesByTechId,
+                appendedEvent: resetEntry,
                 nowMs: nowMs
             )
         }
+        invalidateHistoryCache()
+        resetHistoryDateToToday()
         persistSalonConfig()
     }
 
@@ -351,18 +466,29 @@ public final class OwnerHubViewModel: ObservableObject {
         } else {
             presetId = SalonConstants.starterPresetId(forCreationSeq: nextTechCreationSeq)
         }
+        let pinHash: String
+        do {
+            pinHash = try CryptoEngine.hashCredential(pin4)
+        } catch {
+            NSLog("[FairQ Auth] Failed hashing new technician PIN: %@", error.localizedDescription)
+            setError("Could not secure technician PIN. Please try again.", for: .technicians)
+            return nil
+        }
+
+        let assignedSeq = nextTechCreationSeq
         nextTechCreationSeq += 1
+        let nowMs = Int64(clock.nowWallClock.timeIntervalSince1970 * 1000)
 
         let tech = QueuedTechnician(
             id: UUID().uuidString,
             displayName: normalized,
             presetId: presetId,
-            activeStatus: .active
+            activeStatus: .active,
+            createdAtMs: nowMs,
+            creationSeq: assignedSeq
         )
         liveQueue.shiftState.technicians[tech.id] = tech
-        if let pinHash = try? CryptoEngine.hashCredential(pin4) {
-            liveQueue.pinHashesByTechId[tech.id] = pinHash
-        }
+        liveQueue.pinHashesByTechId[tech.id] = pinHash
         syncEntitlementTechnicians()
         persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
         clearError()
@@ -393,9 +519,14 @@ public final class OwnerHubViewModel: ObservableObject {
                 setError("Technician PIN must be 4 digits.", for: .technicians)
                 return false
             }
-            if let pinHash = try? CryptoEngine.hashCredential(pin4) {
+            do {
+                let pinHash = try CryptoEngine.hashCredential(pin4)
                 liveQueue.pinHashesByTechId[techId] = pinHash
                 liveQueue.authService.resetTechLockout(techId: techId)
+            } catch {
+                NSLog("[FairQ Auth] Failed hashing updated technician PIN: %@", error.localizedDescription)
+                setError("Could not secure technician PIN. Please try again.", for: .technicians)
+                return false
             }
         }
 
@@ -440,6 +571,8 @@ public final class OwnerHubViewModel: ObservableObject {
                     cache: &entitlementCache,
                     salonState: &entitlementState
                 )
+                syncTechnicianStatusesFromEntitlement()
+                persistEntitlementCache()
             }
             persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
             persistSalonConfig()
@@ -470,11 +603,16 @@ public final class OwnerHubViewModel: ObservableObject {
 
     public func regenerateTechPin(techId: String) -> String {
         let pin = String(format: "%04d", Int.random(in: 0...9999))
-        if let pinHash = try? CryptoEngine.hashCredential(pin) {
+        do {
+            let pinHash = try CryptoEngine.hashCredential(pin)
             liveQueue.pinHashesByTechId[techId] = pinHash
+            liveQueue.authService.resetTechLockout(techId: techId)
+            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+            clearError()
+        } catch {
+            NSLog("[FairQ Auth] Failed regenerating technician PIN: %@", error.localizedDescription)
+            setError("Could not save regenerated PIN. Please try again.", for: .technicians)
         }
-        liveQueue.authService.resetTechLockout(techId: techId)
-        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
         return pin
     }
 
@@ -559,7 +697,7 @@ public final class OwnerHubViewModel: ObservableObject {
 
     // MARK: - Tab 4: Bundled-Font PDF Export
 
-    public func exportActiveShiftPDF(localization: LocalizationManager, bundle: Bundle = .main) throws -> URL {
+    private func buildShiftPDFExportInputs(localization: LocalizationManager) -> (summary: ShiftMetricsSummary, renderedEvents: [String], options: ShiftPDFExportOptions, fileName: String) {
         let report = selectedHistoryReport
         let summary = report.summary
         let renderedEvents = report.events.reversed().map { entry -> String in
@@ -572,27 +710,96 @@ public final class OwnerHubViewModel: ObservableObject {
             }
             return localization.renderEvent(entry.event)
         }
+        let trimmedAddress = salonAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let options = ShiftPDFExportOptions(
             salonName: liveQueue.salonName,
+            salonAddress: trimmedAddress.isEmpty ? nil : trimmedAddress,
             language: localization.language,
             omitDollarValues: omitDollarValuesInPDF
         )
+        let safeSalon = liveQueue.salonName.replacingOccurrences(of: " ", with: "_")
+        let fileName = BundledFontPDFExporter.sanitizedFileName("\(safeSalon)_\(summary.shiftDate).pdf")
+        return (summary, renderedEvents, options, fileName)
+    }
+
+    public func exportActiveShiftPDF(localization: LocalizationManager, bundle: Bundle = .main) throws -> URL {
+        let inputs = buildShiftPDFExportInputs(localization: localization)
         let pdfData = try BundledFontPDFExporter.renderShiftReportPDF(
-            summary: summary,
-            renderedEvents: renderedEvents,
-            options: options,
+            summary: inputs.summary,
+            renderedEvents: inputs.renderedEvents,
+            options: inputs.options,
             bundle: bundle
         )
-        let safeSalon = liveQueue.salonName.replacingOccurrences(of: " ", with: "_")
         let url = try BundledFontPDFExporter.writeTemporaryPDF(
             data: pdfData,
-            fileName: "\(safeSalon)_\(summary.shiftDate).pdf"
+            fileName: inputs.fileName
         )
         exportedPDFURL = url
+        clearError()
         return url
     }
 
+    /// Offloads CoreText PDF rendering & file writing off the main thread for responsive UI export.
+    public func exportActiveShiftPDFAsync(localization: LocalizationManager, bundle: Bundle = .main) async throws -> URL {
+        let inputs = buildShiftPDFExportInputs(localization: localization)
+        let url = try await Task.detached(priority: .userInitiated) {
+            let pdfData = try BundledFontPDFExporter.renderShiftReportPDF(
+                summary: inputs.summary,
+                renderedEvents: inputs.renderedEvents,
+                options: inputs.options,
+                bundle: bundle
+            )
+            return try BundledFontPDFExporter.writeTemporaryPDF(
+                data: pdfData,
+                fileName: inputs.fileName
+            )
+        }.value
+        exportedPDFURL = url
+        clearError()
+        return url
+    }
+
+    public func reportHistoryError(_ message: String) {
+        setError(message, for: .history)
+    }
+
     // MARK: - Tab 5: Membership Refresh / Purchase / Restore
+
+    /// Applies an authoritative StoreKit 2 entitlement snapshot (e.g. from `Transaction.updates` or silent check).
+    public func applyStoreEntitlementSnapshot(_ snapshot: StoreEntitlementSnapshot) {
+        syncEntitlementTechnicians()
+        let transition = EntitlementStateMachine.applyOnlineRefresh(
+            snapshot: snapshot,
+            cache: &entitlementCache,
+            salonState: &entitlementState
+        )
+        entitlementBanners = transition.banners
+        syncTechnicianStatusesFromEntitlement()
+        persistEntitlementCache()
+        persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+        persistSalonConfig()
+    }
+
+    /// Silent launch/foreground entitlement reconciliation (online check with offline continuity fallback).
+    public func reconcileEntitlementStatus() async {
+        syncEntitlementTechnicians()
+        let result = await storeAdapter.queryCurrentEntitlement()
+        switch result {
+        case .online(let snapshot):
+            applyStoreEntitlementSnapshot(snapshot)
+        case .unreachable, .userCancelled:
+            let transition = EntitlementStateMachine.applyOfflineCheck(
+                cache: &entitlementCache,
+                salonState: &entitlementState,
+                now: clock.nowWallClock.timeIntervalSince1970
+            )
+            entitlementBanners = transition.banners
+            syncTechnicianStatusesFromEntitlement()
+            persistEntitlementCache()
+            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
+            persistSalonConfig()
+        }
+    }
 
     public func purchaseSubscription(productId: String) async {
         guard !isProcessingPurchase else { return }
@@ -603,15 +810,7 @@ public final class OwnerHubViewModel: ObservableObject {
         let result = await storeAdapter.purchase(productId: productId)
         switch result {
         case .purchased(let snapshot):
-            let transition = EntitlementStateMachine.applyOnlineRefresh(
-                snapshot: snapshot,
-                cache: &entitlementCache,
-                salonState: &entitlementState
-            )
-            entitlementBanners = transition.banners
-            syncTechnicianStatusesFromEntitlement()
-            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
-            persistSalonConfig()
+            applyStoreEntitlementSnapshot(snapshot)
             membershipStatusMessage = "Subscription updated to \(entitlementState.currentTier.rawValue.capitalized)."
         case .pending:
             membershipStatusMessage = "Purchase is pending approval."
@@ -631,16 +830,10 @@ public final class OwnerHubViewModel: ObservableObject {
         let result = await storeAdapter.restorePurchases()
         switch result {
         case .online(let snapshot):
-            let transition = EntitlementStateMachine.applyOnlineRefresh(
-                snapshot: snapshot,
-                cache: &entitlementCache,
-                salonState: &entitlementState
-            )
-            entitlementBanners = transition.banners
-            syncTechnicianStatusesFromEntitlement()
-            persistenceStore?.persistQueueState(liveQueue.shiftState, pinHashesByTechId: liveQueue.pinHashesByTechId)
-            persistSalonConfig()
+            applyStoreEntitlementSnapshot(snapshot)
             membershipStatusMessage = "Purchases restored (\(entitlementState.currentTier.rawValue.capitalized))."
+        case .userCancelled:
+            membershipStatusMessage = nil
         case .unreachable:
             membershipStatusMessage = "Unable to reach the App Store. Check your internet connection and try again."
         }
@@ -648,18 +841,42 @@ public final class OwnerHubViewModel: ObservableObject {
 
     // MARK: - Tab 6: Encrypted Backup Export & Safe Restore
 
-    public func exportEncryptedBackup(
+    private func buildBackupExportContext(
         password: String,
         language: AppLanguage,
-        keychain: KeychainStoring = KeychainStore()
-    ) throws -> URL {
+        keychain: KeychainStoring?
+    ) throws -> (payload: PortableSalonBackupPayload, normalizedPassword: String, salonName: String, shiftDate: String) {
         guard let normalizedPassword = TextNormalizer.normalizeBackupPassword(password) else {
             throw CryptoEngineError.invalidSecret
         }
-        let storedOwnerHash: String? = (try? keychain.get(.ownerCredentialHash)) ?? nil
-        let storedRecoveryKey: String? = (try? keychain.get(.localRecoveryKey)) ?? nil
-        let ownerHash = storedOwnerHash ?? ""
-        let recoveryKey = storedRecoveryKey ?? ""
+        let activeKeychain = keychain ?? keychainStore
+        let storedOwnerHash = try activeKeychain.get(.ownerCredentialHash)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let storedRecoveryKey = try activeKeychain.get(.localRecoveryKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !storedOwnerHash.isEmpty,
+              AuthService.validateLocalRecoveryKey(storedRecoveryKey) else {
+            throw CryptoEngineError.invalidSecret
+        }
+
+        // Flush latest in-memory config before snapshotting full SQLite backup extras
+        persistSalonConfig()
+        let extras = try persistenceStore?.loadBackupExtras(activeShiftSessionId: liveQueue.shiftState.shiftSessionId)
+        let fallbackSettings = BackupSalonSettings(
+            salonAddress: salonAddress.isEmpty ? nil : salonAddress,
+            timezoneIdentifier: timezoneIdentifier,
+            floorPresetMode: liveQueue.renderMode.rawValue,
+            uiTheme: FairQThemeManager.shared.currentTheme.rawValue,
+            seasonalTheme: liveQueue.seasonalTheme.rawValue,
+            uniformMode: uniformMode.rawValue,
+            uniformColorHex: uniformColorHex,
+            floorTileStyle: liveQueue.floorTileStyle.rawValue,
+            wallSlatStyle: liveQueue.wallSlatStyle.rawValue,
+            ongDiaAltarStyle: liveQueue.ongDiaAltarStyle.rawValue,
+            waterFountainStyle: liveQueue.waterFountainStyle.rawValue,
+            appointmentReductionPct: liveQueue.appointmentReductionPct,
+            bellChimeEnabled: liveQueue.bellChimeEnabled,
+            rosterDensity: liveQueue.rosterDensity.rawValue,
+            extraSettings: liveQueue.extraSettings.isEmpty ? nil : liveQueue.extraSettings
+        )
 
         let payload = PortableSalonBackupPayload(
             schemaVersion: 1,
@@ -672,17 +889,50 @@ public final class OwnerHubViewModel: ObservableObject {
             cloudBackupEnabled: false,
             cloudKeyMode: .password,
             ownerAuthMode: liveQueue.ownerAuthMode,
-            ownerCredentialHash: ownerHash,
-            localRecoveryKey: recoveryKey,
+            ownerCredentialHash: storedOwnerHash,
+            localRecoveryKey: storedRecoveryKey,
             shiftState: liveQueue.shiftState,
-            pinHashesByTechId: liveQueue.pinHashesByTechId
+            pinHashesByTechId: liveQueue.pinHashesByTechId,
+            salonSettings: extras?.salonSettings ?? fallbackSettings,
+            catalogServices: extras?.catalogServices ?? liveQueue.catalogServices,
+            historicalShifts: extras?.historicalShifts,
+            historicalServices: extras?.historicalServices ?? (liveQueue.historicalServices.isEmpty ? nil : liveQueue.historicalServices),
+            structuredEvents: extras?.structuredEvents
         )
-        let archiveData = try OfflineBackupArchiveService.exportArchive(payload: payload, password: normalizedPassword)
+        return (payload, normalizedPassword, liveQueue.salonName, liveQueue.shiftState.shiftDate)
+    }
+
+    public func exportEncryptedBackup(
+        password: String,
+        language: AppLanguage,
+        keychain: KeychainStoring? = nil
+    ) throws -> URL {
+        let ctx = try buildBackupExportContext(password: password, language: language, keychain: keychain)
+        let archiveData = try OfflineBackupArchiveService.exportArchive(payload: ctx.payload, password: ctx.normalizedPassword)
         let url = try OfflineBackupArchiveService.stageTemporaryBackupFile(
             archiveData: archiveData,
-            salonName: liveQueue.salonName,
-            dateString: liveQueue.shiftState.shiftDate
+            salonName: ctx.salonName,
+            dateString: ctx.shiftDate
         )
+        exportedBackupURL = url
+        return url
+    }
+
+    /// Offloads 600,000-iteration PBKDF2 key derivation & AES-256-GCM encryption off the main thread.
+    public func exportEncryptedBackupAsync(
+        password: String,
+        language: AppLanguage,
+        keychain: KeychainStoring? = nil
+    ) async throws -> URL {
+        let ctx = try buildBackupExportContext(password: password, language: language, keychain: keychain)
+        let url = try await Task.detached(priority: .userInitiated) {
+            let archiveData = try OfflineBackupArchiveService.exportArchive(payload: ctx.payload, password: ctx.normalizedPassword)
+            return try OfflineBackupArchiveService.stageTemporaryBackupFile(
+                archiveData: archiveData,
+                salonName: ctx.salonName,
+                dateString: ctx.shiftDate
+            )
+        }.value
         exportedBackupURL = url
         return url
     }
@@ -690,18 +940,19 @@ public final class OwnerHubViewModel: ObservableObject {
     public func restoreEncryptedBackup(
         from url: URL,
         password: String,
-        keychain: KeychainStoring = KeychainStore()
+        keychain: KeychainStoring? = nil
     ) async throws -> SafeRestoreOutcome {
         guard let normalizedPassword = TextNormalizer.normalizeBackupPassword(password) else {
             throw CryptoEngineError.invalidSecret
         }
+        let activeKeychain = keychain ?? keychainStore
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed { url.stopAccessingSecurityScopedResource() }
         }
         let archiveData = try Data(contentsOf: url)
         let coordinator = SafeRestoreCoordinator(
-            keychain: keychain,
+            keychain: activeKeychain,
             storeAdapter: storeAdapter,
             clock: clock
         )
@@ -716,14 +967,16 @@ public final class OwnerHubViewModel: ObservableObject {
             categoryCCache: &cache
         )
         entitlementCache = cache
+        persistEntitlementCache()
         if let persistenceStore {
             persistenceStore.persistRestoredSalon(outcome: outcome)
-            if let snapshot = try persistenceStore.loadHydrationSnapshot(keychainStore: keychain, clock: clock) {
+            if let snapshot = try persistenceStore.loadHydrationSnapshot(keychainStore: activeKeychain, clock: clock) {
                 hydrate(from: snapshot)
                 return outcome
             }
         }
         liveQueue.salonName = outcome.restoredPayload.salonName
+        liveQueue.ownerAuthMode = outcome.restoredPayload.ownerAuthMode
         liveQueue.shiftState = outcome.restoredPayload.shiftState
         entitlementState = outcome.finalSalonState
         if let lang = AppLanguage(rawValue: outcome.restoredPayload.appLanguage) {
@@ -736,6 +989,13 @@ public final class OwnerHubViewModel: ObservableObject {
         for entTech in entitlementState.technicians {
             if var tech = liveQueue.shiftState.technicians[entTech.id] {
                 tech.activeStatus = entTech.activeStatus
+                if entTech.activeStatus != .active {
+                    tech.isClockedIn = false
+                    tech.queueState = .idle
+                    tech.clockInTimeMs = nil
+                    tech.breakStartedAtMs = nil
+                    tech.breakRemark = nil
+                }
                 liveQueue.shiftState.technicians[entTech.id] = tech
             }
         }
@@ -743,10 +1003,11 @@ public final class OwnerHubViewModel: ObservableObject {
 
     private func syncEntitlementTechnicians() {
         entitlementState.technicians = liveQueue.shiftState.technicians.values.map {
-            EntitlementTechnician(
+            let effectiveCreatedAtMs = $0.createdAtMs > 0 ? $0.createdAtMs : ($0.clockInTimeMs ?? 0)
+            return EntitlementTechnician(
                 id: $0.id,
                 activeStatus: $0.activeStatus,
-                createdAtMs: $0.clockInTimeMs ?? 0,
+                createdAtMs: effectiveCreatedAtMs,
                 isClockedIn: $0.isClockedIn
             )
         }

@@ -123,6 +123,7 @@ public struct StoreEntitlementSnapshot: Equatable, Sendable {
 public enum StoreFetchResult: Equatable, Sendable {
     case online(StoreEntitlementSnapshot)
     case unreachable
+    case userCancelled
 }
 
 public enum StorePurchaseResult: Equatable, Sendable {
@@ -194,24 +195,39 @@ public final class StoreKit2Adapter: StoreAdapter, @unchecked Sendable {
     }
 
     public func queryCurrentEntitlement() async -> StoreFetchResult {
-        // Confirmed online when Product.products(for:) succeeds per Section 2.
+        // Confirmed online ONLY when Product.products(for:) succeeds and returns catalog products.
+        let products: [Product]
         do {
-            _ = try await Product.products(for: productIDs)
+            products = try await Product.products(for: productIDs)
         } catch {
             return .unreachable
         }
-        let snapshot = await resolveCurrentStoreKitSnapshot()
+        guard !products.isEmpty else {
+            return .unreachable
+        }
+        let resolvedGroupID = products.compactMap { $0.subscription?.subscriptionGroupID }.first ?? groupID
+        let snapshot = await resolveCurrentStoreKitSnapshot(groupID: resolvedGroupID)
         return .online(snapshot)
     }
 
     public func restorePurchases() async -> StoreFetchResult {
+        let products: [Product]
         do {
             try await AppStore.sync()
-            _ = try await Product.products(for: productIDs)
+            products = try await Product.products(for: productIDs)
+        } catch let skError as StoreKitError {
+            if case .userCancelled = skError {
+                return .userCancelled
+            }
+            return .unreachable
         } catch {
             return .unreachable
         }
-        let snapshot = await resolveCurrentStoreKitSnapshot()
+        guard !products.isEmpty else {
+            return .unreachable
+        }
+        let resolvedGroupID = products.compactMap { $0.subscription?.subscriptionGroupID }.first ?? groupID
+        let snapshot = await resolveCurrentStoreKitSnapshot(groupID: resolvedGroupID)
         return .online(snapshot)
     }
 
@@ -221,15 +237,15 @@ public final class StoreKit2Adapter: StoreAdapter, @unchecked Sendable {
             guard let product = products.first else {
                 return .failed("Product not found: \(productId)")
             }
+            let resolvedGroupID = product.subscription?.subscriptionGroupID ?? groupID
             let result = try await product.purchase()
             switch result {
             case .success(let verification):
                 guard case .verified(let transaction) = verification else {
                     return .failed("Unverified StoreKit transaction")
                 }
-                // Call Transaction.finish() only after verified delivery
+                let snapshot = await resolveCurrentStoreKitSnapshot(groupID: resolvedGroupID)
                 await transaction.finish()
-                let snapshot = await resolveCurrentStoreKitSnapshot()
                 return .purchased(snapshot)
             case .pending:
                 // Await pending without granting entitlement prematurely
@@ -244,14 +260,46 @@ public final class StoreKit2Adapter: StoreAdapter, @unchecked Sendable {
         }
     }
 
+    /// Runs a structured-concurrency `Transaction.updates` observer for Ask-to-Buy approvals,
+    /// renewals, revocations, refunds, and iOS 15 offer-code redemptions.
+    public func observeTransactionUpdates(
+        onUpdate: @escaping @Sendable (StoreEntitlementSnapshot) async -> Void
+    ) async {
+        for await verification in Transaction.updates {
+            if Task.isCancelled { break }
+            guard case .verified(let transaction) = verification else { continue }
+            let resolvedGroupID: String
+            if let products = try? await Product.products(for: self.productIDs),
+               let dynamicGroup = products.compactMap({ $0.subscription?.subscriptionGroupID }).first {
+                resolvedGroupID = dynamicGroup
+            } else {
+                resolvedGroupID = self.groupID
+            }
+            let snapshot = await self.resolveCurrentStoreKitSnapshot(groupID: resolvedGroupID)
+            await onUpdate(snapshot)
+            await transaction.finish()
+        }
+    }
+
+    /// Launches a long-lived `Transaction.updates` task returning a cancellable handle.
+    public func startObservingTransactionUpdates(
+        onUpdate: @escaping @Sendable (StoreEntitlementSnapshot) async -> Void
+    ) -> Task<Void, Never> {
+        Task.detached(priority: .background) { [weak self] in
+            guard let self else { return }
+            await self.observeTransactionUpdates(onUpdate: onUpdate)
+        }
+    }
+
     /// Evaluates `Product.SubscriptionInfo.status(for:)` and `Transaction.currentEntitlements`
     /// using exact Section 2 precedence:
     /// `.subscribed` > `.inGracePeriod` (highest tier if multiple) > `.inBillingRetryPeriod` (highest tier) > `.expired`/`.revoked`.
-    private func resolveCurrentStoreKitSnapshot() async -> StoreEntitlementSnapshot {
+    private func resolveCurrentStoreKitSnapshot(groupID effectiveGroupID: String) async -> StoreEntitlementSnapshot {
         let now = Date()
         var candidates: [StoreEntitlementSnapshot] = []
 
-        if let statuses = try? await Product.SubscriptionInfo.status(for: groupID) {
+        do {
+            let statuses = try await Product.SubscriptionInfo.status(for: effectiveGroupID)
             for status in statuses {
                 guard case .verified(let transaction) = status.transaction,
                       let tier = FairQProductIDs.tier(for: transaction.productID) else {
@@ -292,6 +340,8 @@ public final class StoreKit2Adapter: StoreAdapter, @unchecked Sendable {
                     )
                 )
             }
+        } catch {
+            NSLog("[FairQ StoreKit] Failed querying subscription status for group %@: %@", effectiveGroupID, error.localizedDescription)
         }
 
         // Fallback/supplement with Transaction.currentEntitlements if status array was empty
@@ -299,6 +349,7 @@ public final class StoreKit2Adapter: StoreAdapter, @unchecked Sendable {
             for await verification in Transaction.currentEntitlements {
                 guard case .verified(let transaction) = verification,
                       transaction.revocationDate == nil,
+                      !transaction.isUpgraded,
                       let tier = FairQProductIDs.tier(for: transaction.productID) else {
                     continue
                 }

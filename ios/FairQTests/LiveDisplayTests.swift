@@ -244,7 +244,7 @@ final class LiveDisplayTests: XCTestCase {
         XCTAssertFalse(manager.setEnabled(true))
         XCTAssertEqual(manager.status, .disabled)
 
-        // 2. Upgrade to Standard ($12): allows enabling immediately without a checkbox
+        // 2. Upgrade to Standard ($8): allows enabling immediately without a checkbox
         ownerHub.entitlementState.currentTier = .standard
         manager.handleTierChange(to: .standard)
         XCTAssertEqual(manager.viewerLimit, 2)
@@ -301,5 +301,37 @@ final class LiveDisplayTests: XCTestCase {
         XCTAssertTrue(manager.setEnabled(true))
         XCTAssertTrue(manager.shouldShowBottomBarButton)
         XCTAssertTrue(manager.status.isRunning)
+    }
+
+    func testHTMLTemplateSinglePassPreventsTokenInjectionAndEscapesScriptBreakout() {
+        let secret = "SECRET88"
+        let maliciousSalon = "Evil __JS_TOKEN__ __CSS_TOKEN__ </script><script>alert(1)</script>"
+        let html = LiveDisplayHTMLTemplate.viewerHTML(
+            token: secret,
+            initialSalonName: maliciousSalon,
+            language: "en"
+        )
+        // Title must retain literal escaped text and NEVER substitute secret token into <title>
+        XCTAssertTrue(html.contains("<title>Evil __JS_TOKEN__ __CSS_TOKEN__ &lt;/script&gt;"))
+        XCTAssertFalse(html.contains("<title>Evil SECRET88"))
+        XCTAssertTrue(html.contains("const TOKEN = 'SECRET88';"))
+        // Redundant /state race fetch removed
+        XCTAssertFalse(html.contains("fetch('/state"))
+    }
+
+    func testViewerRegistryDeviceIdSanitizationAndOriginFormRequestGuard() {
+        let registry = LiveDisplayViewerRegistry(maxViewers: 2, sessionToken: "ABC23456")
+        let conn = UUID()
+        let noisyId = "  tv-lobby-1/../../bad  "
+        XCTAssertEqual(
+            registry.acquireSlot(token: "ABC23456", deviceId: noisyId, connectionId: conn),
+            .granted(replacedConnectionId: nil)
+        )
+        XCTAssertTrue(registry.hasActiveSlot(deviceId: "tv-lobby-1bad"))
+        XCTAssertFalse(registry.hasActiveSlot(deviceId: "unregistered-device"))
+
+        // Non-origin-form HTTP request targets must be rejected
+        let badRaw = Data("GET http://example.com/events?k=ABC23456 HTTP/1.1\r\nHost: localhost\r\n\r\n".utf8)
+        XCTAssertNil(LiveDisplayHTTPRequest.parse(badRaw))
     }
 }

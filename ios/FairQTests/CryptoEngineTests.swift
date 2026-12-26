@@ -132,6 +132,31 @@ final class CryptoEngineTests: XCTestCase {
         XCTAssertThrowsError(try CryptoEngine.inspectHeader(of: futureSchema)) { error in
             XCTAssertEqual(error as? CryptoEngineError, .unsupportedSchemaVersion(9))
         }
+
+        // Non-zero-based Data slice must parse & decrypt cleanly without crashing
+        let prefixed = Data([0xAA, 0xBB, 0xCC, 0xDD]) + archive
+        let slice = prefixed.dropFirst(4)
+        XCTAssertEqual(slice.startIndex, 4)
+        let sliceHeader = try CryptoEngine.inspectHeader(of: slice)
+        XCTAssertEqual(sliceHeader, header)
+        let sliceDecrypted = try CryptoEngine.decryptBackup(archiveData: slice, secret: password, iterations: 1_000)
+        XCTAssertEqual(sliceDecrypted.plaintext, plaintext)
+    }
+
+    func testRandomBytesZeroAndCredentialIterationBounds() throws {
+        XCTAssertEqual(try CryptoEngine.randomBytes(count: 0), Data())
+        XCTAssertThrowsError(try CryptoEngine.randomBytes(count: -1))
+
+        let saltB64 = Data(repeating: 0x01, count: 16).base64EncodedString()
+        let dkB64 = Data(repeating: 0x02, count: 32).base64EncodedString()
+        // Downgrade hash (1 iteration) rejected
+        XCTAssertThrowsError(try CryptoEngine.verifyCredential("123456", against: "pbkdf2_sha256$1$\(saltB64)$\(dkB64)")) { error in
+            XCTAssertEqual(error as? CryptoEngineError, .invalidHashFormat)
+        }
+        // Extreme iteration DoS hash rejected
+        XCTAssertThrowsError(try CryptoEngine.verifyCredential("123456", against: "pbkdf2_sha256$99999999$\(saltB64)$\(dkB64)")) { error in
+            XCTAssertEqual(error as? CryptoEngineError, .invalidHashFormat)
+        }
     }
 
     func testLocalRecoveryKeyGenerationFormatAndCanonicalization() throws {

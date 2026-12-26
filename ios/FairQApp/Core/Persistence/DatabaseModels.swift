@@ -76,6 +76,12 @@ public struct SalonConfigRecord: Codable, FetchableRecord, PersistableRecord, Eq
     public var appointmentReductionPct: Int = 0
     public var bellChimeEnabled: Bool = true
     public var rosterDensity: String = "normal"
+    public var floorTileStyle: String = "oak_plank"
+    public var wallSlatStyle: String = "warm_oak"
+    public var ongDiaAltarStyle: String = "none"
+    public var waterFountainStyle: String = "none"
+    /// Extensible JSON dictionary (`[String: String]`) ensuring future settings persist in SQLite and backups automatically.
+    public var extraSettingsJSON: String = "{}"
     public var createdAtMs: Int64
     public var updatedAtMs: Int64
 
@@ -103,6 +109,11 @@ public struct SalonConfigRecord: Codable, FetchableRecord, PersistableRecord, Eq
         appointmentReductionPct: Int = 0,
         bellChimeEnabled: Bool = true,
         rosterDensity: String = "normal",
+        floorTileStyle: String = "oak_plank",
+        wallSlatStyle: String = "warm_oak",
+        ongDiaAltarStyle: String = "none",
+        waterFountainStyle: String = "none",
+        extraSettingsJSON: String = "{}",
         createdAtMs: Int64,
         updatedAtMs: Int64
     ) {
@@ -129,6 +140,11 @@ public struct SalonConfigRecord: Codable, FetchableRecord, PersistableRecord, Eq
         self.appointmentReductionPct = appointmentReductionPct
         self.bellChimeEnabled = bellChimeEnabled
         self.rosterDensity = rosterDensity
+        self.floorTileStyle = floorTileStyle
+        self.wallSlatStyle = wallSlatStyle
+        self.ongDiaAltarStyle = ongDiaAltarStyle
+        self.waterFountainStyle = waterFountainStyle
+        self.extraSettingsJSON = extraSettingsJSON
         self.createdAtMs = createdAtMs
         self.updatedAtMs = updatedAtMs
     }
@@ -157,6 +173,11 @@ public struct SalonConfigRecord: Codable, FetchableRecord, PersistableRecord, Eq
         case appointmentReductionPct = "appointment_reduction_pct"
         case bellChimeEnabled = "bell_chime_enabled"
         case rosterDensity = "roster_density"
+        case floorTileStyle = "floor_tile_style"
+        case wallSlatStyle = "wall_slat_style"
+        case ongDiaAltarStyle = "ong_dia_altar_style"
+        case waterFountainStyle = "water_fountain_style"
+        case extraSettingsJSON = "extra_settings_json"
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
     }

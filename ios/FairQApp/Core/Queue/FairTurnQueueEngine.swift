@@ -341,7 +341,8 @@ public enum FairTurnQueueEngine {
         }
         guard var tech = state.technicians[techId],
               tech.isClockedIn,
-              tech.activeStatus == .active else {
+              tech.activeStatus == .active,
+              tech.queueState == .idle || tech.queueState == .busy else {
             throw QueueEngineError.technicianNotClockedIn
         }
 
@@ -463,7 +464,9 @@ public enum FairTurnQueueEngine {
         // 3. Apply replacement preserving queue_order, client_group_id, root_client_group_id, createdAtMs, serviceSequenceId, status
         let newBase = replacement.resolvedBaseTenths
         let newFinal = replacement.resolvedFinalTenths
-        let holderTech = state.technicians[currentHolderId]!
+        guard let holderTech = state.technicians[currentHolderId] else {
+            throw QueueEngineError.technicianNotFound
+        }
         let earnedWhileLate = (holderTech.lateSinceMs != nil && !holderTech.latePermanentlyCleared && newFinal > 0)
 
         service.serviceName = replacement.serviceName
@@ -524,6 +527,18 @@ public enum FairTurnQueueEngine {
             throw QueueEngineError.serviceNotModifiable
         }
 
+        // Pre-validate all split amounts BEFORE mutating state so any error leaves `state` completely untouched.
+        for origSvc in toTransfer {
+            let sourceHeld = origSvc.heldTenths(for: sourceTechId)
+            let kept = keptTenthsByServiceId[origSvc.id] ?? 0
+            guard kept >= 0 && kept <= sourceHeld else {
+                throw QueueEngineError.invalidSplitAmount
+            }
+        }
+
+        // Mutate a local copy and commit atomically on success.
+        var working = state
+
         // Determine Client Group Detachment:
         // Assign a new client_group_id per split group ONLY when >= 1 sibling of that client_group_id stays with source.
         let stayingGroups = Set(sourceUnfinished.filter { !selectedSet.contains($0.id) }.map { $0.clientGroupId })
@@ -534,7 +549,7 @@ public enum FairTurnQueueEngine {
             }
         }
 
-        let recipientUnfinished = unfinishedServices(for: recipientTechId, in: state)
+        let recipientUnfinished = unfinishedServices(for: recipientTechId, in: working)
         let recipientWasIdle = (recipientTech.queueState == .idle && recipientUnfinished.isEmpty)
         var nextRecipientOrder = (recipientUnfinished.map(\.queueOrder).max() ?? -1) + 1
         var movedActiveFromSource = false
@@ -549,9 +564,6 @@ public enum FairTurnQueueEngine {
 
             let sourceHeld = svc.heldTenths(for: sourceTechId)
             let kept = keptTenthsByServiceId[svc.id] ?? 0 // default full transfer (keeps 0)
-            guard kept >= 0 && kept <= sourceHeld else {
-                throw QueueEngineError.invalidSplitAmount
-            }
             let transferred = sourceHeld - kept
 
             // Update Split Ledger (merging by tech_id across chained/cyclic transfers)
@@ -571,7 +583,9 @@ public enum FairTurnQueueEngine {
                 }
 
                 // Merge into recipient entry
-                let currentRecipient = state.technicians[recipientTechId]!
+                guard let currentRecipient = working.technicians[recipientTechId] else {
+                    throw QueueEngineError.invalidTransferTarget
+                }
                 let recipientEarnedWhileLate = (currentRecipient.lateSinceMs != nil && !currentRecipient.latePermanentlyCleared)
                 if let recIdx = svc.splitLedger.firstIndex(where: { $0.techId == recipientTechId }) {
                     svc.splitLedger[recIdx].creditedTenths += transferred
@@ -589,13 +603,13 @@ public enum FairTurnQueueEngine {
                 }
 
                 // Adjust TURN points
-                if var src = state.technicians[sourceTechId] {
+                if var src = working.technicians[sourceTechId] {
                     src.turnPointsTenths -= transferred
-                    state.technicians[sourceTechId] = src
+                    working.technicians[sourceTechId] = src
                 }
-                if var rec = state.technicians[recipientTechId] {
+                if var rec = working.technicians[recipientTechId] {
                     rec.turnPointsTenths += transferred
-                    state.technicians[recipientTechId] = rec
+                    working.technicians[recipientTechId] = rec
                 }
             } else if sourceHeld == 0 && svc.finalTenths == 0 {
                 // 0-pt service moves holder entry cleanly
@@ -610,32 +624,34 @@ public enum FairTurnQueueEngine {
             svc.status = (recipientWasIdle && index == 0) ? .active : .queued
             svc.queueOrder = nextRecipientOrder
             nextRecipientOrder += 1
-            state.services[svc.id] = svc
+            working.services[svc.id] = svc
         }
 
-        if var rec = state.technicians[recipientTechId] {
+        if var rec = working.technicians[recipientTechId] {
             rec.queueState = .busy
-            state.technicians[recipientTechId] = rec
+            working.technicians[recipientTechId] = rec
         }
 
         if movedActiveFromSource {
-            promoteNextOrIdle(for: sourceTechId, state: &state)
-        } else if unfinishedServices(for: sourceTechId, in: state).isEmpty {
-            if var src = state.technicians[sourceTechId] {
+            promoteNextOrIdle(for: sourceTechId, state: &working)
+        } else if unfinishedServices(for: sourceTechId, in: working).isEmpty {
+            if var src = working.technicians[sourceTechId] {
                 src.queueState = .idle
-                state.technicians[sourceTechId] = src
+                working.technicians[sourceTechId] = src
             }
         }
 
         // Late Rule order on Transfer (Section 4):
         // 1) Satisfy recipient Early Blocker obligations & tentatively clear recipient first.
         if recipientReceivedPositive {
-            handlePositivePointsCredited(to: recipientTechId, state: &state)
+            handlePositivePointsCredited(to: recipientTechId, state: &working)
         }
         // 2) Evaluate source Late Rule reversion AFTER recipient blocker satisfaction.
         if sourceDroppedToZeroOnPositiveService {
-            evaluateLateReversion(for: [sourceTechId], state: &state)
+            evaluateLateReversion(for: [sourceTechId], state: &working)
         }
+
+        state = working
     }
 
     // MARK: - Break / Return & Soft-Delete

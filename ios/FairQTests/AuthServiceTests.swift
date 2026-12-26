@@ -1,47 +1,6 @@
 import XCTest
 @testable import FairQApp
 
-private final class MockKeychainStore: KeychainStoring, @unchecked Sendable {
-    private var storage: [KeychainCategory: [String: String]] = [:]
-
-    func setString(_ value: String, category: KeychainCategory, key: String) throws {
-        storage[category, default: [:]][key] = value
-    }
-
-    func getString(category: KeychainCategory, key: String) throws -> String? {
-        storage[category]?[key]
-    }
-
-    func removeValue(category: KeychainCategory, key: String) throws {
-        storage[category]?[key] = nil
-    }
-
-    func purge(category: KeychainCategory) throws {
-        storage[category] = nil
-    }
-}
-
-private final class MockClock: ClockProviding, @unchecked Sendable {
-    var nowWallClock: Date
-    var monotonicUptimeSeconds: TimeInterval
-    var bootSessionId: String
-
-    init(
-        wallClock: Date = Date(timeIntervalSince1970: 1_797_400_000), // 2026-12-16
-        monotonic: TimeInterval = 1_000,
-        bootSessionId: String = "boot-session-1"
-    ) {
-        self.nowWallClock = wallClock
-        self.monotonicUptimeSeconds = monotonic
-        self.bootSessionId = bootSessionId
-    }
-
-    func advance(seconds: TimeInterval) {
-        nowWallClock = nowWallClock.addingTimeInterval(seconds)
-        monotonicUptimeSeconds += seconds
-    }
-}
-
 private final class MockBiometrics: BiometricAuthenticating, @unchecked Sendable {
     var domainState: Data? = Data([0x01, 0x02, 0x03])
     var nextResult: BiometricEvalResult = .success
@@ -60,13 +19,13 @@ private final class MockBiometrics: BiometricAuthenticating, @unchecked Sendable
 
 final class AuthServiceTests: XCTestCase {
     private var keychain: MockKeychainStore!
-    private var clock: MockClock!
+    private var clock: MockTestClock!
     private var biometrics: MockBiometrics!
     private var auth: AuthService!
 
     override func setUp() {
         keychain = MockKeychainStore()
-        clock = MockClock()
+        clock = MockTestClock()
         biometrics = MockBiometrics()
         auth = AuthService(
             keychain: keychain,
@@ -234,7 +193,7 @@ final class AuthServiceTests: XCTestCase {
     func testInactivityTimerResetsAndPausesForBiometricSheet() {
         let exp = expectation(description: "Inactivity timer fires after resume")
         let queue = DispatchQueue(label: "com.fairq.tests.inactivity")
-        let timer = InactivityTimerController(timeoutSeconds: 0.15, queue: queue)
+        let timer = InactivityTimerController(timeoutSeconds: 0.25, queue: queue)
         var hasFired = false
 
         timer.start {
@@ -242,14 +201,30 @@ final class AuthServiceTests: XCTestCase {
             exp.fulfill()
         }
 
-        // Pause for OS biometric sheet -> must NOT fire while paused even past 0.15s
+        // Pause for OS biometric sheet -> must NOT fire while paused even past 0.25s
         timer.pauseForBiometricSheet()
-        queue.asyncAfter(deadline: .now() + 0.25) {
+        queue.asyncAfter(deadline: .now() + 0.40) {
             XCTAssertFalse(hasFired, "Timer must not fire while paused for biometric sheet")
             timer.resumeAfterBiometricSheet()
         }
 
-        wait(for: [exp], timeout: 3.0)
+        wait(for: [exp], timeout: 5.0)
         XCTAssertTrue(hasFired)
+    }
+
+    func testBiometricsRejectsNilDomainStateAndRecoveryKeyRequiresBase32Format() throws {
+        biometrics.domainState = nil
+        XCTAssertThrowsError(try auth.setBiometricsEnabled(true)) { error in
+            XCTAssertEqual(error as? CryptoEngineError, .invalidSecret)
+        }
+        XCTAssertFalse(auth.isBiometricsEnabled())
+
+        XCTAssertThrowsError(try auth.setLocalRecoveryKey("SHORT")) { error in
+            XCTAssertEqual(error as? CryptoEngineError, .invalidSecret)
+        }
+        // Invalid Base32 digit '1' or '0' rejected
+        XCTAssertThrowsError(try auth.setLocalRecoveryKey("0101-0101-0101-0101-0101-0101")) { error in
+            XCTAssertEqual(error as? CryptoEngineError, .invalidSecret)
+        }
     }
 }

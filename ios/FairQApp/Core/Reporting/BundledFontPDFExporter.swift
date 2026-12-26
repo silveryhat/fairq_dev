@@ -10,11 +10,18 @@ public enum PDFExportError: Error, Equatable {
 
 public struct ShiftPDFExportOptions: Equatable, Sendable {
     public var salonName: String
+    public var salonAddress: String?
     public var language: AppLanguage
     public var omitDollarValues: Bool
 
-    public init(salonName: String, language: AppLanguage, omitDollarValues: Bool = false) {
+    public init(
+        salonName: String,
+        salonAddress: String? = nil,
+        language: AppLanguage,
+        omitDollarValues: Bool = false
+    ) {
         self.salonName = salonName
+        self.salonAddress = salonAddress
         self.language = language
         self.omitDollarValues = omitDollarValues
     }
@@ -27,16 +34,34 @@ public enum BundledFontPDFExporter {
     public static let bundledFontFilename = "NotoSans-Regular"
     public static let bundledFontExtension = "ttf"
 
-    public static func loadBundledFont(size: CGFloat, bundle: Bundle = .main) throws -> UIFont {
+    private static let fontCacheLock = NSLock()
+    private static var cachedCGFontByURL: [URL: CGFont] = [:]
+
+    private static func loadBundledCGFont(bundle: Bundle = .main) throws -> CGFont {
         let url = bundle.url(forResource: bundledFontFilename, withExtension: bundledFontExtension, subdirectory: "Fonts")
             ?? bundle.url(forResource: bundledFontFilename, withExtension: bundledFontExtension)
         guard let fontURL = url else {
             throw PDFExportError.bundledFontNotFound
         }
+        fontCacheLock.lock()
+        if let cached = cachedCGFontByURL[fontURL] {
+            fontCacheLock.unlock()
+            return cached
+        }
+        fontCacheLock.unlock()
+
         guard let dataProvider = CGDataProvider(url: fontURL as CFURL),
               let cgFont = CGFont(dataProvider) else {
             throw PDFExportError.bundledFontLoadFailed
         }
+        fontCacheLock.lock()
+        cachedCGFontByURL[fontURL] = cgFont
+        fontCacheLock.unlock()
+        return cgFont
+    }
+
+    public static func loadBundledFont(size: CGFloat, bundle: Bundle = .main) throws -> UIFont {
+        let cgFont = try loadBundledCGFont(bundle: bundle)
         let ctFont = CTFontCreateWithGraphicsFont(cgFont, size, nil, nil)
         return ctFont as UIFont
     }
@@ -47,9 +72,10 @@ public enum BundledFontPDFExporter {
         options: ShiftPDFExportOptions,
         bundle: Bundle = .main
     ) throws -> Data {
-        let titleFont = try loadBundledFont(size: 18, bundle: bundle)
-        let headingFont = try loadBundledFont(size: 13, bundle: bundle)
-        let bodyFont = try loadBundledFont(size: 10.5, bundle: bundle)
+        let cgFont = try loadBundledCGFont(bundle: bundle)
+        let titleFont = CTFontCreateWithGraphicsFont(cgFont, 18, nil, nil) as UIFont
+        let headingFont = CTFontCreateWithGraphicsFont(cgFont, 13, nil, nil) as UIFont
+        let bodyFont = CTFontCreateWithGraphicsFont(cgFont, 10.5, nil, nil) as UIFont
 
         let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792) // US Letter
         let margin: CGFloat = 44
@@ -98,7 +124,13 @@ public enum BundledFontPDFExporter {
             let headerTitle = isVi
                 ? "\(options.salonName) — Báo Cáo Ca Làm Việc"
                 : "\(options.salonName) — Shift Report"
-            drawLine(headerTitle, font: titleFont, color: espresso, spacingAfter: 8)
+            drawLine(headerTitle, font: titleFont, color: espresso, spacingAfter: 4)
+
+            if let addr = options.salonAddress?.trimmingCharacters(in: .whitespacesAndNewlines), !addr.isEmpty {
+                drawLine(addr, font: bodyFont, color: muted, spacingAfter: 6)
+            } else {
+                cursorY += 4
+            }
 
             let metaLine = isVi
                 ? "Ngày: \(summary.shiftDate)  |  Trạng thái: \(statusLabel)  |  Mã ca: \(summary.shiftSessionId)"
@@ -144,21 +176,52 @@ public enum BundledFontPDFExporter {
         }
     }
 
+    /// Sanitizes an arbitrary filename string so characters like `/` or `..` cannot create nested paths or throw on write.
+    public static func sanitizedFileName(_ rawName: String) -> String {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let replaced = trimmed.replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._- "))
+        let filteredScalars = replaced.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" }
+        var result = String(filteredScalars).replacingOccurrences(of: "..", with: ".")
+        while result.hasPrefix(".") {
+            result.removeFirst()
+        }
+        result = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.isEmpty {
+            return "FairQ_ShiftReport.pdf"
+        }
+        return result.lowercased().hasSuffix(".pdf") ? result : "\(result).pdf"
+    }
+
     /// Stages an exported PDF into an OS-backup-excluded temporary directory for Share Sheet export.
-    public static func writeTemporaryPDF(data: Data, fileName: String) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("FairQPDFExports", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    public static func writeTemporaryPDF(data: Data, fileName: String, fileManager: FileManager = .default) throws -> URL {
+        let dir = fileManager.temporaryDirectory.appendingPathComponent("FairQPDFExports", isDirectory: true)
+        try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         var dirURL = dir
         var dirValues = URLResourceValues()
         dirValues.isExcludedFromBackup = true
         try dirURL.setResourceValues(dirValues)
 
-        let fileURL = dir.appendingPathComponent(fileName)
+        let safeName = sanitizedFileName(fileName)
+        let fileURL = dir.appendingPathComponent(safeName)
         try data.write(to: fileURL, options: .atomic)
         var mutableFile = fileURL
         var fileValues = URLResourceValues()
         fileValues.isExcludedFromBackup = true
         try mutableFile.setResourceValues(fileValues)
         return fileURL
+    }
+
+    /// Removes all staged temporary PDF exports (called during Factory Reset).
+    public static func cleanupTemporaryPDFs(fileManager: FileManager = .default) {
+        let dir = fileManager.temporaryDirectory.appendingPathComponent("FairQPDFExports", isDirectory: true)
+        guard fileManager.fileExists(atPath: dir.path) else { return }
+        do {
+            try fileManager.removeItem(at: dir)
+        } catch {
+            NSLog("[FairQ PDF] Failed cleaning up temporary PDFs: %@", error.localizedDescription)
+        }
     }
 }

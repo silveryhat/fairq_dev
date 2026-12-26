@@ -75,8 +75,7 @@ public enum StationCompositeOffsets {
     public static let nailClientFromDesk = CGPoint(x: -43.5, y: 11.5)
     public static let nailClientChairFromClient = CGPoint(x: -7.5, y: 14.0)
 
-    // Pedicure Station (5-Layer, relative to pediPos)
-    public static let pediPlatformFromPedi = CGPoint(x: 0.0, y: 12.5)
+    // Pedicure Station (4-Layer directly on Oak Floor, relative to pediPos)
     public static let pediClientFromPedi = CGPoint(x: -3.0, y: -2.0)
     public static let pediTechFromPedi = CGPoint(x: -94.5, y: 47.0)
     public static let pediTechStoolFromTech = CGPoint(x: -11.5, y: 5.5)
@@ -143,11 +142,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
     public let waterFountainAnchor: CGPoint
     public let waitingRugAnchor: CGPoint
     public let cornerPlants: [FloorDecorPlacement]
-    public let walkwayWaypoints: [CGPoint]
     public let roamNodes: [CGPoint]
     public let roamEdges: [[Int]]
     public let roomBounds: CGRect
-    public let idleRoamingBounds: CGRect
 
     public static func nailStationCount(for activeTechnicianCount: Int) -> Int {
         min(25, max(1, activeTechnicianCount))
@@ -167,8 +164,26 @@ public struct SalonFloorLayout: Equatable, Sendable {
         )
     }
 
+    private static let layoutCacheLock = NSLock()
+    private static var layoutCacheByNailCount: [Int: SalonFloorLayout] = [:]
+
     public static func build(activeTechnicianCount: Int) -> SalonFloorLayout {
         let nailCount = nailStationCount(for: activeTechnicianCount)
+        layoutCacheLock.lock()
+        if let cached = layoutCacheByNailCount[nailCount] {
+            layoutCacheLock.unlock()
+            return cached
+        }
+        layoutCacheLock.unlock()
+
+        let built = computeLayout(activeTechnicianCount: nailCount, nailCount: nailCount)
+        layoutCacheLock.lock()
+        layoutCacheByNailCount[nailCount] = built
+        layoutCacheLock.unlock()
+        return built
+    }
+
+    private static func computeLayout(activeTechnicianCount: Int, nailCount: Int) -> SalonFloorLayout {
         let pediCount = pedicureChairCount(for: nailCount)
 
         // 1. Pedicure Chairs along Right Back Wall wood-slat section
@@ -224,8 +239,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
         let deskMaxTy = deskStartTy + CGFloat(max(1, desksPerCol) - 1) * deskSpacingTy + 2.25
         let roomTilesH = max(10, Int(ceil(deskMaxTy)))
 
-        // 3. Center Divider Aquarium (shifted NE into the open center between the two long room sides)
-        let dividerTx = max(workDeskMaxTx, woodSlatEndTx) + 1.15
+        // 3. Center Divider Aquarium (ensure >= 2.35 tiles west clearance past rightmost nail desk column for Pro 16-25 techs)
+        let minCenterAisleTx = workDeskMaxTx + 0.35
+        let dividerTx = max(minCenterAisleTx + 2.20, max(workDeskMaxTx, woodSlatEndTx) + 1.15)
         let aquariumTx = dividerTx + 0.15
         let aquariumTy = CGFloat(roomTilesH) * 0.50
         let aquariumAnchor = isoToScreen(tx: aquariumTx, ty: aquariumTy)
@@ -281,29 +297,13 @@ public struct SalonFloorLayout: Equatable, Sendable {
             )
         ]
 
-        // 6. Strictly Isometric-Axis Open Walkway Loop with separated outbound & return lanes
-        // (between Pedicure row & Nail Desks, down the center aisle west of the Aquarium, and along the open front promenade).
-        // Outbound and return legs are offset slightly so technicians passing in opposite directions never collide!
+        // 6. Connected Free-Roam Navigation Graph spanning the entire open salon floor:
+        // Work-area aisles, West & East sides of the Freshwater Aquarium (with generous clearance around the 1.2x cabinet),
+        // front promenade, and Waiting Area in front of all 4 waiting chairs.
         let northAisleTy = pediStartTy + CGFloat(pediRows) * pediSpacingTy + 0.50
         let southAisleTy = CGFloat(roomTilesH) - 0.85
         let westAisleTx: CGFloat = 1.65
-        let centerAisleTx = max(westAisleTx + 2.5, min(workDeskMaxTx + 0.25, aquariumTx - 2.35))
-        let laneSep: CGFloat = 0.36
-
-        let walkwayWaypoints: [CGPoint] = [
-            isoToScreen(tx: westAisleTx, ty: northAisleTy - laneSep * 0.5),         // 0: West end of upper aisle (north lane)
-            isoToScreen(tx: centerAisleTx + laneSep * 0.5, ty: northAisleTy - laneSep * 0.5), // 1: East end of upper aisle (SE)
-            isoToScreen(tx: centerAisleTx + laneSep * 0.5, ty: southAisleTy + laneSep * 0.35), // 2: South end of center aisle (SW, east lane)
-            isoToScreen(tx: westAisleTx, ty: southAisleTy + laneSep * 0.35),        // 3: West end of front promenade (NW, south lane)
-            isoToScreen(tx: westAisleTx, ty: southAisleTy - laneSep * 0.45),        // 4: Shift to north lane of front promenade (NE)
-            isoToScreen(tx: centerAisleTx - laneSep * 0.5, ty: southAisleTy - laneSep * 0.45), // 5: Return to center front (SE, north lane)
-            isoToScreen(tx: centerAisleTx - laneSep * 0.5, ty: northAisleTy + laneSep * 0.5),  // 6: Return up center aisle (NE, west lane)
-            isoToScreen(tx: westAisleTx, ty: northAisleTy + laneSep * 0.5)          // 7: Return along upper aisle (NW, south lane)
-        ]
-
-        // 6b. Connected Free-Roam Navigation Graph spanning the entire open salon floor:
-        // Work-area aisles, West & East sides of the Freshwater Aquarium (with generous clearance around the 1.2x cabinet),
-        // front promenade, and Waiting Area in front of all 4 waiting chairs.
+        let centerAisleTx = max(westAisleTx + 2.5, max(workDeskMaxTx + 0.35, min(workDeskMaxTx + 0.55, aquariumTx - 2.35)))
         let eastAisleTx = aquariumTx + 1.95
         let waitingAisleTy: CGFloat = 3.55
         let roamNodes: [CGPoint] = [
@@ -315,8 +315,8 @@ public struct SalonFloorLayout: Equatable, Sendable {
             isoToScreen(tx: eastAisleTx, ty: waitingAisleTy),                                         // 5: Aquarium NE / Waiting entrance
             isoToScreen(tx: eastAisleTx, ty: aquariumTy + 0.65),                                      // 6: Aquarium East viewing spot (clear of SE cabinet)
             isoToScreen(tx: eastAisleTx, ty: southAisleTy),                                           // 7: Front promenade East (by rug)
-            isoToScreen(tx: waitingStartTx + 0.85, ty: waitingAisleTy),                               // 8: Waiting Area West (Chair 0)
-            isoToScreen(tx: waitingStartTx + 0.85 + 1.5 * waitingChairSpacingTx, ty: waitingAisleTy), // 9: Waiting Area Center (Chairs 1-2)
+            isoToScreen(tx: waitingStartTx + 1.35, ty: waitingAisleTy),                               // 8: Waiting Area West (Chairs 0-1, clear of node 5)
+            isoToScreen(tx: waitingStartTx + 0.85 + 1.65 * waitingChairSpacingTx, ty: waitingAisleTy), // 9: Waiting Area Center (Chairs 1-2)
             isoToScreen(tx: waitingStartTx + 0.85 + 3.0 * waitingChairSpacingTx, ty: waitingAisleTy)  // 10: Waiting Area East (Chair 3)
         ]
         let roamEdges: [[Int]] = [
@@ -326,9 +326,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
             [2, 4, 7],    // 3 -> 2, 4, 7
             [3],          // 4 -> 3
             [1, 6, 8],    // 5 -> 1, 6, 8
-            [5, 7, 8],    // 6 -> 5, 7, 8 (East of Aquarium)
+            [5, 7],       // 6 -> 5, 7 (East of Aquarium)
             [3, 6],       // 7 -> 3, 6
-            [5, 6, 9],    // 8 -> 5, 6, 9 (Waiting Chair 0)
+            [5, 9],       // 8 -> 5, 9 (Waiting Chairs 0-1)
             [8, 10],      // 9 -> 8, 10 (Waiting Chairs 1-2)
             [9]           // 10 -> 9 (Waiting Chair 3)
         ]
@@ -346,15 +346,6 @@ public struct SalonFloorLayout: Equatable, Sendable {
         let maxY = bottomCorner.y + 64
         let roomBounds = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
 
-        let wpXs = walkwayWaypoints.map(\.x)
-        let wpYs = walkwayWaypoints.map(\.y)
-        let idleRoamingBounds = CGRect(
-            x: (wpXs.min() ?? -100),
-            y: (wpYs.min() ?? 0),
-            width: max(120, (wpXs.max() ?? 100) - (wpXs.min() ?? -100)),
-            height: max(80, (wpYs.max() ?? 120) - (wpYs.min() ?? 0))
-        )
-
         return SalonFloorLayout(
             activeTechnicianCount: activeTechnicianCount,
             roomTilesW: roomTilesW,
@@ -371,11 +362,9 @@ public struct SalonFloorLayout: Equatable, Sendable {
             waterFountainAnchor: waterFountainAnchor,
             waitingRugAnchor: waitingRugAnchor,
             cornerPlants: cornerPlants,
-            walkwayWaypoints: walkwayWaypoints,
             roamNodes: roamNodes,
             roamEdges: roamEdges,
-            roomBounds: roomBounds,
-            idleRoamingBounds: idleRoamingBounds
+            roomBounds: roomBounds
         )
     }
 
@@ -436,32 +425,36 @@ public struct StationAssignmentMap: Equatable, Sendable {
         nailStationCount: Int,
         pedicureChairCount: Int
     ) -> OccupiedSeat? {
-        let occupiedNailIndices = Set(seatsByTechId.values.compactMap { seat -> Int? in
+        let safeNailCount = max(0, nailStationCount)
+        let safePediCount = max(0, pedicureChairCount)
+        // Exclude techId's own previous seat so re-seating never collides with itself.
+        let otherSeats = seatsByTechId.filter { $0.key != techId }.values
+        let occupiedNailIndices = Set(otherSeats.compactMap { seat -> Int? in
             switch seat {
             case .nailDesk(let i), .pedicureOverflowOnNailDesk(let i): return i
             case .pedicureChair: return nil
             }
         })
-        let occupiedPediIndices = Set(seatsByTechId.values.compactMap { seat -> Int? in
+        let occupiedPediIndices = Set(otherSeats.compactMap { seat -> Int? in
             if case .pedicureChair(let i) = seat { return i }
             return nil
         })
 
         switch stationType {
         case .nailDesk:
-            if let open = (0..<nailStationCount).first(where: { !occupiedNailIndices.contains($0) }) {
+            if let open = (0..<safeNailCount).first(where: { !occupiedNailIndices.contains($0) }) {
                 let seat = OccupiedSeat.nailDesk(index: open)
                 seatsByTechId[techId] = seat
                 return seat
             }
             return nil
         case .pedicure:
-            if let openPedi = (0..<pedicureChairCount).first(where: { !occupiedPediIndices.contains($0) }) {
+            if let openPedi = (0..<safePediCount).first(where: { !occupiedPediIndices.contains($0) }) {
                 let seat = OccupiedSeat.pedicureChair(index: openPedi)
                 seatsByTechId[techId] = seat
                 return seat
             }
-            if let openOverflow = (0..<nailStationCount).first(where: { !occupiedNailIndices.contains($0) }) {
+            if let openOverflow = (0..<safeNailCount).first(where: { !occupiedNailIndices.contains($0) }) {
                 let seat = OccupiedSeat.pedicureOverflowOnNailDesk(index: openOverflow)
                 seatsByTechId[techId] = seat
                 return seat
@@ -475,19 +468,21 @@ public struct StationAssignmentMap: Equatable, Sendable {
     /// 2) Compact occupied Pedicure Chairs into `0..<newPediCount`, moving excess Pedicure pairs
     ///    into Overflow at unoccupied Nail Desks.
     public mutating func compact(newNailCount: Int, newPediCount: Int) {
+        let safeNailCount = max(0, newNailCount)
+        let safePediCount = max(0, newPediCount)
         var usedNailIndices = Set<Int>()
         var nailEntriesOutOfBounds: [(techId: String, isOverflow: Bool, oldIndex: Int)] = []
 
         for (techId, seat) in seatsByTechId {
             switch seat {
             case .nailDesk(let idx):
-                if idx < newNailCount {
+                if idx < safeNailCount {
                     usedNailIndices.insert(idx)
                 } else {
                     nailEntriesOutOfBounds.append((techId, false, idx))
                 }
             case .pedicureOverflowOnNailDesk(let idx):
-                if idx < newNailCount {
+                if idx < safeNailCount {
                     usedNailIndices.insert(idx)
                 } else {
                     nailEntriesOutOfBounds.append((techId, true, idx))
@@ -498,7 +493,7 @@ public struct StationAssignmentMap: Equatable, Sendable {
         }
 
         for entry in nailEntriesOutOfBounds.sorted(by: { $0.oldIndex < $1.oldIndex }) {
-            if let open = (0..<newNailCount).first(where: { !usedNailIndices.contains($0) }) {
+            if let open = (0..<safeNailCount).first(where: { !usedNailIndices.contains($0) }) {
                 usedNailIndices.insert(open)
                 seatsByTechId[entry.techId] = entry.isOverflow
                     ? .pedicureOverflowOnNailDesk(index: open)
@@ -512,7 +507,7 @@ public struct StationAssignmentMap: Equatable, Sendable {
         var pediOutOfBounds: [(techId: String, oldIndex: Int)] = []
         for (techId, seat) in seatsByTechId {
             if case .pedicureChair(let idx) = seat {
-                if idx < newPediCount {
+                if idx < safePediCount {
                     usedPediIndices.insert(idx)
                 } else {
                     pediOutOfBounds.append((techId, idx))
@@ -521,10 +516,10 @@ public struct StationAssignmentMap: Equatable, Sendable {
         }
 
         for entry in pediOutOfBounds.sorted(by: { $0.oldIndex < $1.oldIndex }) {
-            if let openPedi = (0..<newPediCount).first(where: { !usedPediIndices.contains($0) }) {
+            if let openPedi = (0..<safePediCount).first(where: { !usedPediIndices.contains($0) }) {
                 usedPediIndices.insert(openPedi)
                 seatsByTechId[entry.techId] = .pedicureChair(index: openPedi)
-            } else if let openNail = (0..<newNailCount).first(where: { !usedNailIndices.contains($0) }) {
+            } else if let openNail = (0..<safeNailCount).first(where: { !usedNailIndices.contains($0) }) {
                 usedNailIndices.insert(openNail)
                 seatsByTechId[entry.techId] = .pedicureOverflowOnNailDesk(index: openNail)
             } else {
