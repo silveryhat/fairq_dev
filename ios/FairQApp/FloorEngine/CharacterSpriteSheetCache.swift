@@ -137,7 +137,7 @@ public final class CharacterSpriteSheetCache: @unchecked Sendable {
     ) throws {
         self.assetsRootURL = assetsRootURL
         self.maxTapReactionEntries = max(1, maxTapReactionEntries)
-        self.maxCoreTechEntries = max(4, maxCoreTechEntries)
+        self.maxCoreTechEntries = max(1, maxCoreTechEntries)
         let manifestURL = assetsRootURL.appendingPathComponent("characters/characters_manifest.json")
         let data = try Data(contentsOf: manifestURL)
         self.manifest = try JSONDecoder().decode(CharactersManifest.self, from: data)

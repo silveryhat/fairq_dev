@@ -473,10 +473,10 @@ final class QueueEngineTests: XCTestCase {
 
     func testTransferServicesIsAtomicOnInvalidSplitAmount() throws {
         var state = makeOpenState()
-        try FairTurnQueueEngine.clockIn(techId: "t1", dayOfWeek: 3, localMinutesSinceMidnight: 540, nowMs: 1000, state: &state)
-        try FairTurnQueueEngine.clockIn(techId: "t2", dayOfWeek: 3, localMinutesSinceMidnight: 541, nowMs: 1100, state: &state)
+        try FairTurnQueueEngine.clockIn(techId: "early1", dayOfWeek: 3, localMinutesSinceMidnight: 540, nowMs: 1000, state: &state)
+        try FairTurnQueueEngine.clockIn(techId: "early2", dayOfWeek: 3, localMinutesSinceMidnight: 541, nowMs: 1100, state: &state)
         try FairTurnQueueEngine.assignServices(
-            to: "t1",
+            to: "early1",
             items: [
                 AssignServiceInput(id: "svc-1", serviceName: "Mani", priceCents: 2500),
                 AssignServiceInput(id: "svc-2", serviceName: "Pedi", priceCents: 3500)
@@ -491,8 +491,8 @@ final class QueueEngineTests: XCTestCase {
         XCTAssertThrowsError(
             try FairTurnQueueEngine.transferServices(
                 serviceIds: ["svc-1", "svc-2"],
-                from: "t1",
-                to: "t2",
+                from: "early1",
+                to: "early2",
                 keptTenthsByServiceId: ["svc-1": 10, "svc-2": 999],
                 state: &state
             )
@@ -504,12 +504,12 @@ final class QueueEngineTests: XCTestCase {
 
     func testModifyAddRejectsOnBreakTechnician() throws {
         var state = makeOpenState()
-        try FairTurnQueueEngine.clockIn(techId: "t1", dayOfWeek: 3, localMinutesSinceMidnight: 540, nowMs: 1000, state: &state)
-        try FairTurnQueueEngine.goOnBreak(techId: "t1", remark: .onBreak, nowMs: 2000, state: &state)
+        try FairTurnQueueEngine.clockIn(techId: "early1", dayOfWeek: 3, localMinutesSinceMidnight: 540, nowMs: 1000, state: &state)
+        try FairTurnQueueEngine.goOnBreak(techId: "early1", remark: .onBreak, nowMs: 2000, state: &state)
 
         XCTAssertThrowsError(
             try FairTurnQueueEngine.modifyAdd(
-                to: "t1",
+                to: "early1",
                 items: [AssignServiceInput(serviceName: "Polish Change", priceCents: 1500)],
                 targetClientGroupId: nil,
                 nowMs: 3000,
@@ -518,6 +518,6 @@ final class QueueEngineTests: XCTestCase {
         ) { error in
             XCTAssertEqual(error as? QueueEngineError, .technicianNotClockedIn)
         }
-        XCTAssertEqual(state.technicians["t1"]?.queueState, .onBreak)
+        XCTAssertEqual(state.technicians["early1"]?.queueState, .onBreak)
     }
 }
