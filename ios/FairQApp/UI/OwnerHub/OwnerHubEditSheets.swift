@@ -297,22 +297,25 @@ struct EditServiceSheet: View {
                                     value: $priceDollars,
                                     in: 1...250,
                                     step: 1,
+                                    label: {
+                                        Text(localization.string(for: "settings.services.field.price"))
+                                    },
+                                    minimumValueLabel: {
+                                        Text("$1")
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                    },
+                                    maximumValueLabel: {
+                                        Text("$250")
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundColor(FairQTheme.espressoSecondary)
+                                    },
                                     onEditingChanged: { editing in
                                         if editing {
                                             didChangePriceSlider = true
                                         }
                                     }
-                                ) {
-                                    Text(localization.string(for: "settings.services.field.price"))
-                                } minimumValueLabel: {
-                                    Text("$1")
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                } maximumValueLabel: {
-                                    Text("$250")
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                }
+                                )
                                 .tint(FairQTheme.sageTeal)
                                 .onChange(of: priceDollars) { _ in
                                     didChangePriceSlider = true

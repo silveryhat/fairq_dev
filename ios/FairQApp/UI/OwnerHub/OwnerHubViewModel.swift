@@ -345,7 +345,7 @@ public final class OwnerHubViewModel: ObservableObject {
             if let unlocked = outcome.updatedLastUnlockedDate {
                 try keychainStore.set(unlocked, for: .lastUnlockedDate)
             } else {
-                try keychainStore.delete(.lastUnlockedDate)
+                try keychainStore.removeValue(category: .deviceLocalB, key: KeychainCategoryBKey.lastUnlockedDate.rawValue)
             }
         } catch KeychainStoreError.unexpectedStatus(errSecMissingEntitlement) {
             // Unsigned simulator test host without Keychain entitlements.

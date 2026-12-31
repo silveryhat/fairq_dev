@@ -420,7 +420,7 @@ struct LabeledContentRow: View {
 struct FallbackLiveDisplayTabView: View {
     @ObservedObject var viewModel: OwnerHubViewModel
     let sponsorsBanner: AnyView?
-    let onUpgradeToPro: () -> Void
+    let onOpenMembership: () -> Void
     @EnvironmentObject private var localization: LocalizationManager
     @State private var fallbackManager: LiveDisplayManager?
 
@@ -430,7 +430,7 @@ struct FallbackLiveDisplayTabView: View {
                 LiveDisplaySettingsTabView(
                     manager: manager,
                     sponsorsBanner: sponsorsBanner,
-                    onUpgradeToPro: onUpgradeToPro
+                    onOpenMembership: onOpenMembership
                 )
             } else {
                 ProgressView()
