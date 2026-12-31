@@ -134,7 +134,7 @@ final class LiveQueueViewModelTests: XCTestCase {
 
         var shift = ShiftState()
         shift.lateRule = LateRuleConfig(enabled: true, graceMinutes: 30)
-        shift.salonHoursByDay[3] = DailySalonHours(isOpen: true, openMinutes: 540, closeMinutes: 1140) // Wed 09:00-19:00
+        shift.hoursByDay[3] = SalonDayHours(dayOfWeek: 3, isOpen: true, openMinutes: 540, closeMinutes: 1140) // Wed 09:00-19:00
         shift.technicians["early"] = QueuedTechnician(id: "early", displayName: "Early", presetId: "tech_f_01")
         shift.technicians["late"] = QueuedTechnician(id: "late", displayName: "Late", presetId: "tech_f_02")
 

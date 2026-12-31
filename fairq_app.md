@@ -19,20 +19,21 @@ Because initial iOS development and asset generation occur on Windows before com
 
     FairQ/
     ├── fairq_app.md                        # This blueprint (or fairq_app.txt)
-    ├── build_assets.py                     # Unified hybrid asset builder & validator (Nano Banana 3 + Sprite Sheets)
-    ├── process_sprites.py                  # Furniture @1x/@2x/@3x scaler (calibrated TARGET_1X_WIDTH) & manifest writer
-    ├── generate_char_concepts.py           # Generates A-pose techs/clients & side-profile koi concepts (Nano Banana 3)
-    ├── blender_render_sprites.py           # Headless Blender 4.2-5.x cel-shader (#4A3528 outline) + 2:1 iso renderer
-    ├── pack_character_sheets.py            # Packs Blender PNG frames into @2x sprite sheets + characters_manifest.json
+    ├── tools/assets/                       # Hybrid asset pipeline & HTML previews
+    │   ├── build_assets.py                 # Unified hybrid asset builder & validator (Nano Banana 3 + Sprite Sheets)
+    │   ├── process_sprites.py              # Furniture @1x/@2x scaler (calibrated TARGET_1X_WIDTH) & manifest writer
+    │   ├── generate_char_concepts.py       # Generates A-pose techs/clients & side-profile koi concepts (Nano Banana 3)
+    │   ├── blender_render_sprites.py       # Headless Blender 4.2-5.x cel-shader (#4A3528 outline) + 2:1 iso renderer
+    │   ├── pack_character_sheets.py        # Packs Blender PNG frames into @2x WebP sprite sheets + characters_manifest.json
+    │   └── requirements.txt                # Pinned Python dependencies (pillow, numpy, google-genai, cryptography)
     ├── shared/
     │   ├── concept_salon.png               # Visual concept benchmark (used for asset generation & T5/T6 inspection)
     │   ├── nail_salon_fairq_spec.txt       # Full product specification (single source of truth for app logic)
     │   ├── Assets/
-    │   │   ├── furniture/                  # Canonical high-DPI RGBA PNGs (@1x/@2x/@3x) + furniture_manifest.json
-    │   │   ├── characters/                 # Pre-rendered cel-shaded @2x PNG sprite sheets (techs, clients, koi fish, fx) + characters_manifest.json
+    │   │   ├── furniture/                  # Canonical high-DPI RGBA PNGs (@1x/@2x) + furniture_manifest.json
+    │   │   ├── characters/                 # Pre-rendered cel-shaded @2x WebP sprite sheets (techs, clients, koi fish) + characters_manifest.json
     │   │   └── avatars_2d/                 # Front-facing 2D bust PNG portraits (240x240 @2x) rendered from Blender models
-    │   ├── Fonts/                          # Bundled UTF-8 NotoSans / DejaVuSans (.ttf) for VN diacritics + PDF
-    │   ├── Sounds/                         # Bundled chime.caf / chime.wav
+    │   ├── Fonts/                          # Bundled UTF-8 NotoSans (.ttf) for VN diacritics + PDF
     │   ├── Localization/                   # en.json, vi.json (complete key parity, zero missing keys)
     │   └── test_vectors/                   # Cross-platform golden fixtures emitted by iOS T2/T3 for Android QA
     │       ├── crypto/                     # Golden .fairqbackup files (password + recovery_key) + JSON metadata
@@ -70,9 +71,9 @@ Because initial iOS development and asset generation occur on Windows before com
 --------------------------------------------------------------------------------
 ### 2.1 Hybrid Asset Formats & Locked Canonical Orientations
 1. Static World & Furniture (shared/Assets/furniture/): Prerendered High-DPI RGBA PNGs
-   - Produced via a hybrid pipeline (35 canonical furniture entries total in `furniture_manifest.json`):
-     - 29 non-seating world/wall/aquarium/foliage/seasonal items: `build_assets.py` (Nano Banana 3 native RGBA transparency) + `process_sprites.py` (calibrated `TARGET_1X_WIDTH` scaling to 256x128 tile proportions and `@1x/@2x/@3x` PNG output).
-     - 6 interlocking seating items (`nail_desk_unit`, `nail_client_chair`, `nail_tech_stool`, `pedicure_chair_basin`, `pedicure_tech_stool`, `waiting_massage_chair`, marked `source_3d: true`): static Meshy 7 `.glb` models in `raw_3d/furniture/` rendered in Blender (`blender_render_sprites.py --furniture`) at exact character pixel density (`@1x/@2x/@3x`, matching 2-step cel shader & `#4A3528` outline, plus a 3D turquoise spa water plane inside `pedicure_chair_basin`). Seated character sprite sheets are rendered with `ShaderNodeHoldout` against these exact 3D seating models (with depth-aware outline masking), eliminating all 2D chair-backrest/basin/stool overlay splits.
+   - Produced via a hybrid pipeline (42 canonical furniture entries total in `furniture_manifest.json`):
+     - 36 non-seating world/wall/aquarium/foliage/decor/seasonal items (including 3 Ông Địa altars & 7 water fountains): `tools/assets/build_assets.py` (Nano Banana 3 native RGBA transparency) + `tools/assets/process_sprites.py` (calibrated `TARGET_1X_WIDTH` scaling to 256x128 tile proportions and `@1x/@2x` PNG output).
+     - 6 interlocking seating items (`nail_desk_unit`, `nail_client_chair`, `nail_tech_stool`, `pedicure_chair_basin`, `pedicure_tech_stool`, `waiting_massage_chair`, marked `source_3d: true`): static Meshy 7 `.glb` models in `raw_3d/furniture/` rendered in Blender (`tools/assets/blender_render_sprites.py --furniture`) at exact character pixel density (`@1x/@2x` downsampled directly from `@3x`, matching 2-step cel shader & `#4A3528` outline, plus a 3D turquoise spa water plane inside `pedicure_chair_basin`). Seated character sprite sheets are rendered with `ShaderNodeHoldout` against these exact 3D seating models (with depth-aware outline masking), eliminating all 2D chair-backrest/basin/stool overlay splits.
    - Canonical Locked Orientations & Calibrated @1x Widths (No 360-degree Room Rotation):
      - Nail Station: nail_desk_unit (SW diagonal \, 185px @1x), nail_client_chair (NE facing desk, 88px @1x), nail_tech_stool (SW, 78px @1x).
      - Pedicure & Waiting: pedicure_chair_basin (194px @1x), pedicure_tech_stool (76px @1x), pedicure_side_caddy (66px @1x), pedicure_platform_module (256px @1x), waiting_massage_chair (197px @1x), reception_desk (225px @1x), reception_pos_tablet (52px @1x) (all SW); waiting_rug_circular (360px @1x), reception_flower_vase (60px @1x) (SE).
@@ -81,9 +82,9 @@ Because initial iOS development and asset generation occur on Windows before com
    - Driven by furniture_manifest.json (tile_size_px: {256, 128}, footprint_tiles, pivot_px, sockets, layer_role).
 
 2. Dynamic Characters, Koi Fish & 2D Avatars (shared/Assets/characters/ & avatars_2d/):
-   Pre-Rendered Cel-Shaded 2D Isometric PNG Sprite Sheets (Curated Presets)
+   Pre-Rendered Cel-Shaded 2D Isometric WebP Sprite Sheets (Curated Presets)
    - Produced via the Windows-compatible AI + Blender pipeline:
-     Nano Banana 3 (generate_char_concepts.py) -> Meshy (Image-to-3D + Auto-Rig + multi-animation .glb; static .glb for koi) -> Blender Headless (blender_render_sprites.py: 2-step Toon Shader + post-render View-Z depth-step inner lines & thin 1.5px anti-aliased #4A3528 outer silhouette + 60-deg pitch / -45/+135-deg yaw 2:1 dimetric ortho camera + z_target=0.64 for reclined seated_pedi/seated_waiting so stretched feet never clip at y=480 + procedural fish tail bend) -> pack_character_sheets.py -> @2x PNG sprite sheets + characters_manifest.json.
+     Nano Banana 3 (tools/assets/generate_char_concepts.py) -> Meshy (Image-to-3D + Auto-Rig + multi-animation .glb; static .glb for koi) -> Blender Headless (tools/assets/blender_render_sprites.py: 2-step Toon Shader + post-render View-Z depth-step inner lines & thin 1.5px anti-aliased #4A3528 outer silhouette + 60-deg pitch / -45/+135-deg yaw 2:1 dimetric ortho camera + z_target=0.64 for reclined seated_pedi/seated_waiting so stretched feet never clip at y=480 + procedural fish tail bend) -> tools/assets/pack_character_sheets.py -> @2x WebP sprite sheets (`q=90`) + characters_manifest.json.
    - Curated Preset Catalog (Supersedes Modular SVG Builder):
      - Technicians (12 Presets: tech_f_01..06, tech_m_01..06): Each preset wears cozy spa scrubs matching concept_salon.png and exports 9 animations (idle, walk, seated_work, seated_happy, wave, air_kiss, balloon, tickled, dodge) in canonical SE & NW (400x480 @2x per frame, up to 12 frames at 12 fps, pivot_px: {200, 434}, normalized standing height ~381px @2x / ~191px @1x).
      - Neutral Clients (4 Presets: client_f_01..02, client_m_01..02): Each exports stand_idle, walk, seated_nail, seated_pedi, seated_waiting in canonical SE & NW (reclined seated_pedi & seated_waiting rendered at z_target=0.64 to keep extended shoes unclipped).
@@ -162,7 +163,7 @@ Execution Rule for Agent: Complete one milestone at a time. Write clean, modular
   2. Configure SPM dependencies (GRDB.swift; wrap AdMob behind a BannerAdProvider protocol so builds succeed cleanly before/after adding Google Mobile Ads SDK).
   3. Implement TextNormalizer (single-line NFC + trim + newline-to-space, backup password NFC-only preserve spaces, Recovery Key canonicalizer stripping - and spaces + ASCII uppercase).
   4. Implement LocalizationManager (en.json, vi.json, real-time @Published switching, structured event rendering engine).
-  5. Verify asset pipeline validation via `python build_assets.py --target validate` (verifying canonical furniture PNGs, @2x character/client/koi sprite sheets, 2D bust portraits, and manifest completeness in shared/Assets/).
+  5. Verify asset pipeline validation via `python tools/assets/build_assets.py --target validate` (verifying canonical furniture PNGs, @2x WebP character/client/koi sprite sheets, 2D bust portraits, and manifest completeness in shared/Assets/).
 - Exit Gate: xcodegen generate succeeds inside ios/; XCTest verifies all normalization rules and en/vi key parity.
 
 ### Milestone T1 — Persistence, OS Backup Exclusion & State Partitioning
