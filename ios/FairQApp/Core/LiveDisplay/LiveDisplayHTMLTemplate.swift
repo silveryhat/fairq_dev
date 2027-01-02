@@ -202,7 +202,7 @@ html, body {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 2;
   box-shadow: 0 4px 18px rgba(74, 53, 40, 0.06);
 }
 @media (min-width: 960px) {
@@ -428,6 +428,7 @@ html, body {
 (function() {
   'use strict';
   const TOKEN = '__JS_TOKEN__';
+  const WALK_PLAYBACK_FPS = __WALK_FPS__;
   // Strip ?k= query token from browser address bar & history once captured in JS memory
   try {
     if (window.location.search && window.history && window.history.replaceState) {
@@ -706,16 +707,19 @@ html, body {
   const furnCache = Object.create(null);
   const charCache = Object.create(null);
   const agents = new Map();
+  const reactionStartByTechId = new Map();
+  const activeReactionAnimByTechId = new Map();
+  let lastLayoutKey = null;
 
   const aquarium = {
     fishes: [
-      { species: 'fish_gold',   x: 0.28, y: 0.42, v: 0.35, vx: 0.14,  vy: 0.02,  scale: 0.27, phase: 0.0 },
+      { species: 'fish_gold',   x: 0.28, y: 0.42, v: 0.30, vx: 0.14,  vy: 0.02,  scale: 0.27, phase: 0.0 },
       { species: 'fish_blue',   x: 0.65, y: 0.56, v: 0.68, vx: -0.13, vy: -0.02, scale: 0.29, phase: 1.5 },
-      { species: 'fish_yellow', x: 0.48, y: 0.32, v: 0.52, vx: 0.11,  vy: 0.015, scale: 0.26, phase: 3.1 },
-      { species: 'fish_gold',   x: 0.78, y: 0.48, v: 0.25, vx: -0.10, vy: 0.01,  scale: 0.25, phase: 4.4 },
-      { species: 'fish_blue',   x: 0.18, y: 0.62, v: 0.80, vx: 0.12,  vy: -0.015, scale: 0.24, phase: 2.2 },
+      { species: 'fish_yellow', x: 0.48, y: 0.32, v: 0.56, vx: 0.11,  vy: 0.015, scale: 0.26, phase: 3.1 },
+      { species: 'fish_gold',   x: 0.78, y: 0.48, v: 0.24, vx: -0.10, vy: 0.01,  scale: 0.25, phase: 4.4 },
+      { species: 'fish_blue',   x: 0.18, y: 0.62, v: 0.78, vx: 0.12,  vy: -0.015, scale: 0.24, phase: 2.2 },
     ],
-    bubbles: Array.from({ length: 9 }, (_, i) => ({ x: 0.15 + i * 0.09, y: (i * 0.13) % 1, v: 0.25 + (i % 3) * 0.25, r: 1.6 + (i % 3) * 0.7 })),
+    bubbles: Array.from({ length: 9 }, (_, i) => ({ x: 0.15 + i * 0.09, y: (i * 0.13) % 1, v: i % 2 === 0 ? 0.30 : 0.66, r: 1.5 + (i % 3) * 0.65 })),
   };
 
   function loadImage(url) {
@@ -793,26 +797,54 @@ html, body {
     }
   }
 
+  function sconceSpriteIdForSeason(seasonalTheme) {
+    if (seasonalTheme === 'new_year') return 'wall_sconce_firework';
+    if (seasonalTheme === 'lunar_new_year') return 'wall_lantern_lunar';
+    return 'wall_sconce_classic';
+  }
+
+  function resolveAltarSpriteId(floor) {
+    if (floor.altarSpriteId) return floor.altarSpriteId;
+    if (floor.altarStyle && floor.altarStyle !== 'none') return 'altar_ong_dia_' + floor.altarStyle;
+    return null;
+  }
+
+  function resolveFountainSpriteId(floor) {
+    if (floor.fountainSpriteId) return floor.fountainSpriteId;
+    if (floor.fountainStyle && floor.fountainStyle !== 'none') return 'fountain_' + floor.fountainStyle;
+    return null;
+  }
+
   function preloadFloorSprites(floor) {
+    const sconceId = sconceSpriteIdForSeason(floor.seasonalTheme);
     const baseFurn = [
-      ['floor_tile_oak_plank', 'SE'], ['wall_sconce_classic', 'SE'], ['wall_sconce_classic', 'SW'],
+      ['floor_tile_oak_plank', 'SE'], [sconceId, 'SE'], [sconceId, 'SW'],
       ['wall_mirror_oval', 'SE'], ['wall_window_sunlit', 'SE'], ['wall_art_zen', 'SW'], ['wall_polish_rack', 'SW'],
-      ['waiting_rug_circular', 'SE'], ['fish_tank_cabinet_base', 'SE'], ['fish_tank_glass_front', 'SE'],
-      ['aquarium_plant_cluster', 'SE'], ['reception_desk', 'SW'], ['reception_pos_tablet', 'SW'], ['reception_flower_vase', 'SW'],
+      ['waiting_rug_circular', 'SE'], ['fish_tank_cabinet_base', 'SE'],
+      ['aquarium_plant_cluster', 'SE'], ['reception_desk', 'SW'], ['reception_pos_tablet', 'SW'], ['reception_flower_vase', 'SE'],
       ['nail_desk_unit', 'SW'], ['nail_tech_stool', 'SW'], ['nail_client_chair', 'NE'],
-      ['pedicure_platform_module', 'SW'], ['pedicure_chair_basin', 'SW'], ['pedicure_tech_stool', 'SW'], ['pedicure_side_caddy', 'SW'],
+      ['pedicure_chair_basin', 'SW'], ['pedicure_tech_stool', 'SW'], ['pedicure_side_caddy', 'SW'],
       ['waiting_massage_chair', 'SW'],
       ['plant_potted_monstera', 'SE'], ['plant_potted_tall_leafy', 'SE'], ['plant_potted_broadleaf', 'SE'],
     ];
     for (const [id, ang] of baseFurn) requestFurn(id, ang);
-    if (floor.altarStyle && floor.altarStyle !== 'none') requestFurn('altar_ong_dia_' + floor.altarStyle, 'SE');
-    if (floor.fountainStyle && floor.fountainStyle !== 'none') requestFurn('fountain_' + floor.fountainStyle, 'SW');
-    ['fish_gold', 'fish_blue', 'fish_yellow'].forEach((f) => requestChar('fish', f, 'swim', 'SE'));
+    const altarId = resolveAltarSpriteId(floor);
+    if (altarId) requestFurn(altarId, 'SE');
+    const fountainId = resolveFountainSpriteId(floor);
+    if (fountainId) requestFurn(fountainId, 'SW');
+    (floor.cornerPlants || []).forEach((pl) => requestFurn(pl.id, pl.angle));
+    ['fish_gold', 'fish_blue', 'fish_yellow'].forEach((f) => {
+      requestChar('fish', f, 'swim', 'SE');
+      requestChar('fish', f, 'swim', 'NW');
+    });
     (floor.techs || []).forEach((t) => {
-      ['idle', 'walk', 'seated_work'].forEach((a) => {
+      ['idle', 'walk', 'seated_work', 'seated_happy'].forEach((a) => {
         requestChar('tech', t.presetId, a, 'SE');
         requestChar('tech', t.presetId, a, 'NW');
       });
+      if (t.tapReactionAnim) {
+        requestChar('tech', t.presetId, t.tapReactionAnim, 'SE');
+      }
       if (t.clientPresetId) {
         ['seated_nail', 'seated_pedi'].forEach((a) => {
           requestChar('client', t.clientPresetId, a, 'SE');
@@ -846,14 +878,24 @@ html, body {
     }
     ctx.restore();
   }
-  function drawChar(ctx, cat, id, anim, angle, x, y, elapsed, isStatic) {
-    const hit = requestChar(cat, id, anim, angle);
+  function drawChar(ctx, cat, id, anim, angle, x, y, elapsed, isStatic, loop) {
+    let resolvedAnim = anim;
+    let hit = requestChar(cat, id, resolvedAnim, angle);
+    if ((!hit || !hit.sheet || !hit.sheet.img) && cat === 'tech') {
+      const fallbackAnim = resolvedAnim === 'seated_happy' ? 'seated_work' : 'idle';
+      if (fallbackAnim !== resolvedAnim) {
+        resolvedAnim = fallbackAnim;
+        hit = requestChar(cat, id, resolvedAnim, angle);
+      }
+    }
     if (!hit || !hit.sheet || !hit.sheet.img || !charManifest) return;
     const spec = hit.sheet.spec;
     const scale = charManifest.scale || 2;
     const frameCount = Math.max(1, spec.frame_count || 1);
-    const fps = spec.fps || 12;
-    const idx = isStatic ? 0 : (Math.floor(Math.max(0, elapsed) * fps) % frameCount);
+    const fps = resolvedAnim === 'walk' ? WALK_PLAYBACK_FPS : (spec.fps || 12);
+    const rawIdx = Math.floor(Math.max(0, elapsed) * fps);
+    const shouldLoop = loop !== false;
+    const idx = isStatic ? 0 : (shouldLoop ? (rawIdx % frameCount) : Math.min(rawIdx, frameCount - 1));
     const sx = idx * spec.frame_w;
     const dw = spec.frame_w / scale;
     const dh = spec.frame_h / scale;
@@ -980,56 +1022,213 @@ html, body {
     drawPoly(ctx, [topT, rightT, rOutT, { x: topT.x, y: topT.y - capLift }], '#F0E6D6', '#4A3528', 1.6);
 
     const wp = (tx, ty, lift) => { const b = isoToScreen(tx, ty); return { x: b.x, y: b.y - lift }; };
-    [wp(0, RH * 0.71, 150), wp(0, RH * 0.45, 150)].forEach((p) => drawFurn(ctx, 'wall_sconce_classic', 'SE', p.x, p.y, 1));
+    const sconceId = sconceSpriteIdForSeason(floor.seasonalTheme);
+    const creamSpan = Math.max(2.0, RW - floor.woodSlatEndTx);
+    const sconces = [
+      { pos: wp(0, RH * 0.80, 165), angle: 'SE' },
+      { pos: wp(0, RH * 0.56, 165), angle: 'SE' },
+      { pos: wp(floor.woodSlatEndTx * 0.20, 0, 190), angle: 'SW' },
+      { pos: wp(floor.woodSlatEndTx * 0.50, 0, 190), angle: 'SW' },
+      { pos: wp(floor.woodSlatEndTx * 0.80, 0, 190), angle: 'SW' },
+      { pos: wp(floor.woodSlatEndTx + creamSpan * 0.54, 0, 190), angle: 'SW' },
+    ];
+    for (const sc of sconces) {
+      drawWallLampGlow(ctx, sc.pos, sc.angle);
+      drawFurn(ctx, sconceId, sc.angle, sc.pos.x, sc.pos.y, 1);
+    }
     const mir = wp(0, RH * 0.58, 56); drawFurn(ctx, 'wall_mirror_oval', 'SE', mir.x, mir.y, 1);
     const win = wp(0, RH * 0.22, 28); drawFurn(ctx, 'wall_window_sunlit', 'SE', win.x, win.y, 1);
-    [wp(2.2, 0, 172), wp(5.2, 0, 172)].forEach((p) => drawFurn(ctx, 'wall_sconce_classic', 'SW', p.x, p.y, 1));
     const art = wp(Math.min(RW - 5, floor.woodSlatEndTx + 2.2), 0, 62); drawFurn(ctx, 'wall_art_zen', 'SW', art.x, art.y, 1.2);
     const rack = wp(Math.max(6, RW - 2.6), 0, 58); drawFurn(ctx, 'wall_polish_rack', 'SW', rack.x, rack.y, 1.15);
 
     drawFurn(ctx, 'waiting_rug_circular', 'SE', floor.waitingRugAnchor.x, floor.waitingRugAnchor.y, 1.12);
   }
 
+  function drawWallLampGlow(ctx, anchor, angle) {
+    const shadeX = anchor.x + (angle === 'SW' ? -4.0 : 4.0);
+    const shadeBottomY = anchor.y - 12.0;
+    ctx.save();
+    const coneGrad = ctx.createLinearGradient(shadeX, shadeBottomY, shadeX, shadeBottomY + 86);
+    coneGrad.addColorStop(0, 'rgba(255, 232, 163, 0.30)');
+    coneGrad.addColorStop(0.5, 'rgba(255, 232, 163, 0.12)');
+    coneGrad.addColorStop(1, 'rgba(255, 232, 163, 0.0)');
+    ctx.beginPath();
+    ctx.moveTo(shadeX - 11, shadeBottomY);
+    ctx.lineTo(shadeX + 11, shadeBottomY);
+    ctx.lineTo(shadeX + 38, shadeBottomY + 86);
+    ctx.lineTo(shadeX - 38, shadeBottomY + 86);
+    ctx.closePath();
+    ctx.fillStyle = coneGrad;
+    ctx.fill();
+
+    const haloGrad = ctx.createRadialGradient(shadeX, shadeBottomY + 6, 2, shadeX, shadeBottomY + 6, 24);
+    haloGrad.addColorStop(0, 'rgba(255, 232, 163, 0.28)');
+    haloGrad.addColorStop(0.5, 'rgba(255, 232, 163, 0.09)');
+    haloGrad.addColorStop(1, 'rgba(255, 232, 163, 0.0)');
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.ellipse(shadeX, shadeBottomY + 6, 24, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawNailDeskLampGlow(ctx, deskPos) {
+    ctx.save();
+    ctx.translate(deskPos.x + 2, deskPos.y - 80);
+    ctx.rotate(26.5 * Math.PI / 180);
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 42);
+    grad.addColorStop(0, 'rgba(255, 237, 168, 0.50)');
+    grad.addColorStop(0.5, 'rgba(255, 237, 168, 0.22)');
+    grad.addColorStop(1, 'rgba(255, 237, 168, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 44, 21, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawReceptionDeskSalonName(ctx, anchor, deskScale, rawName) {
+    const trimmed = (rawName || '').trim();
+    if (!trimmed) return;
+    const panelCenterX = anchor.x + (73.0 - 143.0) * deskScale;
+    const panelCenterY = anchor.y + (128.5 - 157.0) * deskScale;
+    const bezelTheta = Math.atan(0.442);
+    const maxW = 88.0 * deskScale;
+    ctx.save();
+    ctx.translate(panelCenterX, panelCenterY);
+    ctx.transform(Math.cos(bezelTheta), Math.sin(bezelTheta), 0, 1, 0, 0);
+    let fontSize = 20.0;
+    ctx.font = '600 ' + fontSize + 'px Georgia, "Times New Roman", serif';
+    const measured = Math.max(1, ctx.measureText(trimmed).width);
+    if (measured > maxW) {
+      fontSize = Math.max(6.0, fontSize * (maxW / measured));
+      ctx.font = '600 ' + fontSize.toFixed(2) + 'px Georgia, "Times New Roman", serif';
+    }
+    ctx.fillStyle = '#4A3528';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(trimmed, 0, 0, maxW);
+    ctx.restore();
+  }
+
   function drawAquarium(ctx, pos, elapsed, isStatic) {
+    // 6-layer single-tank interleave matching native FloorStationAndDecorRenderer.drawAquariumSingleTank
+    // (draws fish_tank_cabinet_base once + clipped water interior + front bezel redraw; never draws duplicate glass_front)
     const s = 1.2;
     const base = requestFurn('fish_tank_cabinet_base', 'SE');
     if (!base || !base.img) return;
-    drawFurn(ctx, 'fish_tank_cabinet_base', 'SE', pos.x, pos.y, s);
+    const dw = base.w * s, dh = base.h * s;
     const ox = pos.x - base.pivot.x * s;
     const oy = pos.y - base.pivot.y * s;
-    const p00 = { x: 12 * s, y: 187.5 * s };
-    const p10 = { x: 198 * s, y: 94 * s };
-    const p01 = { x: 66 * s, y: 217 * s };
-    const tankH = 104 * s;
-    const tp = (u, v, z) => ({
-      x: ox + p00.x + u * (p10.x - p00.x) + v * (p01.x - p00.x),
-      y: oy + p00.y + u * (p10.y - p00.y) + v * (p01.y - p00.y) - z * tankH,
+
+    // Layer 1: fish_tank_cabinet_base (SE) at 1.2x
+    ctx.drawImage(base.img, ox, oy, dw, dh);
+
+    // Exact @1x sand-floor corners inside fish_tank_cabinet_base (bilinear interpolation)
+    const p00 = { x: 12.0 * s,  y: 187.5 * s };
+    const p01 = { x: 66.0 * s,  y: 217.0 * s };
+    const p10 = { x: 198.0 * s, y: 94.0 * s };
+    const p11 = { x: 252.5 * s, y: 124.0 * s };
+    const waterH = 74.0 * s;
+    const tp = (u, v, z) => {
+      const bx = (1 - u) * (1 - v) * p00.x + (1 - u) * v * p01.x + u * (1 - v) * p10.x + u * v * p11.x;
+      const by = (1 - u) * (1 - v) * p00.y + (1 - u) * v * p01.y + u * (1 - v) * p10.y + u * v * p11.y;
+      return { x: ox + bx, y: oy + by - z * waterH };
+    };
+
+    const drawLane = (isFront) => {
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 0.95;
+      for (const b of aquarium.bubbles) {
+        if ((b.v >= 0.46) !== isFront) continue;
+        const pt = tp(b.x, b.v, Math.max(0.05, Math.min(0.95, 1 - b.y)));
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(1.0, b.r * 0.65 * s), 0, Math.PI * 2); ctx.stroke();
+      }
+      const laneFish = aquarium.fishes
+        .filter((f) => (f.v >= 0.46) === isFront)
+        .sort((a, b) => a.v - b.v);
+      for (const f of laneFish) {
+        const pt = tp(f.x, f.v, Math.max(0.16, Math.min(0.84, 1 - f.y)));
+        const angle = f.vx >= 0 ? 'SE' : 'NW';
+        const hit = requestChar('fish', f.species, 'swim', angle);
+        if (!hit || !hit.sheet || !hit.sheet.img) continue;
+        const spec = hit.sheet.spec;
+        const fi = isStatic ? 0 : (Math.floor(f.phase) % Math.max(1, spec.frame_count || 1));
+        const depthScale = (0.88 + f.v * 0.14) * f.scale * s;
+        const fw = (spec.frame_w / 2) * depthScale;
+        const fh = (spec.frame_h / 2) * depthScale;
+        const tilt = Math.max(-0.14, Math.min(0.14, f.vy * 0.25)) * (hit.flipX ? -1 : 1);
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(tilt);
+        if (hit.flipX) ctx.scale(-1, 1);
+        ctx.drawImage(hit.sheet.img, fi * spec.frame_w, 0, spec.frame_w, spec.frame_h, -fw / 2, -fh / 2, fw, fh);
+        ctx.restore();
+      }
+    };
+
+    // Inner glass water clip polygon
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ox + 14.5 * s, oy + 87.0 * s);
+    ctx.lineTo(ox + 198.0 * s, oy + 6.0 * s);
+    ctx.lineTo(ox + 249.5 * s, oy + 30.5 * s);
+    ctx.lineTo(ox + 249.5 * s, oy + 122.5 * s);
+    ctx.lineTo(ox + 66.5 * s, oy + 215.0 * s);
+    ctx.lineTo(ox + 14.5 * s, oy + 186.0 * s);
+    ctx.closePath();
+    ctx.clip();
+
+    // Layer 2: Back-lane koi & bubbles
+    drawLane(false);
+
+    // Layer 3: 3 swaying aquarium_plant_cluster sprites on sandy floor
+    [0.24, 0.54, 0.76].forEach((u) => {
+      const pt = tp(u, 0.46, 0.0);
+      drawFurn(ctx, 'aquarium_plant_cluster', 'SE', pt.x, pt.y, s);
     });
-    [0.32, 0.53, 0.73].forEach((u) => {
-      const pt = tp(u, 0.48, 0);
-      drawFurn(ctx, 'aquarium_plant_cluster', 'SE', pt.x, pt.y, s * 0.9);
-    });
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-    ctx.lineWidth = 1;
-    for (const b of aquarium.bubbles) {
-      const pt = tp(b.x, b.v, 1 - b.y);
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, b.r, 0, Math.PI * 2); ctx.stroke();
-    }
-    for (const f of aquarium.fishes) {
-      const pt = tp(f.x, f.v, 1 - f.y);
-      const hit = requestChar('fish', f.species, 'swim', 'SE');
-      if (!hit || !hit.sheet || !hit.sheet.img) continue;
-      const spec = hit.sheet.spec;
-      const fi = isStatic ? 0 : (Math.floor(f.phase) % Math.max(1, spec.frame_count || 1));
-      const dw = spec.frame_w * 0.5 * f.scale * s;
-      const dh = spec.frame_h * 0.5 * f.scale * s;
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      if (f.vx < 0) ctx.scale(-1, 1);
-      ctx.drawImage(hit.sheet.img, fi * spec.frame_w, 0, spec.frame_w, spec.frame_h, -dw / 2, -dh / 2, dw, dh);
-      ctx.restore();
-    }
-    drawFurn(ctx, 'fish_tank_glass_front', 'SE', pos.x, pos.y, s);
+
+    // Layer 4: Front-lane koi & bubbles
+    drawLane(true);
+    ctx.restore();
+
+    // Layer 5: Front glass water tint & diagonal sheen clipped to front panes
+    ctx.save();
+    ctx.beginPath();
+    const fp0 = tp(0, 0, 0), fp1 = tp(0, 1, 0), fp2 = tp(1, 1, 0);
+    const fp3 = tp(1, 1, 1.05), fp4 = tp(0, 1, 1.05), fp5 = tp(0, 0, 1.05);
+    ctx.moveTo(fp0.x, fp0.y); ctx.lineTo(fp1.x, fp1.y); ctx.lineTo(fp2.x, fp2.y);
+    ctx.lineTo(fp3.x, fp3.y); ctx.lineTo(fp4.x, fp4.y); ctx.lineTo(fp5.x, fp5.y);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(175, 226, 238, 0.10)';
+    ctx.fillRect(ox, oy, 265 * s, 250 * s);
+    ctx.beginPath();
+    ctx.moveTo(ox + 140 * s, oy + 60 * s);
+    ctx.lineTo(ox + 167.5 * s, oy + 60 * s);
+    ctx.lineTo(ox + 102.5 * s, oy + 230 * s);
+    ctx.lineTo(ox + 75 * s, oy + 230 * s);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fill();
+    ctx.restore();
+
+    // Layer 6: Redraw ONLY front tank bezels from base sprite so fish & plants stay inside glass frame
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox + 10 * s, oy + 81 * s, 6 * s, 110 * s);
+    ctx.rect(ox + 63 * s, oy + 105 * s, 7 * s, 116 * s);
+    ctx.rect(ox + 248 * s, oy + 25 * s, 6.5 * s, 102 * s);
+    ctx.moveTo(ox + 10 * s, oy + 81 * s); ctx.lineTo(ox + 67.5 * s, oy + 105 * s);
+    ctx.lineTo(ox + 67.5 * s, oy + 114 * s); ctx.lineTo(ox + 10 * s, oy + 90 * s); ctx.closePath();
+    ctx.moveTo(ox + 65 * s, oy + 105 * s); ctx.lineTo(ox + 254 * s, oy + 25 * s);
+    ctx.lineTo(ox + 254 * s, oy + 34.5 * s); ctx.lineTo(ox + 65 * s, oy + 114 * s); ctx.closePath();
+    ctx.moveTo(ox + 10 * s, oy + 185 * s); ctx.lineTo(ox + 66.5 * s, oy + 214.5 * s);
+    ctx.lineTo(ox + 254 * s, oy + 121.5 * s); ctx.lineTo(ox + 254 * s, oy + 129 * s);
+    ctx.lineTo(ox + 66.5 * s, oy + 222 * s); ctx.lineTo(ox + 10 * s, oy + 192.5 * s); ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(base.img, ox, oy, dw, dh);
+    ctx.restore();
   }
 
   function stepAgents(floor, dt, isStatic) {
@@ -1046,13 +1245,45 @@ html, body {
     }
     const nodes = floor.roamNodes || [];
     const edges = floor.roamEdges || [];
-    if (nodes.length === 0) return;
+    if (nodes.length === 0 || edges.length !== nodes.length) return;
+
+    // Remap active roam agents smoothly to nearest valid nodes whenever room dimensions change (techs joining/leaving)
+    const layoutKey = floor.roomTilesW + 'x' + floor.roomTilesH + ':' + nodes.length;
+    if (lastLayoutKey && lastLayoutKey !== layoutKey) {
+      for (const [techId, existing] of agents.entries()) {
+        let nearestIdx = 0;
+        let bestDistSq = Infinity;
+        for (let i = 0; i < nodes.length; i++) {
+          const ndx = nodes[i].x - existing.pos.x;
+          const ndy = nodes[i].y - existing.pos.y;
+          const d2 = ndx * ndx + ndy * ndy;
+          if (d2 < bestDistSq) { bestDistSq = d2; nearestIdx = i; }
+        }
+        const neigh = edges[nearestIdx] && edges[nearestIdx].length ? edges[nearestIdx] : [nearestIdx];
+        const nextNode = neigh[Math.floor(Math.random() * neigh.length)];
+        const sp = nodes[nearestIdx], np = nodes[nextNode];
+        agents.set(techId, {
+          pos: { x: sp.x, y: sp.y },
+          from: nearestIdx,
+          to: nextNode,
+          facing: isoFacing(np.x - sp.x, np.y - sp.y),
+          pause: existing.pause,
+          anim: existing.pause > 0 ? 'idle' : 'walk',
+        });
+      }
+    }
+    lastLayoutKey = layoutKey;
+
     const idleTechs = (floor.techs || []).filter((t) => t.queueState === 'idle');
     const idleIdSet = new Set(idleTechs.map((t) => t.id));
     for (const key of agents.keys()) {
-      if (!idleIdSet.has(key)) agents.delete(key);
+      if (!idleIdSet.has(key)) {
+        agents.delete(key);
+        reactionStartByTechId.delete(key);
+        activeReactionAnimByTechId.delete(key);
+      }
     }
-    const speed = 70;
+    const speed = 72;
     idleTechs.forEach((tech, idx) => {
       let ag = agents.get(tech.id);
       if (!ag || ag.to >= nodes.length || ag.from >= nodes.length) {
@@ -1062,6 +1293,9 @@ html, body {
         const sp = nodes[start], np = nodes[next];
         ag = { pos: { x: sp.x, y: sp.y }, from: start, to: next, facing: isoFacing(np.x - sp.x, np.y - sp.y), pause: idx * 0.35, anim: 'walk' };
         agents.set(tech.id, ag);
+      }
+      if (tech.tapReactionAnim) {
+        return;
       }
       if (ag.pause > 0) { ag.pause = Math.max(0, ag.pause - dt); ag.anim = 'idle'; return; }
       const target = nodes[ag.to];
@@ -1076,7 +1310,7 @@ html, body {
         const pool = forward.length ? forward : neigh;
         ag.from = arrived;
         ag.to = pool[Math.floor(Math.random() * pool.length)];
-        ag.pause = Math.random() < 0.42 ? 0.9 + Math.random() * 1.6 : 0;
+        ag.pause = Math.random() < 0.45 ? 0.9 + Math.random() * 1.7 : 0;
         ag.anim = ag.pause > 0 ? 'idle' : 'walk';
       } else {
         ag.pos.x += (dx / dist) * step;
@@ -1145,24 +1379,29 @@ html, body {
       }
     });
 
-    // Pedicure stations (locked 5-layer draw order)
+    // Pedicure stations (directly on oak floor with contact shadow, matching FloorStationAndDecorRenderer)
     (floor.pedicureStations || []).forEach((p, idx) => {
       const occ = busyBySeat['pedicure_chair_' + idx];
       push(p.y, () => {
-        drawFurn(fctx, 'pedicure_platform_module', 'SW', p.x, p.y + 12.5, 1);
+        fctx.save();
+        fctx.fillStyle = 'rgba(61, 43, 31, 0.11)';
+        fctx.beginPath();
+        fctx.ellipse(p.x, p.y + 4, 74, 26, 0, 0, Math.PI * 2);
+        fctx.fill();
+        fctx.restore();
         drawFurn(fctx, 'pedicure_chair_basin', 'SW', p.x, p.y, 1);
         if (occ && occ.clientPresetId) {
-          drawChar(fctx, 'client', occ.clientPresetId, 'seated_pedi', 'SW', p.x - 3, p.y - 2, elapsed, isStatic);
+          drawChar(fctx, 'client', occ.clientPresetId, 'seated_pedi', 'SW', p.x - 3, p.y - 2, elapsed, isStatic, true);
         }
         const tx = p.x - 94.5, ty = p.y + 47.0;
         drawFurn(fctx, 'pedicure_tech_stool', 'SW', tx - 11.5, ty + 5.5, 1);
         if (occ) {
-          drawChar(fctx, 'tech', occ.presetId, 'seated_work', 'NE', tx, ty, elapsed, isStatic);
+          drawChar(fctx, 'tech', occ.presetId, 'seated_work', 'NE', tx, ty, elapsed, isStatic, true);
         }
       });
     });
 
-    // Nail desk stations (locked 5-layer draw order)
+    // Nail desk stations (locked 5-layer draw order + occupied desk lamp glow)
     (floor.nailStations || []).forEach((d, idx) => {
       const occ = busyBySeat['nail_desk_' + idx] || busyBySeat['pedicure_overflow_' + idx];
       push(d.y, () => {
@@ -1171,11 +1410,12 @@ html, body {
         drawFurn(fctx, 'nail_tech_stool', 'SW', tx + 13.0, ty - 1.0, 1);
         drawFurn(fctx, 'nail_desk_unit', 'SW', d.x, d.y, 1);
         if (occ) {
-          drawChar(fctx, 'tech', occ.presetId, 'seated_work', 'SW', tx, ty, elapsed, isStatic);
+          drawNailDeskLampGlow(fctx, d);
+          drawChar(fctx, 'tech', occ.presetId, 'seated_work', 'SW', tx, ty, elapsed, isStatic, true);
         }
         drawFurn(fctx, 'nail_client_chair', 'NE', cx - 7.5, cy + 14.0, 1);
         if (occ && occ.clientPresetId) {
-          drawChar(fctx, 'client', occ.clientPresetId, 'seated_nail', 'NE', cx, cy, elapsed, isStatic);
+          drawChar(fctx, 'client', occ.clientPresetId, 'seated_nail', 'NE', cx, cy, elapsed, isStatic, true);
         }
       });
     });
@@ -1186,24 +1426,36 @@ html, body {
       push(w.y, () => {
         drawFurn(fctx, 'waiting_massage_chair', 'SW', w.x, w.y, 1);
         if (cid) {
-          drawChar(fctx, 'client', cid, 'seated_waiting', 'SW', w.x - 5.5, w.y + 0.5, elapsed, isStatic);
+          drawChar(fctx, 'client', cid, 'seated_waiting', 'SW', w.x - 5.5, w.y + 0.5, elapsed, isStatic, true);
         }
       });
     });
 
-    // Aquarium, Altar, Fountain, Reception
+    // Aquarium, Altar, Fountain, Reception (1.5x with sheared salon name & matched tabletop props)
     push(floor.aquariumAnchor.y, () => drawAquarium(fctx, floor.aquariumAnchor, elapsed, isStatic));
-    if (floor.altarStyle && floor.altarStyle !== 'none') {
-      push(floor.ongDiaAltarAnchor.y, () => drawFurn(fctx, 'altar_ong_dia_' + floor.altarStyle, 'SE', floor.ongDiaAltarAnchor.x, floor.ongDiaAltarAnchor.y, 1.2));
+    const altarId = resolveAltarSpriteId(floor);
+    if (altarId) {
+      push(floor.ongDiaAltarAnchor.y, () => {
+        const a = floor.ongDiaAltarAnchor;
+        const rx = 34 * 1.2, ry = 17 * 1.2, sy = a.y + 2;
+        drawPoly(fctx, [
+          { x: a.x, y: sy - ry }, { x: a.x + rx, y: sy },
+          { x: a.x, y: sy + ry }, { x: a.x - rx, y: sy },
+        ], 'rgba(61, 43, 31, 0.11)', null);
+        drawFurn(fctx, altarId, 'SE', a.x, a.y, 1.2);
+      });
     }
-    if (floor.fountainStyle && floor.fountainStyle !== 'none') {
-      push(floor.waterFountainAnchor.y, () => drawFurn(fctx, 'fountain_' + floor.fountainStyle, 'SW', floor.waterFountainAnchor.x, floor.waterFountainAnchor.y, 1.08));
+    const fountainId = resolveFountainSpriteId(floor);
+    if (fountainId) {
+      push(floor.waterFountainAnchor.y, () => drawFurn(fctx, fountainId, 'SW', floor.waterFountainAnchor.x, floor.waterFountainAnchor.y, 1.15));
     }
     push(floor.receptionDeskAnchor.y, () => {
       const r = floor.receptionDeskAnchor;
-      drawFurn(fctx, 'reception_desk', 'SW', r.x, r.y, 1.5);
-      drawFurn(fctx, 'reception_pos_tablet', 'SW', r.x - 24, r.y - 44, 0.95);
-      drawFurn(fctx, 'reception_flower_vase', 'SW', r.x + 28, r.y - 48, 0.95);
+      const ds = 1.5;
+      drawFurn(fctx, 'reception_desk', 'SW', r.x, r.y, ds);
+      drawReceptionDeskSalonName(fctx, r, ds, currentState.salonName);
+      drawFurn(fctx, 'reception_flower_vase', 'SE', r.x + 22 * ds, r.y - 70 * ds, 0.88 * ds);
+      drawFurn(fctx, 'reception_pos_tablet', 'SW', r.x - 26 * ds, r.y - 66 * ds, 0.90 * ds);
     });
 
     // Idle roaming technicians
@@ -1212,9 +1464,22 @@ html, body {
       const ag = agents.get(t.id);
       const fallbackNode = (floor.roamNodes && floor.roamNodes.length) ? floor.roamNodes[(idx * 3) % floor.roamNodes.length] : floor.aquariumAnchor;
       const pos = ag ? ag.pos : fallbackNode;
+      let techElapsed = elapsed;
+      let shouldLoop = true;
+      if (t.tapReactionAnim) {
+        if (activeReactionAnimByTechId.get(t.id) !== t.tapReactionAnim) {
+          activeReactionAnimByTechId.set(t.id, t.tapReactionAnim);
+          reactionStartByTechId.set(t.id, elapsed);
+        }
+        techElapsed = Math.max(0, elapsed - (reactionStartByTechId.get(t.id) || elapsed));
+        shouldLoop = false;
+      } else {
+        activeReactionAnimByTechId.delete(t.id);
+        reactionStartByTechId.delete(t.id);
+      }
       const anim = t.tapReactionAnim || (isStatic ? 'idle' : (ag ? ag.anim : 'idle'));
       const facing = t.tapReactionAnim ? 'SE' : (ag ? ag.facing : 'SE');
-      push(pos.y, () => drawChar(fctx, 'tech', t.presetId, anim, facing, pos.x, pos.y, elapsed, isStatic));
+      push(pos.y, () => drawChar(fctx, 'tech', t.presetId, anim, facing, pos.x, pos.y, techElapsed, isStatic, shouldLoop));
     });
 
     items.sort((a, b) => a.y - b.y);
@@ -1361,6 +1626,7 @@ html, body {
                 "__TITLE__": safeTitle,
                 "__CSS_TOKEN__": safeCssToken,
                 "__JS_TOKEN__": safeJsToken,
+                "__WALK_FPS__": String(SalonFloorLayout.walkPlaybackFPS),
                 "__THEME_COLOR__": initialThemeColor,
                 "__ROOT_VARS__": rootVarsCSS
             ]

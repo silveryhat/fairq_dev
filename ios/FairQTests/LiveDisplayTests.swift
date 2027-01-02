@@ -334,4 +334,108 @@ final class LiveDisplayTests: XCTestCase {
         let badRaw = Data("GET http://example.com/events?k=ABC23456 HTTP/1.1\r\nHost: localhost\r\n\r\n".utf8)
         XCTAssertNil(LiveDisplayHTTPRequest.parse(badRaw))
     }
+
+    func testHTMLTemplateNativeFloorParityGuardrails() {
+        let html = LiveDisplayHTMLTemplate.viewerHTML(
+            token: "PARITY99",
+            initialSalonName: "Nails by Bebe",
+            language: "en"
+        )
+
+        // 1. Must never reintroduce duplicate fish tank overlay or legacy pedicure platform
+        XCTAssertFalse(html.contains("fish_tank_glass_front"), "Aquarium must use single-tank interleave, never duplicate fish_tank_glass_front")
+        XCTAssertFalse(html.contains("pedicure_platform_module"), "Pedicure chairs sit directly on floor with contact shadow")
+
+        // 2. Shared walk playback FPS must match native SalonFloorLayout.walkPlaybackFPS
+        XCTAssertTrue(html.contains("const WALK_PLAYBACK_FPS = \(SalonFloorLayout.walkPlaybackFPS);"))
+
+        // 3. Resilient roaming on room resize, non-looping tap reactions, and reception desk salon name
+        XCTAssertTrue(html.contains("lastLayoutKey"))
+        XCTAssertTrue(html.contains("reactionStartByTechId"))
+        XCTAssertTrue(html.contains("drawReceptionDeskSalonName"))
+        XCTAssertTrue(html.contains("requestChar('fish', f, 'swim', 'NW')"))
+
+        // 4. Every Swift FloorTileStyle and WallSlatStyle must be recognized by the web renderer
+        for tileStyle in FloorTileStyle.allCases {
+            XCTAssertTrue(
+                html.contains(tileStyle.rawValue),
+                "LiveDisplayHTMLTemplate is missing FloorTileStyle.\(tileStyle.rawValue)"
+            )
+        }
+        for slatStyle in WallSlatStyle.allCases {
+            XCTAssertTrue(
+                html.contains(slatStyle.rawValue),
+                "LiveDisplayHTMLTemplate is missing WallSlatStyle.\(slatStyle.rawValue)"
+            )
+        }
+    }
+
+    func testFloorSnapshotScalesCleanlyAcrossDynamicRosterSizesAndDecorStyles() {
+        let loc = LocalizationManager(initialLanguage: .en, bundle: Bundle(for: LiveDisplayTests.self))
+        let rosterCounts = [0, 1, 2, 4, 5, 9, 10, 16, 25]
+
+        for count in rosterCounts {
+            var shift = ShiftState(
+                shiftSessionId: "shift-scale-\(count)",
+                shiftDate: "2027-01-01",
+                lastResetDate: "2027-01-01",
+                lastUnlockedDate: "2027-01-01"
+            )
+            for i in 0..<count {
+                let id = "tech-\(i)"
+                shift.technicians[id] = QueuedTechnician(
+                    id: id,
+                    displayName: "Tech \(i + 1)",
+                    presetId: "tech_f_0\((i % 6) + 1)",
+                    isClockedIn: true,
+                    queueState: .idle,
+                    turnPointsTenths: 0,
+                    clockInTimeMs: Int64(1000 + i),
+                    sequenceId: i + 1
+                )
+            }
+
+            let altar = OngDiaAltarStyle.allCases[count % OngDiaAltarStyle.allCases.count]
+            let fountain = WaterFountainStyle.allCases[count % WaterFountainStyle.allCases.count]
+            let snapshot = LiveDisplayPrivacy.buildSnapshot(
+                salonName: "Nails by Bebe",
+                shiftState: shift,
+                stationMap: StationAssignmentMap(),
+                renderMode: .live,
+                seasonalTheme: .none,
+                floorTileStyle: .oakPlank,
+                wallSlatStyle: .warmOak,
+                ongDiaAltarStyle: altar,
+                waterFountainStyle: fountain,
+                tapReactionByTechId: [:],
+                displayMode: .floorAndRoster,
+                interfaceTheme: .warmSpa,
+                localization: loc
+            )
+
+            guard let floor = snapshot.floor else {
+                XCTFail("Expected floor snapshot for roster count \(count)")
+                continue
+            }
+            let expectedNailCount = SalonFloorLayout.nailStationCount(for: max(1, count))
+            let expectedPediCount = SalonFloorLayout.pedicureChairCount(for: expectedNailCount)
+            XCTAssertEqual(floor.nailStations.count, expectedNailCount)
+            XCTAssertEqual(floor.pedicureStations.count, expectedPediCount)
+            XCTAssertGreaterThan(floor.roomBounds.w, 0)
+            XCTAssertGreaterThan(floor.roomBounds.h, 0)
+            XCTAssertFalse(floor.roamNodes.isEmpty)
+            XCTAssertEqual(floor.roamNodes.count, floor.roamEdges.count)
+            for (nodeIdx, neighbors) in floor.roamEdges.enumerated() {
+                XCTAssertFalse(neighbors.isEmpty, "Roam node \(nodeIdx) must have at least one neighbor for count \(count)")
+                for target in neighbors {
+                    XCTAssertTrue(
+                        target >= 0 && target < floor.roamNodes.count,
+                        "Roam edge \(nodeIdx)->\(target) out of bounds for count \(count)"
+                    )
+                }
+            }
+            XCTAssertEqual(floor.altarSpriteId, altar.spriteId)
+            XCTAssertEqual(floor.fountainSpriteId, fountain.spriteId)
+        }
+    }
 }

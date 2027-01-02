@@ -586,7 +586,7 @@ public struct SalonFloorView: View {
         loop: Bool = true
     ) {
         guard let sheet = characterCache?.techSheet(presetId: presetId, anim: anim, angle: angle) else { return }
-        let playbackFPS: Double = (anim == "walk") ? 5.5 : Double(sheet.fps)
+        let playbackFPS: Double = (anim == "walk") ? SalonFloorLayout.walkPlaybackFPS : Double(sheet.fps)
         let rawIdx = max(0, Int(elapsed * playbackFPS))
         let frameCount = max(1, sheet.frameCount)
         let frameIdx = loop ? (rawIdx % frameCount) : min(rawIdx, frameCount - 1)

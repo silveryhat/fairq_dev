@@ -158,7 +158,9 @@ public struct LiveDisplayFloorSnapshot: Codable, Equatable, Sendable {
     public let tileStyle: String
     public let wallSlatStyle: String
     public let altarStyle: String
+    public let altarSpriteId: String?
     public let fountainStyle: String
+    public let fountainSpriteId: String?
     public let seasonalTheme: String
     public let roomTilesW: Int
     public let roomTilesH: Int
@@ -448,7 +450,9 @@ public enum LiveDisplayPrivacy {
                 tileStyle: floorTileStyle.rawValue,
                 wallSlatStyle: wallSlatStyle.rawValue,
                 altarStyle: ongDiaAltarStyle.rawValue,
+                altarSpriteId: ongDiaAltarStyle.spriteId,
                 fountainStyle: waterFountainStyle.rawValue,
+                fountainSpriteId: waterFountainStyle.spriteId,
                 seasonalTheme: seasonalTheme.rawValue,
                 roomTilesW: layout.roomTilesW,
                 roomTilesH: layout.roomTilesH,

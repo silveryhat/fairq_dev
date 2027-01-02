@@ -154,6 +154,10 @@ public struct SalonFloorLayout: Equatable, Sendable {
         min(10, Int(ceil(Double(max(1, nailStationCount)) * 2.0 / 3.0)))
     }
 
+    /// Canonical walk-cycle playback rate shared by both native `SalonFloorView` and Live Display web viewer.
+    /// Walk sprite sheets pack 3 full strides into 12 frames, so 5.5 fps yields a natural unhurried salon pace.
+    public static let walkPlaybackFPS: Double = 5.5
+
     /// Projects isometric tile coordinates `(tx, ty)` into `@1x` 2:1 dimetric screen points.
     /// - `+tx` runs down-right (SE) along the Right Back Wall
     /// - `+ty` runs down-left (SW) along the Left Back Wall
