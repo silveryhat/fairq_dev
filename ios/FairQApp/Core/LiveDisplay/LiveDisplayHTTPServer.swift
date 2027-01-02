@@ -571,7 +571,8 @@ public final class LiveDisplayHTTPServer: @unchecked Sendable {
             let html = LiveDisplayHTMLTemplate.viewerHTML(
                 token: token ?? "",
                 initialSalonName: salonName,
-                language: lang
+                language: lang,
+                initialTheme: latestSnapshot?.theme
             )
             sendResponseAndClose(
                 connection,

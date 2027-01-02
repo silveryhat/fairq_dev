@@ -791,14 +791,16 @@ public struct FairQModalScaffold<HeaderLeading: View, HeaderTrailing: View, Cont
     public var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                headerLeading()
                 Text(title)
                     .font(.headline)
                     .foregroundColor(FairQTheme.espresso)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 Spacer(minLength: 8)
-                headerTrailing()
+                HStack(spacing: 8) {
+                    headerLeading()
+                    headerTrailing()
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

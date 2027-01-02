@@ -126,6 +126,13 @@ public final class LiveQueueViewModel: ObservableObject {
     @Published public var bellChimeEnabled: Bool = true {
         didSet { if !isHydrating { onConfigChanged?() } }
     }
+    @Published public var keepScreenAwakeWhenClockedIn: Bool = true {
+        didSet {
+            if !isEphemeral {
+                UserDefaults.standard.set(keepScreenAwakeWhenClockedIn, forKey: "fairq.keep_screen_awake")
+            }
+        }
+    }
     @Published public var appointmentReductionPct: Int = 0 {
         didSet { if !isHydrating { onConfigChanged?() } }
     }
@@ -202,6 +209,9 @@ public final class LiveQueueViewModel: ObservableObject {
             if let raw = UserDefaults.standard.string(forKey: "fairq.water_fountain_style"),
                let saved = WaterFountainStyle(rawValue: raw) {
                 self.waterFountainStyle = saved
+            }
+            if UserDefaults.standard.object(forKey: "fairq.keep_screen_awake") != nil {
+                self.keepScreenAwakeWhenClockedIn = UserDefaults.standard.bool(forKey: "fairq.keep_screen_awake")
             }
             self.isHydrating = false
         }
@@ -363,6 +373,7 @@ public final class LiveQueueViewModel: ObservableObject {
         waterFountainStyle = .none
         extraSettings = [:]
         bellChimeEnabled = true
+        keepScreenAwakeWhenClockedIn = true
         appointmentReductionPct = 0
         catalogServices = Self.defaultStarterCatalog()
         eventLog = []
@@ -383,7 +394,8 @@ public final class LiveQueueViewModel: ObservableObject {
             "fairq.floor_tile_style",
             "fairq.wall_slat_style",
             "fairq.ong_dia_altar_style",
-            "fairq.water_fountain_style"
+            "fairq.water_fountain_style",
+            "fairq.keep_screen_awake"
         ] {
             UserDefaults.standard.removeObject(forKey: key)
         }

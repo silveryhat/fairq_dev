@@ -101,15 +101,36 @@ extension OwnerHubView {
                     title: localization.string(for: "theme.section"),
                     activeSection: $activeSectionId
                 ) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        FairQInlineMenuPickerRow(
-                            title: localization.string(for: "theme.section"),
-                            selection: $themeManager.currentTheme,
-                            options: InterfaceTheme.allCases.map { ($0, localization.string(for: $0.localizationKey)) },
-                            isBoldTitle: true,
-                            onSelect: { activeSectionId = "salon.theme" }
-                        )
-                        optionTip(localization.string(for: "settings.salon.theme.tip"))
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FairQInlineMenuPickerRow(
+                                title: localization.string(for: "theme.section"),
+                                selection: $themeManager.currentTheme,
+                                options: InterfaceTheme.allCases.map { ($0, localization.string(for: $0.localizationKey)) },
+                                isBoldTitle: true,
+                                onSelect: { activeSectionId = "salon.theme" }
+                            )
+                            optionTip(localization.string(for: "settings.salon.theme.tip"))
+                        }
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Toggle(
+                                localization.string(for: "settings.salon.keep_awake.label"),
+                                isOn: Binding(
+                                    get: { viewModel.liveQueue.keepScreenAwakeWhenClockedIn },
+                                    set: {
+                                        activeSectionId = "salon.theme"
+                                        viewModel.liveQueue.keepScreenAwakeWhenClockedIn = $0
+                                    }
+                                )
+                            )
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(FairQTheme.espresso)
+                            .tint(FairQTheme.sageTeal)
+                            optionTip(localization.string(for: "settings.salon.keep_awake.tip"))
+                        }
                     }
                 }
 

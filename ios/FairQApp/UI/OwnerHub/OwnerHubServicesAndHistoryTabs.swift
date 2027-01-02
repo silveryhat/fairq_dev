@@ -4,7 +4,7 @@ extension OwnerHubView {
     // MARK: - Services Tab
 
     func servicesTab(containerSize: CGSize) -> some View {
-        let isLandscapeTablet = horizontalSizeClass == .regular && containerSize.width > containerSize.height
+        let useTwoColumns = horizontalSizeClass == .regular && containerSize.width >= 560
         let canSaveService = TextNormalizer.normalizeSingleLine(newServiceName) != nil
         let sortedServices = viewModel.liveQueue.catalogServices.sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
@@ -40,7 +40,13 @@ extension OwnerHubView {
                                     .stroke(FairQTheme.borderWarm, lineWidth: 1)
                             )
                     }
-                    Slider(value: $newServicePriceDollars, in: 1...250, step: 1) {
+                    Slider(
+                        value: Binding(
+                            get: { newServicePriceDollars },
+                            set: { newServicePriceDollars = $0.rounded() }
+                        ),
+                        in: 1...250
+                    ) {
                         Text(localization.string(for: "settings.services.field.price"))
                     } minimumValueLabel: {
                         Text("$1")
@@ -170,31 +176,23 @@ extension OwnerHubView {
             }
         }
 
-        return Group {
-            if isLandscapeTablet {
-                HStack(alignment: .top, spacing: 18) {
-                    addServiceCard
-                        .frame(maxWidth: .infinity, alignment: .top)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            sponsorsAdCard
-                            catalogCard
-                        }
-                        .padding(.bottom, 16)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .padding(16)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        sponsorsAdCard
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                sponsorsAdCard
+
+                if useTwoColumns {
+                    HStack(alignment: .top, spacing: 18) {
                         addServiceCard
+                            .frame(maxWidth: .infinity, alignment: .top)
                         catalogCard
+                            .frame(maxWidth: .infinity, alignment: .top)
                     }
-                    .padding(16)
+                } else {
+                    addServiceCard
+                    catalogCard
                 }
             }
+            .padding(16)
         }
         .background(FairQTheme.ivoryBackground)
     }

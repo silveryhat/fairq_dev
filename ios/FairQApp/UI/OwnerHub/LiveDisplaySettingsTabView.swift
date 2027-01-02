@@ -216,8 +216,10 @@ public struct LiveDisplaySettingsTabView: View {
     // MARK: - Paid Tier Configuration (Standard / Pro)
 
     private var paidSettingsForm: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        GeometryReader { geo in
+            let twoColumnUsableWidth = max(280, geo.size.width - 32 - 36 - 16)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
                 if let sponsorsBanner {
                     sponsorsBanner
                 }
@@ -312,24 +314,35 @@ public struct LiveDisplaySettingsTabView: View {
 
                             Divider()
 
-                            // Viewer Screen Layout subsection (2 columns: mode toggle left, preview photo right)
+                            // Viewer Screen Layout subsection (60% left: options + preview, 40% right: QR code)
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(localization.string(for: "live_display.section.layout"))
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(FairQTheme.espresso)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(localization.string(for: "live_display.section.layout"))
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(FairQTheme.espresso)
+                                    Text(localization.string(for: "live_display.mode.footer"))
+                                        .font(.caption)
+                                        .foregroundColor(FairQTheme.espressoSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
 
                                 Group {
                                     if horizontalSizeClass == .regular {
                                         HStack(alignment: .top, spacing: 16) {
-                                            viewerLayoutToggleColumn
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                            viewerLayoutPreviewColumn
-                                                .frame(maxWidth: .infinity, alignment: .top)
+                                            VStack(alignment: .leading, spacing: 12) {
+                                                viewerLayoutToggleColumn
+                                                viewerLayoutPreviewColumn
+                                            }
+                                            .frame(width: twoColumnUsableWidth * 0.60, alignment: .topLeading)
+
+                                            viewerQRColumn
+                                                .frame(width: twoColumnUsableWidth * 0.40, alignment: .top)
                                         }
                                     } else {
                                         VStack(alignment: .leading, spacing: 12) {
                                             viewerLayoutToggleColumn
                                             viewerLayoutPreviewColumn
+                                            viewerQRColumn
                                         }
                                     }
                                 }
@@ -369,10 +382,16 @@ public struct LiveDisplaySettingsTabView: View {
                         }
                     }
                 }
+                }
+                .padding(16)
             }
-            .padding(16)
         }
         .background(FairQTheme.ivoryBackground)
+        .onAppear {
+            if manager.isEnabled {
+                manager.refreshNetworkAndStatus()
+            }
+        }
         .alert(localization.string(for: "live_display.rotate.confirm_title"), isPresented: $showRotateConfirmation) {
             Button(localization.string(for: "common.cancel"), role: .cancel) {}
             Button(localization.string(for: "live_display.action.disconnect_rotate"), role: .destructive) {
@@ -384,48 +403,41 @@ public struct LiveDisplaySettingsTabView: View {
     }
 
     private var viewerLayoutToggleColumn: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(spacing: 8) {
-                ForEach(LiveDisplayMode.allCases, id: \.self) { mode in
-                    let isSelected = (manager.displayMode == mode)
-                    Button {
-                        activeSectionId = "live.controls"
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                            manager.displayMode = mode
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(isSelected ? .white : FairQTheme.espressoSecondary)
-                            Text(localization.string(for: mode.localizationKey))
-                                .font(.subheadline.weight(isSelected ? .bold : .medium))
-                                .foregroundColor(isSelected ? .white : FairQTheme.espresso)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isSelected ? FairQTheme.sageTeal : FairQTheme.ivoryBackground)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm, lineWidth: 1)
-                        )
-                        .contentShape(Rectangle())
+        VStack(spacing: 8) {
+            ForEach(LiveDisplayMode.allCases, id: \.self) { mode in
+                let isSelected = (manager.displayMode == mode)
+                Button {
+                    activeSectionId = "live.controls"
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        manager.displayMode = mode
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(isSelected ? .white : FairQTheme.espressoSecondary)
+                        Text(localization.string(for: mode.localizationKey))
+                            .font(.subheadline.weight(isSelected ? .bold : .medium))
+                            .foregroundColor(isSelected ? .white : FairQTheme.espresso)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(isSelected ? FairQTheme.sageTeal : FairQTheme.ivoryBackground)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(isSelected ? FairQTheme.sageTeal : FairQTheme.borderWarm, lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
-
-            Text(localization.string(for: "live_display.mode.footer"))
-                .font(.caption)
-                .foregroundColor(FairQTheme.espressoSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -435,6 +447,67 @@ public struct LiveDisplaySettingsTabView: View {
             liveQueue: manager.previewLiveQueue,
             uniformMode: manager.previewUniformMode,
             uniformColorHex: manager.previewUniformColorHex
+        )
+    }
+
+    private var viewerQRColumn: some View {
+        VStack(spacing: 10) {
+            if let urlString = manager.displayURL, let qrImage = manager.makeQRCodeImage(dimension: 240) {
+                Text(localization.string(for: "live_display.modal.scan_prompt"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(FairQTheme.espresso)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Image(uiImage: qrImage)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 180, maxHeight: 180)
+                    .padding(10)
+                    .background(Color.white)
+                    .cornerRadius(14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(FairQTheme.borderWarm, lineWidth: 1)
+                    )
+                    .shadow(color: FairQTheme.espresso.opacity(0.06), radius: 6, y: 2)
+
+                Text(urlString)
+                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                    .foregroundColor(FairQTheme.espresso)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .background(FairQTheme.chromeSurface)
+                    .cornerRadius(8)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.title2.weight(.semibold))
+                        .foregroundColor(FairQTheme.lateAmberText)
+                    Text(localization.string(for: "live_display.modal.no_wifi_title"))
+                        .font(.caption.bold())
+                        .foregroundColor(FairQTheme.espresso)
+                        .multilineTextAlignment(.center)
+                    Text(localization.string(for: "live_display.modal.no_wifi_body"))
+                        .font(.caption2)
+                        .foregroundColor(FairQTheme.espressoSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 16)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(FairQTheme.ivoryBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(FairQTheme.borderWarm, lineWidth: 1)
         )
     }
 

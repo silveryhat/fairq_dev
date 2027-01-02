@@ -88,6 +88,7 @@
   "queue.tip.event_log": "Sổ tay hôm nay",
   "queue.tip.demo_settings": "Cài đặt Demo",
   "queue.modal.step_away.title": "Nghỉ thế nào?",
+  "queue.modal.step_away.take_break": "Nghỉ giải lao",
   "queue.modal.finish.title": "Hoàn tất",
   "queue.modal.finish.prompt": "Hoàn tất dịch vụ đang làm?",
   "queue.modal.finish.confirm": "Chốt",
@@ -409,5 +410,7 @@
   "settings.membership.processing": "Đang xử lý yêu cầu App Store...",
   "settings.tech.edit_error": "Vui lòng kiểm tra tên thợ và mã PIN 4 số.",
   "settings.services.edit_error": "Vui lòng nhập tên dịch vụ không trùng lặp và giá hợp lệ.",
-  "portal.picker.empty": "Chưa có thợ nào."
+  "portal.picker.empty": "Chưa có thợ nào.",
+  "settings.salon.keep_awake.label": "Giữ màn hình luôn sáng",
+  "settings.salon.keep_awake.tip": "Giữ màn hình luôn sáng khi có ít nhất một thợ đã chấm công vào ca."
 }

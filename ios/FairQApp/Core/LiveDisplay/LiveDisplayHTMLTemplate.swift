@@ -4,11 +4,35 @@ import Foundation
 /// - Zero buttons, forms, links, or click handlers (`pointer-events: none; user-select: none`).
 /// - Automatically inherits the front-desk iPad's active language, theme, decor, and layout coordinates.
 public enum LiveDisplayHTMLTemplate {
-    public static func viewerHTML(token: String, initialSalonName: String, language: String) -> String {
+    public static func viewerHTML(
+        token: String,
+        initialSalonName: String,
+        language: String,
+        initialTheme: LiveDisplayThemeColors? = nil
+    ) -> String {
         let safeTitle = htmlEscape(initialSalonName)
         let safeCssToken = urlQueryEscape(token)
         let safeJsToken = jsEscape(token)
         let safeLang = htmlEscape(language)
+        let theme = initialTheme ?? LiveDisplayThemeColors.from(theme: .warmSpa)
+        let rootVarsCSS = """
+  --bg: \(theme.ivoryBackground);
+  --card: \(theme.cardSurface);
+  --busy: \(theme.busyCardSurface);
+  --break: \(theme.onBreakCardSurface);
+  --chrome: \(theme.chromeSurface);
+  --accent: \(theme.accent);
+  --espresso: \(theme.espresso);
+  --espresso-2: \(theme.espressoSecondary);
+  --border: \(theme.borderWarm);
+  --upnext-bg: \(theme.upNextBg);
+  --upnext-text: \(theme.upNextText);
+  --idle-bg: \(theme.statIdleBg);
+  --idle-text: \(theme.statIdleText);
+  --late-bg: \(theme.lateAmberBg);
+  --late-text: \(theme.lateAmberText);
+"""
+        let initialThemeColor = htmlEscape(theme.cardSurface)
 
         let template = ###"""
 <!DOCTYPE html>
@@ -16,6 +40,7 @@ public enum LiveDisplayHTMLTemplate {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" id="theme-color-meta" content="__THEME_COLOR__">
 <title>__TITLE__ — FairQ</title>
 <style>
 @font-face {
@@ -26,21 +51,7 @@ public enum LiveDisplayHTMLTemplate {
   font-display: swap;
 }
 :root {
-  --bg: #FAF3E8;
-  --card: #FFFDF9;
-  --busy: #F7EFE4;
-  --break: #EFEAE4;
-  --chrome: #F5ECE0;
-  --accent: #6F998E;
-  --espresso: #4A3528;
-  --espresso-2: #7A6355;
-  --border: #E4D6C3;
-  --upnext-bg: #F7D6CC;
-  --upnext-text: #8A3324;
-  --idle-bg: #DDECE7;
-  --idle-text: #3A665B;
-  --late-bg: #F5E5B8;
-  --late-text: #7A5810;
+__ROOT_VARS__
 }
 * {
   box-sizing: border-box;
@@ -166,13 +177,15 @@ html, body {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 14px;
   min-height: 0;
+  width: 100%;
+  max-width: 100%;
 }
 .workspace.mode-floor {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 @media (min-width: 960px) {
   .workspace.mode-floor {
@@ -186,8 +199,10 @@ html, body {
   border-radius: 16px;
   overflow: hidden;
   position: relative;
-  min-height: 290px;
-  aspect-ratio: 16 / 10;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
   box-shadow: 0 4px 18px rgba(74, 53, 40, 0.06);
 }
 @media (min-width: 960px) {
@@ -197,6 +212,8 @@ html, body {
   }
 }
 #floor-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -280,7 +297,7 @@ html, body {
 }
 .tech-row.upnext .rank-badge {
   background: var(--upnext-text);
-  color: #FFFDF9;
+  color: var(--card);
 }
 .avatar {
   width: 38px;
@@ -326,7 +343,7 @@ html, body {
   border-radius: 999px;
   white-space: nowrap;
 }
-.pill-upnext { background: var(--upnext-text); color: #FFFDF9; }
+.pill-upnext { background: var(--upnext-text); color: var(--card); }
 .pill-late { background: var(--late-bg); color: var(--late-text); }
 .pill-station { background: var(--idle-bg); color: var(--idle-text); }
 .pill-appt { background: var(--accent); color: #FFFDF9; }
@@ -477,6 +494,8 @@ html, body {
     r.setProperty('--idle-text', theme.statIdleText);
     r.setProperty('--late-bg', theme.lateAmberBg);
     r.setProperty('--late-text', theme.lateAmberText);
+    const meta = document.getElementById('theme-color-meta');
+    if (meta && theme.cardSurface) meta.setAttribute('content', theme.cardSurface);
   }
 
   function makeEl(tag, cls, text) {
@@ -1083,6 +1102,12 @@ html, body {
     resizeCanvas();
     syncAnimationLoop();
   });
+  if (typeof ResizeObserver !== 'undefined' && $floorPanel) {
+    new ResizeObserver(function() {
+      resizeCanvas();
+      syncAnimationLoop();
+    }).observe($floorPanel);
+  }
 
   function renderFloor(elapsed) {
     if (!fctx || !$canvas || !currentState || !currentState.floor || currentState.isLocked || currentState.displayMode !== 'floor_and_roster') return;
@@ -1335,7 +1360,9 @@ html, body {
                 "__LANG__": safeLang,
                 "__TITLE__": safeTitle,
                 "__CSS_TOKEN__": safeCssToken,
-                "__JS_TOKEN__": safeJsToken
+                "__JS_TOKEN__": safeJsToken,
+                "__THEME_COLOR__": initialThemeColor,
+                "__ROOT_VARS__": rootVarsCSS
             ]
         )
     }

@@ -260,18 +260,20 @@ public struct TransferServiceModalView: View {
 
     public var body: some View {
         let snap = viewModel.rosterSnapshot
-        let recipients = (snap.idle + snap.busy).filter { $0.id != sourceTechId }
+        let availableRecipients = snap.idle.filter { $0.id != sourceTechId }
+        let busyRecipients = snap.busy.filter { $0.id != sourceTechId }
+        let recipients = availableRecipients + busyRecipients
         let sourceServices = FairTurnQueueEngine.unfinishedServices(for: sourceTechId, in: viewModel.shiftState)
         let validSourceIds = Set(sourceServices.map(\.id))
         let validRecipientIds = Set(recipients.map(\.id))
+        let hasSelectedRecipient = validRecipientIds.contains(recipientTechId)
         let sourceName = viewModel.shiftState.technicians[sourceTechId]?.displayName ?? "Source"
         let recipientName = viewModel.shiftState.technicians[recipientTechId]?.displayName ?? "Recipient"
         let ptsUnit = localization.string(for: "queue.unit.pts")
-        let busyTag = localization.string(for: "queue.status.busy")
         let activeTag = localization.string(for: "queue.modal.modify.active")
         let queuedTag = localization.string(for: "queue.modal.modify.queued")
         let validSelectedIds = selectedServiceIds.intersection(validSourceIds)
-        let canTransfer = validRecipientIds.contains(recipientTechId) && !validSelectedIds.isEmpty
+        let canTransfer = hasSelectedRecipient && !validSelectedIds.isEmpty
 
         FairQModalScaffold(
             title: localization.string(for: "queue.modal.transfer.title"),
@@ -286,43 +288,44 @@ public struct TransferServiceModalView: View {
                 }
             }
         ) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if recipients.isEmpty {
-                        SalonSettingsSectionCard(
-                            id: "transfer.empty",
-                            title: localization.string(for: "queue.modal.transfer.title"),
-                            activeSection: $activeSectionId
-                        ) {
-                            Text(localization.string(for: "queue.modal.transfer.no_recipients"))
-                                .font(.subheadline)
-                                .foregroundColor(FairQTheme.espressoSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    } else {
-                        SalonSettingsSectionCard(
-                            id: "transfer.recipient",
-                            title: localization.string(for: "queue.modal.transfer.recipient"),
-                            activeSection: $activeSectionId
-                        ) {
-                            FairQInlineMenuPickerRow(
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if recipients.isEmpty {
+                            SalonSettingsSectionCard(
+                                id: "transfer.empty",
+                                title: localization.string(for: "queue.modal.transfer.title"),
+                                activeSection: $activeSectionId
+                            ) {
+                                Text(localization.string(for: "queue.modal.transfer.no_recipients"))
+                                    .font(.subheadline)
+                                    .foregroundColor(FairQTheme.espressoSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        } else {
+                            SalonSettingsSectionCard(
+                                id: "transfer.recipient",
                                 title: localization.string(for: "queue.modal.transfer.recipient"),
-                                selection: $recipientTechId,
-                                options: recipients.map { tech in
-                                    let baseLabel = "\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit))"
-                                    let fullLabel = tech.queueState == .busy ? "\(baseLabel) • \(busyTag)" : baseLabel
-                                    return (tech.id, fullLabel)
-                                },
-                                isBoldTitle: true,
-                                onSelect: { activeSectionId = "transfer.recipient" }
-                            )
-                        }
+                                activeSection: $activeSectionId
+                            ) {
+                                FairQTechnicianCardGridView(
+                                    availableTechs: availableRecipients,
+                                    busyTechs: busyRecipients,
+                                    upNextTechId: snap.idle.first?.id,
+                                    selectedTechId: $recipientTechId,
+                                    availableWidth: geo.size.width,
+                                    ptsUnit: ptsUnit,
+                                    characterCache: viewModel.characterCache,
+                                    onSelect: { activeSectionId = "transfer.recipient" }
+                                )
+                            }
 
-                        SalonSettingsSectionCard(
-                            id: "transfer.split",
-                            title: localization.string(for: "queue.modal.transfer.revenue_splitting"),
-                            activeSection: $activeSectionId
-                        ) {
+                            if hasSelectedRecipient {
+                            SalonSettingsSectionCard(
+                                id: "transfer.split",
+                                title: localization.string(for: "queue.modal.transfer.revenue_splitting"),
+                                activeSection: $activeSectionId
+                            ) {
                             VStack(spacing: 0) {
                                 ForEach(Array(sourceServices.enumerated()), id: \.element.id) { idx, svc in
                                     let isSelected = selectedServiceIds.contains(svc.id)
@@ -387,9 +390,11 @@ public struct TransferServiceModalView: View {
                                 }
                             }
                         }
+                        }
                     }
                 }
                 .padding(16)
+                }
             }
         }
         .onAppear {
@@ -417,8 +422,8 @@ public struct TransferServiceModalView: View {
     }
 
     private func reconcileTransferSelection(recipientIds: [String], sourceServiceIds: [String]) {
-        if recipientTechId.isEmpty || !recipientIds.contains(recipientTechId) {
-            recipientTechId = recipientIds.first ?? ""
+        if !recipientTechId.isEmpty && !recipientIds.contains(recipientTechId) {
+            recipientTechId = ""
         }
         let validSet = Set(sourceServiceIds)
         selectedServiceIds = selectedServiceIds.intersection(validSet)
@@ -481,7 +486,8 @@ public struct BreakPromptModalView: View {
     @State private var activeSectionId: String? = "modal.step_away"
 
     public var body: some View {
-        let techName = viewModel.shiftState.technicians[techId]?.displayName ?? localization.string(for: "queue.modal.step_away.title")
+        let tech = viewModel.shiftState.technicians[techId]
+        let techName = tech?.displayName ?? localization.string(for: "queue.modal.step_away.title")
 
         FairQModalScaffold(
             title: localization.string(for: "queue.modal.step_away.title"),
@@ -498,20 +504,23 @@ public struct BreakPromptModalView: View {
                         title: techName,
                         activeSection: $activeSectionId
                     ) {
-                        VStack(spacing: 12) {
+                        HStack(spacing: 12) {
                             Button {
                                 activeSectionId = "modal.step_away"
                                 viewModel.goOnBreak(techId: techId, remark: .onBreak)
                                 dismiss()
                             } label: {
-                                HStack {
-                                    Spacer()
-                                    Label(localization.string(for: "queue.status.on_break"), systemImage: "cup.and.saucer.fill")
+                                HStack(spacing: 6) {
+                                    Spacer(minLength: 0)
+                                    Label(localization.string(for: "queue.modal.step_away.take_break"), systemImage: "cup.and.saucer.fill")
                                         .font(.subheadline.bold())
-                                    Spacer()
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                    Spacer(minLength: 0)
                                 }
                                 .foregroundColor(.white)
-                                .frame(minHeight: 48)
+                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(FairQTheme.sageTeal)
                                 .cornerRadius(10)
                                 .contentShape(Rectangle())
@@ -523,14 +532,17 @@ public struct BreakPromptModalView: View {
                                 viewModel.goOnBreak(techId: techId, remark: .doneForTheDay)
                                 dismiss()
                             } label: {
-                                HStack {
-                                    Spacer()
+                                HStack(spacing: 6) {
+                                    Spacer(minLength: 0)
                                     Label(localization.string(for: "queue.status.done_for_day"), systemImage: "moon.stars.fill")
                                         .font(.subheadline.bold())
-                                    Spacer()
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                    Spacer(minLength: 0)
                                 }
                                 .foregroundColor(FairQTheme.espresso)
-                                .frame(minHeight: 48)
+                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(FairQTheme.ivoryBackground)
                                 .cornerRadius(10)
                                 .overlay(
@@ -540,6 +552,19 @@ public struct BreakPromptModalView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if let tech {
+                            BustAvatarView(
+                                presetId: tech.presetId,
+                                displayName: tech.displayName,
+                                size: 38,
+                                cache: viewModel.characterCache
+                            )
+                            .padding(.top, 10)
+                            .padding(.trailing, 18)
+                            .accessibilityHidden(true)
                         }
                     }
                 }

@@ -71,7 +71,7 @@ public struct TechnicianAvatarPickerView: View {
                 Button {
                     onClose()
                 } label: {
-                    Text(localization.string(for: "common.done"))
+                    Text(localization.string(for: "common.close"))
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 14)

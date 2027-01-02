@@ -87,7 +87,8 @@
   "queue.tip.tech_portal": "Technician Portal",
   "queue.tip.event_log": "Event Log",
   "queue.tip.demo_settings": "Demo Settings",
-  "queue.modal.step_away.title": "Step Away",
+  "queue.modal.step_away.title": "Break Time",
+  "queue.modal.step_away.take_break": "Take a Break",
   "queue.modal.finish.title": "Finish",
   "queue.modal.finish.prompt": "Finish Active Service?",
   "queue.modal.finish.confirm": "Confirm Finish",
@@ -409,5 +410,7 @@
   "settings.membership.processing": "Processing App Store request...",
   "settings.tech.edit_error": "Please check the technician name and 4-digit PIN.",
   "settings.services.edit_error": "Please enter a unique service name and valid price.",
-  "portal.picker.empty": "No technicians available."
+  "portal.picker.empty": "No technicians available.",
+  "settings.salon.keep_awake.label": "Keep Screen Awake",
+  "settings.salon.keep_awake.tip": "Keeps the screen on while at least one technician is clocked in."
 }

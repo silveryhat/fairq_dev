@@ -321,15 +321,20 @@ public final class LiveDisplayManager: ObservableObject {
 
     private func updateIdleTimerPolicy() {
         guard enableSystemSideEffects else { return }
-        let canKeepAwake = isQABypassActive
+        let canKeepAwakeForDisplay = isQABypassActive
             ? isEnabled
             : (isFeatureUnlocked && isEnabled)
-        let keepAwake = canKeepAwake
+        let keepAwakeForDisplay = canKeepAwakeForDisplay
             && isLiveQueueRouteActive
             && isAppForeground
             && status.isRunning
             && !isDailyLocked
-        UIApplication.shared.isIdleTimerDisabled = keepAwake
+        let keepAwakeForClockedIn = (liveQueue?.keepScreenAwakeWhenClockedIn ?? false)
+            && (liveQueue?.hasClockedInTechnician ?? false)
+            && isLiveQueueRouteActive
+            && isAppForeground
+            && !isDailyLocked
+        UIApplication.shared.isIdleTimerDisabled = keepAwakeForDisplay || keepAwakeForClockedIn
     }
 
     // MARK: - Snapshot Sync
@@ -406,6 +411,23 @@ public final class LiveDisplayManager: ObservableObject {
         liveQueue.objectWillChange
             .sink { [weak self] _ in
                 self?.scheduleSnapshotPush()
+            }
+            .store(in: &cancellables)
+
+        liveQueue.$shiftState
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.updateIdleTimerPolicy()
+                }
+            }
+            .store(in: &cancellables)
+
+        liveQueue.$keepScreenAwakeWhenClockedIn
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.updateIdleTimerPolicy()
+                }
             }
             .store(in: &cancellables)
 

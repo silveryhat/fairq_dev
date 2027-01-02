@@ -47,11 +47,11 @@ jobs:
     runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Cache XcodeGen
         id: cache-xcodegen
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /tmp/xg
           key: xcodegen-${{ runner.os }}-v1
@@ -65,7 +65,7 @@ jobs:
           echo "/tmp/xg/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Cache SwiftPM packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ios/.spm-cache
           key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
@@ -141,7 +141,7 @@ jobs:
 
       - name: Upload unsigned .ipa artifact
         if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.build_unsigned_ipa == true) }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: FairQApp-unsigned-ipa
           path: ios/build/FairQApp-unsigned.ipa

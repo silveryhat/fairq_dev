@@ -636,9 +636,11 @@ public struct LiveQueueScreen: View {
             }
         )
         .overlay(alignment: .bottomLeading) {
-            floatingRenderModePill
-                .padding(.leading, 12)
-                .padding(.bottom, 34)
+            if viewModel.hasClockedInTechnician {
+                floatingRenderModePill
+                    .padding(.leading, 12)
+                    .padding(.bottom, 34)
+            }
         }
     }
 

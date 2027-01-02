@@ -8,8 +8,6 @@ public struct ClockInModalView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var activeSectionId: String? = "modal.clock_in"
-    @State private var pendingAuthRequest: AdaptiveAuthRequest?
-    @State private var shouldDismissAfterAuth: Bool = false
 
     public var body: some View {
         let unclocked = viewModel.unclockedActiveTechs()
@@ -83,31 +81,19 @@ public struct ClockInModalView: View {
                 .padding(16)
             }
         }
-        .sheet(item: $pendingAuthRequest, onDismiss: {
-            if shouldDismissAfterAuth {
-                shouldDismissAfterAuth = false
-                dismiss()
-            }
-        }) { req in
-            AdaptiveAuthModalView(
-                request: req,
-                authService: viewModel.authService,
-                onDismiss: { pendingAuthRequest = nil }
-            )
-            .environmentObject(localization)
-        }
     }
 
     private func handleClockInTap(_ tech: QueuedTechnician) {
         if let storedHash = viewModel.pinHashesByTechId[tech.id], !storedHash.isEmpty {
-            pendingAuthRequest = AdaptiveAuthRequest(
-                title: "\(tech.displayName) — \(localization.string(for: "queue.action.clock_in"))",
+            let title = "\(tech.displayName) — \(localization.string(for: "queue.action.clock_in"))"
+            viewModel.activeAuthRequest = AdaptiveAuthRequest(
+                title: title,
                 mode: .techPinOnly(techId: tech.id, techName: tech.displayName, storedHash: storedHash),
                 onAuthorized: {
                     viewModel.clockIn(techId: tech.id)
-                    shouldDismissAfterAuth = true
                 }
             )
+            viewModel.activeModal = nil
         } else {
             viewModel.clockIn(techId: tech.id)
             dismiss()
@@ -141,7 +127,6 @@ public struct AssignServiceModalView: View {
         let snap = viewModel.rosterSnapshot
         let eligibleTechs = snap.idle + snap.busy
         let ptsUnit = localization.string(for: "queue.unit.pts")
-        let busyTag = localization.string(for: "queue.status.busy")
 
         FairQModalScaffold(
             title: localization.string(for: "queue.action.assign"),
@@ -157,8 +142,9 @@ public struct AssignServiceModalView: View {
                 }
             }
         ) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
                     if eligibleTechs.isEmpty {
                         SalonSettingsSectionCard(
                             id: "assign.empty",
@@ -205,20 +191,21 @@ public struct AssignServiceModalView: View {
 
                                 Divider()
 
-                                FairQInlineMenuPickerRow(
-                                    title: localization.string(for: "queue.modal.assign.technician"),
-                                    selection: $selectedTechId,
-                                    options: eligibleTechs.map { tech in
-                                        let baseLabel = "\(tech.displayName) (\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit))"
-                                        let fullLabel = tech.queueState == .busy ? "\(baseLabel) • \(busyTag)" : baseLabel
-                                        return (tech.id, fullLabel)
-                                    },
-                                    isBoldTitle: true,
+                                FairQTechnicianCardGridView(
+                                    availableTechs: snap.idle,
+                                    busyTechs: snap.busy,
+                                    upNextTechId: snap.idle.first?.id,
+                                    selectedTechId: $selectedTechId,
+                                    availableWidth: geo.size.width,
+                                    ptsUnit: ptsUnit,
+                                    characterCache: viewModel.characterCache,
                                     onSelect: { activeSectionId = "assign.tech" }
                                 )
                             }
                         }
 
+                        let hasSelectedTech = !selectedTechId.isEmpty && eligibleTechs.contains(where: { $0.id == selectedTechId })
+                        if hasSelectedTech {
                         SalonSettingsSectionCard(
                             id: "assign.services",
                             title: localization.string(for: "queue.modal.assign.service_selection"),
@@ -397,9 +384,11 @@ public struct AssignServiceModalView: View {
                                 }
                             }
                         }
+                        }
                     }
                 }
                 .padding(16)
+                }
             }
         }
         .onAppear {
@@ -428,8 +417,8 @@ public struct AssignServiceModalView: View {
     }
 
     private func reconcileSelectedTech(eligibleIds: [String]) {
-        if selectedTechId.isEmpty || !eligibleIds.contains(selectedTechId) {
-            selectedTechId = eligibleIds.first ?? ""
+        if !selectedTechId.isEmpty && !eligibleIds.contains(selectedTechId) {
+            selectedTechId = ""
         }
     }
 
@@ -523,5 +512,149 @@ public struct AssignServiceModalView: View {
             saveCustomToCatalog: useCustomService && saveCustomToCatalog
         )
         dismiss()
+    }
+}
+
+// MARK: - Shared Responsive Technician Card Grid (Assign & Transfer Modals)
+
+struct FairQTechnicianCardGridView: View {
+    let availableTechs: [QueuedTechnician]
+    let busyTechs: [QueuedTechnician]
+    let upNextTechId: String?
+    @Binding var selectedTechId: String
+    let availableWidth: CGFloat
+    let ptsUnit: String
+    let characterCache: CharacterSpriteSheetCache?
+    var onSelect: (() -> Void)? = nil
+
+    @EnvironmentObject private var localization: LocalizationManager
+
+    private var columns: [GridItem] {
+        let innerWidth = max(260, availableWidth - 60)
+        let columnsCount = max(2, min(5, Int(innerWidth / 92)))
+        return Array(repeating: GridItem(.flexible(), spacing: 8), count: columnsCount)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !availableTechs.isEmpty {
+                sectionHeader(localization.string(for: "queue.status.available"))
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(availableTechs, id: \.id) { tech in
+                        technicianCard(
+                            tech: tech,
+                            isUpNext: tech.id == upNextTechId,
+                            isSelected: selectedTechId == tech.id
+                        )
+                    }
+                }
+            }
+
+            if !busyTechs.isEmpty {
+                sectionHeader(localization.string(for: "queue.status.busy"))
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(busyTechs, id: \.id) { tech in
+                        technicianCard(
+                            tech: tech,
+                            isUpNext: false,
+                            isSelected: selectedTechId == tech.id
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(FairQTheme.espressoSecondary.opacity(0.4)).frame(height: 1.5)
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(FairQTheme.espresso.opacity(0.85))
+            Rectangle().fill(FairQTheme.espressoSecondary.opacity(0.4)).frame(height: 1.5)
+        }
+        .padding(.top, 2)
+    }
+
+    @ViewBuilder
+    private func technicianCard(
+        tech: QueuedTechnician,
+        isUpNext: Bool,
+        isSelected: Bool
+    ) -> some View {
+        Button {
+            FairQKeypadFeedback.buttonTap()
+            selectedTechId = tech.id
+            onSelect?()
+        } label: {
+            VStack(spacing: 5) {
+                BustAvatarView(
+                    presetId: tech.presetId,
+                    displayName: tech.displayName,
+                    size: 40,
+                    cache: characterCache
+                )
+                .accessibilityHidden(true)
+
+                HStack(spacing: 4) {
+                    Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(isSelected ? FairQTheme.sageTeal : FairQTheme.espressoSecondary.opacity(0.7))
+                    Text(tech.displayName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(FairQTheme.espresso)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+
+                Text("\(QueueMath.formatTenths(tech.turnPointsTenths)) \(ptsUnit)")
+                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .foregroundColor(FairQTheme.espressoSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                if isUpNext {
+                    Text(localization.string(for: "queue.badge.up_next"))
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(FairQTheme.upNextGoldText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(FairQTheme.upNextGoldBg)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(FairQTheme.highlightGlow.opacity(0.75), lineWidth: 0.7))
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? FairQTheme.sageTeal.opacity(0.14)
+                            : (isUpNext ? FairQTheme.upNextGoldBg.opacity(0.45) : FairQTheme.ivoryBackground)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(
+                        isSelected
+                            ? FairQTheme.sageTeal
+                            : (isUpNext ? FairQTheme.highlightGlow.opacity(0.85) : FairQTheme.borderWarm),
+                        lineWidth: (isSelected || isUpNext) ? 2 : 1
+                    )
+            )
+            .shadow(
+                color: isUpNext ? FairQTheme.highlightGlow.opacity(0.5) : .clear,
+                radius: isUpNext ? 6 : 0,
+                x: 0,
+                y: 0
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -294,9 +294,14 @@ struct EditServiceSheet: View {
                                         )
                                 }
                                 Slider(
-                                    value: $priceDollars,
+                                    value: Binding(
+                                        get: { priceDollars },
+                                        set: {
+                                            priceDollars = $0.rounded()
+                                            didChangePriceSlider = true
+                                        }
+                                    ),
                                     in: 1...250,
-                                    step: 1,
                                     label: {
                                         Text(localization.string(for: "settings.services.field.price"))
                                     },
@@ -317,9 +322,6 @@ struct EditServiceSheet: View {
                                     }
                                 )
                                 .tint(FairQTheme.sageTeal)
-                                .onChange(of: priceDollars) { _ in
-                                    didChangePriceSlider = true
-                                }
                             }
 
                             VStack(alignment: .leading, spacing: 6) {

@@ -4,8 +4,8 @@ trigger: always_on
 
 # Nail Salon FairQ — Asset Pipeline & iOS Implementation Handoff Note
 
-> **Last Updated:** 2026-12-31 14:26 EST
-> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch at `b274ebf` pushed, `macos-26` CI hit 4 XCTest failures; local fixes + `.agents/rules/handover.md` pending user confirmation to commit & push, no untracked `IMG_*` captures)
+> **Last Updated:** 2026-12-31 15:35 EST
+> **Sync Method:** Google Drive for Desktop (**Mirror files** mode) + GitHub (`main` branch at `758d5e6` pushed, `macos-26` CI `97/97` XCTests passed with Node 20 deprecation warning; local `.github/workflows/ios-ci.yml` + `.agents/rules/handover.md` pending user confirmation to commit & push, no untracked `IMG_*` captures)
 > **Project Root:** Mirrored `fairq_dev` folder inside Google Drive (local OS path varies between Work PC and Home PC — always run commands from the `fairq_dev` root)
 > **Source-of-Truth Docs (Synced):** `fairq_app.md`, `shared/nail_salon_fairq_spec.txt`, `shared/concept_salon.png`, `DESIGN.md`
 > **Workspace Rules:** `.agents/rules/handover.md`, `.agents/rules/git_workflow.md` (always confirm before `git commit` / `git push`; never stage local `IMG_*` QA captures), `.agents/rules/code_quality.md` (`always_on`: no premature abstraction, strict separation of concerns, explicit types & validation, clean error handling, scope discipline)
@@ -36,13 +36,10 @@ trigger: always_on
 - **Walk Sprite Shoe Fix (`7ab4a3d`):** 32 `walk_*@2x.webp` sheets at `400×528` (`FRAME_H_WALK = 528`, pivot `(200, 434)`).
 - **Clean Chair Outlines (`7ab4a3d`):** `pedicure_chair_basin` & `waiting_massage_chair` use original Blender renders (`2.25px @3x` `#4A3528`) — **no manual thick outline post-processing**.
 
-### iOS Implementation & Waves 1–4 Optimization (`802e10a` -> `b274ebf`)
+### iOS Implementation & Waves 1–4 Optimization (`802e10a` -> `758d5e6`)
 - **[DONE & PUSHED `802e10a` -> `5b61e0b`]:** Core Milestones T0–T11 + HIG Audit, 7 themes (4 light + 3 dark), floor/wall/altar/fountain customization, uniform tint (`33%–95%`), reception desk salon name (`~23.85°`), tablet `<900pt`/`>=900pt` responsive defaults, dark closed-shop overlay + `1.65s` sconce flicker, `right_art_polish` sconce, single-job CI on `macos-26`.
-- **[DONE & PUSHED `1262ae7`, `b274ebf` — CI Compile Fixes]:** Fixed `LiveQueueViewModelTests` `SalonDayHours`, `OwnerHubEditSheets.swift` `Slider` arg order, `FallbackLiveDisplayTabView` `onOpenMembership:` label (`OwnerHubView.swift`), and `KeychainStoring.removeValue` (`OwnerHubViewModel.swift`).
-- **[FIXED LOCALLY — PENDING COMMIT/PUSH & CI RE-RUN]:** Resolved 4 `FairQTests.xctest` failures from `b274ebf` CI (`93/97` passed, `4` failed):
-  1. `CharacterSpriteSheetCache.swift`: lowered `maxCoreTechEntries` clamp from `max(4, ...)` to `max(1, ...)` so `testCharacterCacheCoreLRUBoundAndUnusedPresetEviction` enforces `maxCoreTechEntries: 2`.
-  2. `LocalizationManagerTests.swift`: updated `testCoreUIAndCustomVietnameseLocalizationKeysResolve` to assert existing EN/VI keys (`auth.use_biometrics`, `portal.profile.pin_mismatch`, VI `settings.services.station.*`) instead of non-existent `auth.biometric.face_id` / `portal.profile.empty_name_error`.
-  3. `QueueEngineTests.swift`: switched `"t1"`/`"t2"` -> `"early1"`/`"early2"` in `testTransferServicesIsAtomicOnInvalidSplitAmount` and `testModifyAddRejectsOnBreakTechnician` to match `makeOpenState()`.
+- **[DONE & PUSHED `1262ae7`, `b274ebf`, `758d5e6` — CI Compile & XCTest Fixes (`97/97` passing on `macos-26`)]:** Fixed `LiveQueueViewModelTests` `SalonDayHours`, `OwnerHubEditSheets` `Slider` arg order, `OwnerHubView` `onOpenMembership:` label, `OwnerHubViewModel` `KeychainStoring.removeValue`; lowered `CharacterSpriteSheetCache.maxCoreTechEntries` floor `max(4,...)` -> `max(1,...)`; updated `LocalizationManagerTests` to assert `auth.use_biometrics` / `portal.profile.pin_mismatch` + exact VI keys; switched `QueueEngineTests` `"t1"`/`"t2"` -> `"early1"`/`"early2"`.
+- **[UPDATED LOCALLY — PENDING COMMIT/PUSH]:** Bumped `.github/workflows/ios-ci.yml` to Node 24-native actions (`actions/checkout@v6`, `actions/cache@v5`, `actions/upload-artifact@v6`) to eliminate the GitHub Actions Node 20 deprecation warning.
 - **[DONE & PUSHED `a6bb8c1` — Waves 1–4]:**
   - *Wave 1 (Security/Data/StoreKit/Live Display):* `kern.bootsessionuuid` + `mach_continuous_time()` lockouts; PBKDF2 zeroization/`Data` slice rebasing; fail-closed Keychain + recovery PIN reset; atomic `transferServices` & `modifyAdd`; SQLite `v3_decor_settings_and_indexes` + `.fairqbackup` `extra_settings_json`; StoreKit 2 `Transaction.updates` + Category (C) cache; Live Display HTTP header buffer, SSE EOF, HTML escaping, IP rate limit, lifecycle pause/resume.
   - *Wave 2 (iOS Perf/RAM/WebP/iOS 15):* `project.yml` cleanup; room shell baking, paused `TimelineView` + 30-min Auto-Idle, `@StateObject FloorClockBox`, pre-sliced `CGImage`, bounded LRU + memory-warning eviction, memoized `SalonFloorLayout` + Pro 25 fixes, thread-safe `AquariumSimulation`, seasonal Z-split; iOS 15 SF Symbol fallbacks, Display-P3 `toHexString()`, single `.sheet`/`.alert`, async PBKDF2/PDF, debounced saves, SQLite `COLLATE NOCASE`.
@@ -78,7 +75,7 @@ trigger: always_on
 ---
 
 ## 5. Exact Next Steps to Resume in a New Chat
-1. **Commit, Push & Verify macOS CI (`macos-26`):** Confirm committing and pushing the 4 pending local files (`CharacterSpriteSheetCache.swift`, `LocalizationManagerTests.swift`, `QueueEngineTests.swift`, `.agents/rules/handover.md`), then verify `FairQTests.xctest` (`97/97` pass) in GitHub Actions (`XcodeGen, XCTest & Unsigned .ipa`), download `FairQApp-unsigned-ipa` (now ~148 MB smaller via WebP!), and run on-device QA.
+1. **Commit & Push Pending CI Node 24 Update + Sideload Fresh `.ipa`:** Confirm committing and pushing `.github/workflows/ios-ci.yml` and `.agents/rules/handover.md` (to verify warning-free `macos-26` CI), download `FairQApp-unsigned-ipa` (from `758d5e6` or the next run — ~148 MB smaller via WebP!), and run on-device QA.
 2. **Browser-Verify `web/` Landing Page (Optional Quick Pass):** Serve `web/` locally and confirm Hero Carousel Slide 1 instant paint, live decor `<select>` controls, Static 0fps / Live 24fps toggle, 4-station assignment, modal Escape/focus trap, and 3D flip card VI `"điểm"` rendering.
 3. **Milestone T12 — Real Banner Ads Integration (Google AdMob):** Follow the 5-step guide in `fairq_app.md` Milestone T12 (AdMob account & units -> `google-mobile-ads` SPM in `ios/project.yml` -> `GADApplicationIdentifier` & `SKAdNetworkItems` -> `AdMobBannerAdProvider` -> non-personalized `npa = "1"` ads + App Privacy disclosures).
 4. **Header Logo Redesign (Deferred):** When ready, revisit replacing `DefaultSalonLogoView` in `FairQTheme.swift`.
