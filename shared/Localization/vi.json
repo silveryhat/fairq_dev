@@ -204,6 +204,8 @@
   "live_display.awake.notice": "Màn hình trên thiết bị này phải luôn sáng để tính năng Truyền hình trực tiếp hoạt động!",
   "live_display.toggle.enable": "Bật Phát Sóng để Xem Từ Xa",
   "live_display.section.layout": "Bố cục truyền hình",
+  "live_display.preview.floor_and_roster": "Hiển thị Sàn tiệm 2.5D sống động và Danh sách tua.",
+  "live_display.preview.roster_only": "Hiển thị Danh sách tua và Danh sách khách đợi.",
   "live_display.mode.footer": "Mặc định là Sàn tiệm 2.5D cùng Danh sách tua. Chuyển sang Bảng tự Thợ và Khách đợi nếu dùng TV đời cũ hoặc xem nhanh trên điện thoại.",
   "live_display.section.security": "Tính năng bảo mật",
   "live_display.action.disconnect_rotate": "Thay đổi kênh phát sóng",

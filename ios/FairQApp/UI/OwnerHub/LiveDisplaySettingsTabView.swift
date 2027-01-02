@@ -4,7 +4,7 @@ import SwiftUI
 /// - Free tier: visual explanation + plan comparison; toggling on directs straight to Membership tab.
 /// - Standard ($8, up to 2 devices) & Pro ($15, up to 5 devices): Salon Live Stream card
 ///   with Enable Streaming Server switch above Streaming Status, Viewer(s), and (when switched on)
-///   Viewer Screen Layout and Privacy & Security sections.
+///   Viewer Screen Layout (60% options + preview, 40% QR code + Refresh QR Code button).
 public struct LiveDisplaySettingsTabView: View {
     @ObservedObject public var manager: LiveDisplayManager
     @EnvironmentObject private var localization: LocalizationManager
@@ -305,26 +305,17 @@ public struct LiveDisplaySettingsTabView: View {
                         if manager.isEnabled {
                             Divider()
 
-                            FairQGlowingNoticeBanner(
-                                systemImage: "sun.max.fill",
-                                text: localization.string(for: "live_display.awake.notice"),
-                                reduceMotion: reduceMotion
-                            )
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-
-                            Divider()
-
                             // Viewer Screen Layout subsection (60% left: options + preview, 40% right: QR code)
                             VStack(alignment: .leading, spacing: 10) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(localization.string(for: "live_display.section.layout"))
-                                        .font(.subheadline.bold())
-                                        .foregroundColor(FairQTheme.espresso)
-                                    Text(localization.string(for: "live_display.mode.footer"))
-                                        .font(.caption)
-                                        .foregroundColor(FairQTheme.espressoSecondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                                Text(localization.string(for: "live_display.section.layout"))
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(FairQTheme.espresso)
+
+                                FairQGlowingNoticeBanner(
+                                    systemImage: "sun.max.fill",
+                                    text: localization.string(for: "live_display.awake.notice"),
+                                    reduceMotion: reduceMotion
+                                )
 
                                 Group {
                                     if horizontalSizeClass == .regular {
@@ -346,37 +337,6 @@ public struct LiveDisplaySettingsTabView: View {
                                         }
                                     }
                                 }
-                            }
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-
-                            Divider()
-
-                            // Privacy & Security subsection (under Viewer Screen Layout, hidden when OFF)
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(localization.string(for: "live_display.section.security"))
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(FairQTheme.espresso)
-
-                                Button(role: .destructive) {
-                                    activeSectionId = "live.status"
-                                    showRotateConfirmation = true
-                                } label: {
-                                    HStack {
-                                        Spacer()
-                                        Label(
-                                            localization.string(for: "live_display.action.disconnect_rotate"),
-                                            systemImage: "arrow.triangle.2.circlepath"
-                                        )
-                                        .font(.subheadline.bold())
-                                        Spacer()
-                                    }
-                                    .foregroundColor(.white)
-                                    .frame(minHeight: 44)
-                                    .background(Color.red)
-                                    .cornerRadius(10)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
                             }
                             .transition(.opacity.combined(with: .move(edge: .top)))
                         }
@@ -483,6 +443,30 @@ public struct LiveDisplaySettingsTabView: View {
                     .frame(maxWidth: .infinity)
                     .background(FairQTheme.chromeSurface)
                     .cornerRadius(8)
+
+                Button(role: .destructive) {
+                    activeSectionId = "live.status"
+                    showRotateConfirmation = true
+                } label: {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Label(
+                            localization.string(for: "live_display.action.disconnect_rotate"),
+                            systemImage: "arrow.triangle.2.circlepath"
+                        )
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 42)
+                    .background(Color.red)
+                    .cornerRadius(10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "wifi.exclamationmark")
@@ -600,10 +584,16 @@ private struct LiveDisplayLayoutPreviewCard: View {
             )
             .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
 
-            Text(localization.string(for: displayMode.localizationKey))
-                .font(.caption.weight(.medium))
-                .foregroundColor(FairQTheme.espressoSecondary)
-                .multilineTextAlignment(.center)
+            Text(
+                localization.string(
+                    for: displayMode == .floorAndRoster
+                        ? "live_display.preview.floor_and_roster"
+                        : "live_display.preview.roster_only"
+                )
+            )
+            .font(.caption.weight(.medium))
+            .foregroundColor(FairQTheme.espressoSecondary)
+            .multilineTextAlignment(.center)
         }
     }
 

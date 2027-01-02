@@ -584,7 +584,7 @@ struct FairQTechnicianCardGridView: View {
     ) -> some View {
         Button {
             FairQKeypadFeedback.buttonTap()
-            selectedTechId = tech.id
+            selectedTechId = isSelected ? "" : tech.id
             onSelect?()
         } label: {
             VStack(spacing: 5) {
